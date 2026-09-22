@@ -1,0 +1,84 @@
+import type { Config } from "tailwindcss";
+
+/**
+ * Warm editorial / scientific palette.
+ * ~75% neutral warm, ~15% ink/navy, ~10% accents.
+ * Accent semantics are encoded in token names so components request meaning,
+ * not raw hues (evidence = teal, assumption = amber, risk = coral, ...).
+ */
+const config: Config = {
+  content: ["./src/**/*.{ts,tsx,mdx}"],
+  darkMode: "class",
+  theme: {
+    extend: {
+      colors: {
+        ink: "#17202A",
+        navy: "#243447",
+        warmbg: "#F7F4EE",
+        paper: "#FFFDF8",
+        stone: "#E7E3DB",
+        // Accents (semantic)
+        indigo: { DEFAULT: "#6257D9", soft: "#EAE8FA", deep: "#4B41B5" },
+        teal: { DEFAULT: "#3FA7A3", soft: "#E1F0EF" },
+        amber: { DEFAULT: "#E5A84B", soft: "#F8ECD5" },
+        terracotta: { DEFAULT: "#C9785D", soft: "#F3E3DC" },
+        coral: { DEFAULT: "#D96C5F", soft: "#F6DFDB" },
+        moss: { DEFAULT: "#648C72", soft: "#E1EAE2" },
+        charcoal: { DEFAULT: "#121820", light: "#1C2430" },
+      },
+      fontFamily: {
+        display: ["var(--font-display)", "Georgia", "serif"],
+        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", "ui-monospace", "monospace"],
+      },
+      boxShadow: {
+        card: "0 1px 2px rgba(23,32,42,0.04), 0 8px 30px -12px rgba(23,32,42,0.18)",
+        lift: "0 12px 40px -12px rgba(23,32,42,0.30)",
+        inset: "inset 0 1px 0 rgba(255,255,255,0.6)",
+      },
+      borderRadius: {
+        xl: "0.9rem",
+        "2xl": "1.25rem",
+        "3xl": "1.75rem",
+      },
+      keyframes: {
+        breathe: {
+          "0%, 100%": { transform: "scale(1)", opacity: "0.9" },
+          "50%": { transform: "scale(1.045)", opacity: "1" },
+        },
+        floaty: {
+          "0%, 100%": { transform: "translateY(0)" },
+          "50%": { transform: "translateY(-6px)" },
+        },
+        pulsering: {
+          "0%": { transform: "scale(0.9)", opacity: "0.5" },
+          "70%": { transform: "scale(1.5)", opacity: "0" },
+          "100%": { opacity: "0" },
+        },
+        blink: {
+          "0%, 92%, 100%": { transform: "scaleY(1)" },
+          "96%": { transform: "scaleY(0.1)" },
+        },
+        risein: {
+          "0%": { opacity: "0", transform: "translateY(10px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" },
+        },
+        shimmer: {
+          "0%": { backgroundPosition: "-400px 0" },
+          "100%": { backgroundPosition: "400px 0" },
+        },
+      },
+      animation: {
+        breathe: "breathe 4.5s ease-in-out infinite",
+        floaty: "floaty 6s ease-in-out infinite",
+        pulsering: "pulsering 3s ease-out infinite",
+        blink: "blink 5.2s ease-in-out infinite",
+        risein: "risein 0.5s ease-out both",
+        shimmer: "shimmer 1.4s linear infinite",
+      },
+    },
+  },
+  plugins: [],
+};
+
+export default config;

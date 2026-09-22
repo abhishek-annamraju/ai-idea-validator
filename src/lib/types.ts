@@ -1,0 +1,310 @@
+/**
+ * Core domain types for Entrepreneurial Investigator.
+ *
+ * The system helps a user *investigate* an idea rather than validate it. Every
+ * claim carries provenance so an inference is never shown as a fact, and every
+ * conclusion is traceable through the evidence graph.
+ */
+
+export type Mode = "hobby" | "venture" | "growth";
+
+/** How a statement came to be known. Never conflate these in the UI. */
+export type Provenance =
+  | "fact" // externally verifiable, cited
+  | "source" // an external source/citation
+  | "user_statement" // the user said this
+  | "ai_inference" // the system reasoned this
+  | "assumption" // taken as true but untested
+  | "simulated" // a simulated persona perspective, not real research
+  | "unknown"; // explicitly not known
+
+export const PROVENANCE_LABELS: Record<Provenance, string> = {
+  fact: "Fact",
+  source: "Source",
+  user_statement: "You said",
+  ai_inference: "AI inference",
+  assumption: "Assumption",
+  simulated: "Simulated perspective",
+  unknown: "Unknown",
+};
+
+/** Qualitative confidence state for an evidence dimension. Never a % of success. */
+export type EvidenceState =
+  | "strong" // 🟢 strong evidence
+  | "some" // 🟡 some evidence / uncertain
+  | "weak" // 🟠 weak evidence
+  | "contradictory" // 🔴 contradictory evidence
+  | "unknown"; // ⚪ unknown
+
+export const EVIDENCE_STATE_META: Record<
+  EvidenceState,
+  { glyph: string; label: string; token: string }
+> = {
+  strong: { glyph: "🟢", label: "Strong evidence", token: "moss" },
+  some: { glyph: "🟡", label: "Some evidence", token: "amber" },
+  weak: { glyph: "🟠", label: "Weak evidence", token: "terracotta" },
+  contradictory: { glyph: "🔴", label: "Contradictory", token: "coral" },
+  unknown: { glyph: "⚪", label: "Unknown", token: "stone" },
+};
+
+export type DimensionKey =
+  | "problem_severity"
+  | "user_need"
+  | "willingness_to_pay"
+  | "competition"
+  | "differentiation"
+  | "technical_feasibility"
+  | "economics"
+  | "market_opportunity"
+  | "regulatory_risk"
+  | "evidence_quality";
+
+export interface DimensionMeta {
+  key: DimensionKey;
+  label: string;
+  question: string;
+  /** Which accent token represents this dimension's category. */
+  token: string;
+}
+
+export const DIMENSIONS: DimensionMeta[] = [
+  {
+    key: "problem_severity",
+    label: "Problem severity",
+    question: "How painful is the problem, really?",
+    token: "coral",
+  },
+  {
+    key: "user_need",
+    label: "User need",
+    question: "Do the people we imagine actually want this?",
+    token: "terracotta",
+  },
+  {
+    key: "willingness_to_pay",
+    label: "Willingness to pay",
+    question: "Would someone actually pay for it?",
+    token: "moss",
+  },
+  {
+    key: "competition",
+    label: "Competition",
+    question: "What already solves this today?",
+    token: "navy",
+  },
+  {
+    key: "differentiation",
+    label: "Differentiation",
+    question: "Why choose this over the alternatives?",
+    token: "indigo",
+  },
+  {
+    key: "technical_feasibility",
+    label: "Technical feasibility",
+    question: "Can it actually be built and run?",
+    token: "teal",
+  },
+  {
+    key: "economics",
+    label: "Economics",
+    question: "Do the numbers work?",
+    token: "moss",
+  },
+  {
+    key: "market_opportunity",
+    label: "Market opportunity",
+    question: "Is the opportunity big enough to matter?",
+    token: "amber",
+  },
+  {
+    key: "regulatory_risk",
+    label: "Regulatory risk",
+    question: "What rules could get in the way?",
+    token: "coral",
+  },
+  {
+    key: "evidence_quality",
+    label: "Evidence quality",
+    question: "How good is what we actually know?",
+    token: "teal",
+  },
+];
+
+export interface DimensionStateRecord {
+  state: EvidenceState;
+  /** Number of evidence points touching this dimension. */
+  evidenceCount: number;
+  note?: string;
+  updatedAt?: number;
+}
+
+export type EvidencePolarity = "supporting" | "contradictory" | "neutral";
+
+export interface Source {
+  title: string;
+  url?: string;
+  note?: string;
+}
+
+export interface EvidenceItem {
+  id: string;
+  statement: string;
+  provenance: Provenance;
+  polarity: EvidencePolarity;
+  dimension?: DimensionKey;
+  /** Which persona surfaced this, if any. */
+  personaId?: string;
+  source?: Source;
+  createdAt: number;
+}
+
+export interface Assumption {
+  id: string;
+  statement: string;
+  /** true once the user or evidence has tested it. */
+  tested: boolean;
+  createdAt: number;
+  personaId?: string;
+}
+
+export interface Unknown {
+  id: string;
+  question: string;
+  resolved: boolean;
+  createdAt: number;
+  personaId?: string;
+}
+
+export interface Risk {
+  id: string;
+  statement: string;
+  severity: "low" | "medium" | "high";
+  createdAt: number;
+  personaId?: string;
+}
+
+/** The evolving, structured interpretation of the idea. */
+export interface IdeaStructure {
+  headline: string;
+  understanding: string;
+  problem: string;
+  solution: string;
+  users: string;
+  context: string;
+  motivation: string;
+  potentialValue: string;
+  potentialMetrics: string[];
+  /** Detected domain, drives Domain Expert persona adaptation. */
+  domain: string;
+}
+
+export type ChatRole = "user" | "persona" | "system";
+
+export interface ChatMessage {
+  id: string;
+  role: ChatRole;
+  content: string;
+  /** Optional provenance tags for individual claims within a persona message. */
+  tags?: Provenance[];
+  sources?: Source[];
+  createdAt: number;
+}
+
+export interface DimensionUpdate {
+  dimension: DimensionKey;
+  state: EvidenceState;
+  note?: string;
+}
+
+/** The structured result of concluding a conversation. */
+export interface InvestigationResult {
+  before: string;
+  after: string;
+  changes: string[];
+  newEvidence: EvidenceItem[];
+  newAssumptions: string[];
+  newUnknowns: string[];
+  resolvedUnknowns: string[]; // by question text
+  newRisks: { statement: string; severity: Risk["severity"] }[];
+  dimensionUpdates: DimensionUpdate[];
+  sources: Source[];
+  nextRecommendation?: { personaId: string; reason: string };
+}
+
+export interface ConversationRecord {
+  id: string;
+  personaId: string;
+  startedAt: number;
+  endedAt?: number;
+  messages: ChatMessage[];
+  result?: InvestigationResult;
+}
+
+export interface Experiment {
+  id: string;
+  hypothesis: string;
+  experiment: string;
+  expectedSignal: string;
+  result?: string;
+  updatedBelief?: string;
+  status: "proposed" | "running" | "done";
+  createdAt: number;
+}
+
+export type JourneyKind =
+  | "idea"
+  | "conversation"
+  | "discovery"
+  | "perspective"
+  | "uncertainty"
+  | "investigation"
+  | "understanding"
+  | "experiment"
+  | "decision";
+
+export interface JourneyEvent {
+  id: string;
+  kind: JourneyKind;
+  title: string;
+  detail?: string;
+  personaId?: string;
+  createdAt: number;
+}
+
+export type IdeaStatus =
+  | "captured"
+  | "investigating"
+  | "experimenting"
+  | "decided";
+
+export interface Idea {
+  id: string;
+  mode: Mode;
+  status: IdeaStatus;
+  rawInput: string;
+  structure: IdeaStructure;
+  dimensions: Record<DimensionKey, DimensionStateRecord>;
+  evidence: EvidenceItem[];
+  assumptions: Assumption[];
+  unknowns: Unknown[];
+  risks: Risk[];
+  conversations: ConversationRecord[];
+  experiments: Experiment[];
+  journey: JourneyEvent[];
+  /** Persona ids the user has spoken with (for "different personas used"). */
+  personasVisited: string[];
+  nextAction?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export function makeEmptyDimensions(): Record<
+  DimensionKey,
+  DimensionStateRecord
+> {
+  const out = {} as Record<DimensionKey, DimensionStateRecord>;
+  for (const d of DIMENSIONS) {
+    out[d.key] = { state: "unknown", evidenceCount: 0 };
+  }
+  return out;
+}

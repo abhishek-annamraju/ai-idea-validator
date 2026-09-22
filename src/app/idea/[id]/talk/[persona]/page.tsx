@@ -1,0 +1,68 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { Companion } from "@/components/Companion";
+import { ConversationExperience } from "@/components/ConversationExperience";
+import { useIdea } from "@/lib/store";
+import { useHydrated } from "@/lib/useHydrated";
+import { getPersona } from "@/lib/personas";
+
+export default function TalkPage() {
+  const params = useParams<{ id: string; persona: string }>();
+  const hydrated = useHydrated();
+  const idea = useIdea(params.id);
+  const persona = getPersona(params.persona);
+
+  if (!hydrated) {
+    return (
+      <main className="paper-grain grid min-h-dvh place-items-center">
+        <Companion size={64} state="thinking" />
+      </main>
+    );
+  }
+
+  if (!persona) {
+    return (
+      <Fallback title="No such perspective." body="That persona doesn't exist in this cast.">
+        <Link href={idea ? `/idea/${idea.id}` : "/"} className="btn-primary mt-5">
+          Back
+        </Link>
+      </Fallback>
+    );
+  }
+
+  if (!idea) {
+    return (
+      <Fallback title="This idea isn't here." body="Ideas are stored locally in your browser for privacy — it may live on another device.">
+        <Link href="/" className="btn-primary mt-5">
+          Back home
+        </Link>
+      </Fallback>
+    );
+  }
+
+  // Key by persona so switching perspectives fully re-seeds the conversation.
+  return <ConversationExperience key={persona.id} idea={idea} persona={persona} />;
+}
+
+function Fallback({
+  title,
+  body,
+  children,
+}: {
+  title: string;
+  body: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <main className="paper-grain grid min-h-dvh place-items-center px-5">
+      <div className="card max-w-md p-8 text-center">
+        <Companion size={56} />
+        <h1 className="mt-3 font-display text-2xl font-semibold text-ink">{title}</h1>
+        <p className="mt-1 text-navy/65">{body}</p>
+        {children}
+      </div>
+    </main>
+  );
+}

@@ -1,0 +1,138 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { Companion } from "@/components/Companion";
+import { BackLink, ModeBadge } from "@/components/atoms";
+import { ObservatoryGraph } from "@/components/ObservatoryGraph";
+import { ConfidenceMap } from "@/components/ConfidenceMap";
+import { PersonaChooser } from "@/components/PersonaChooser";
+import { JourneyTrail } from "@/components/JourneyTrail";
+import { EvidenceLedger, OpenQuestions } from "@/components/KnowledgePanels";
+import { MetricsPanel, ExperimentsPanel } from "@/components/IdeaMeta";
+import { useIdea } from "@/lib/store";
+import { useHydrated } from "@/lib/useHydrated";
+
+type Tab = "map" | "knowledge" | "journey";
+
+export default function ObservatoryPage() {
+  const params = useParams<{ id: string }>();
+  const hydrated = useHydrated();
+  const idea = useIdea(params.id);
+  const [tab, setTab] = useState<Tab>("map");
+
+  if (!hydrated) {
+    return (
+      <main className="paper-grain min-h-dvh">
+        <div className="mx-auto max-w-6xl px-5 py-10">
+          <div className="h-64 animate-pulse rounded-2xl bg-stone/40" />
+        </div>
+      </main>
+    );
+  }
+
+  if (!idea) {
+    return (
+      <main className="paper-grain grid min-h-dvh place-items-center px-5">
+        <div className="card max-w-md p-8 text-center">
+          <Companion size={56} />
+          <h1 className="mt-3 font-display text-2xl font-semibold text-ink">
+            This idea isn&apos;t here.
+          </h1>
+          <p className="mt-1 text-navy/65">
+            It may live on another device — ideas are stored locally in your
+            browser for privacy.
+          </p>
+          <Link href="/" className="btn-primary mt-5">
+            Back home
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "map", label: "Observatory" },
+    { id: "knowledge", label: "Evidence & unknowns" },
+    { id: "journey", label: "Journey" },
+  ];
+
+  return (
+    <main className="paper-grain min-h-dvh">
+      <div className="mx-auto max-w-6xl px-5 pb-24 pt-8 sm:px-8">
+        <div className="flex items-center justify-between">
+          <BackLink href="/">All ideas</BackLink>
+          <div className="flex items-center gap-2">
+            <ModeBadge mode={idea.mode} />
+          </div>
+        </div>
+
+        {/* Header */}
+        <header className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start">
+          <Companion size={64} />
+          <div className="min-w-0 flex-1">
+            <p className="label-eyebrow capitalize">{idea.status} · the observatory</p>
+            <h1 className="font-display text-3xl font-semibold leading-tight text-ink sm:text-4xl">
+              {idea.structure.headline}
+            </h1>
+            <p className="mt-1 max-w-2xl text-navy/70">{idea.structure.understanding}</p>
+          </div>
+        </header>
+
+        {idea.nextAction && (
+          <div className="mt-5 rounded-2xl border border-moss/40 bg-moss-soft/60 p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-moss">
+              🎯 Your next action
+            </p>
+            <p className="mt-0.5 text-ink/90">{idea.nextAction}</p>
+          </div>
+        )}
+
+        <div className="mt-8 grid gap-8 lg:grid-cols-[1.5fr_1fr]">
+          {/* Main column */}
+          <div className="min-w-0">
+            <div className="mb-5 flex gap-1 rounded-full border border-stone bg-paper p-1">
+              {tabs.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setTab(t.id)}
+                  className={`btn flex-1 !px-3 !py-2 text-sm ${
+                    tab === t.id ? "bg-ink text-paper" : "text-navy/70 hover:bg-stone/50"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {tab === "map" && (
+              <div className="space-y-6">
+                <ObservatoryGraph idea={idea} />
+                <ConfidenceMap idea={idea} />
+              </div>
+            )}
+            {tab === "knowledge" && (
+              <div className="space-y-6">
+                <EvidenceLedger idea={idea} />
+                <OpenQuestions idea={idea} />
+              </div>
+            )}
+            {tab === "journey" && (
+              <div className="space-y-6">
+                <JourneyTrail idea={idea} />
+                <ExperimentsPanel idea={idea} />
+              </div>
+            )}
+          </div>
+
+          {/* Right rail */}
+          <div className="space-y-6">
+            <PersonaChooser idea={idea} />
+            <MetricsPanel idea={idea} />
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}

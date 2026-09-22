@@ -1,0 +1,200 @@
+# Entrepreneurial Investigator
+
+**"Don't validate your idea. Investigate it."**
+
+An interactive journey that helps someone take an idea — from a vague thought to
+a clearer, evidence-backed understanding and a concrete next action. It is
+deliberately **not** a business-plan generator, a validation checklist, a
+questionnaire, or an "AI says your idea is 83% viable" dashboard. You explore an
+idea by talking to different perspectives, gradually discovering evidence,
+changing your assumptions, surfacing unknowns, and choosing who to talk to next.
+
+The system helps you **form better beliefs — it never makes the decision for you.**
+
+---
+
+## Two modes
+
+| 🌱 **Hobby** | 🚀 **Venture** |
+| --- | --- |
+| Side projects, weekend ideas, curiosity. Conversational, lightweight, encouraging, faster research. | Startups, serious bets, real investment. Rigorous, evidence-heavy, deeper research, contradiction hunting. |
+| *"Let's explore this idea together."* | *"Let's investigate this properly before I commit."* |
+
+Both modes run on the **same core system** with different depth and rigor. A
+third **📈 Growth** mode is architected and selectable for future expansion.
+
+---
+
+## The experience
+
+1. **Landing / home** — a persistent AI companion greets you ("Hey. Got an
+   idea?"). Speak, type, or open an existing investigation. The headline strikes
+   through *"Validate"* and cycles *Discuss · Investigate · Improve · Iterate*.
+2. **New idea** — choose Hobby / Venture / Growth, then **capture** by speaking
+   or typing naturally. The idea is structured live on the side, with every block
+   labelled by provenance (you-said vs. AI-inference vs. assumption vs. unknown).
+3. **The Idea Observatory** — your home base. A living node map, an
+   **Evidence & Confidence map** (qualitative states, *not* a single viability
+   score), open assumptions / unknowns / risks, an evidence ledger, a journey
+   trail, and metrics.
+4. **Conversations** — enter a persona's *environment* (a café, a lab, a dark
+   investigation room) and talk. Each conversation ends with a **"That changed
+   something"** Before / After reveal showing exactly what moved — never claiming
+   anything was proven.
+5. **Who's next** — after each conversation the system names the biggest
+   remaining uncertainty and recommends a next perspective, but you always choose.
+
+---
+
+## Product principles enforced in code
+
+- **No single validation score.** The Confidence Map uses qualitative states
+  (🟢🟡🟠🔴⚪) per dimension. An *Evidence Confidence* metric is shown but is
+  explicitly framed as "how well-evidenced our beliefs are", **not** a
+  probability of success (`computeConfidence` in `evidenceEngine.ts`).
+- **Provenance everywhere.** Every statement is tagged: FACT / SOURCE /
+  USER STATEMENT / AI INFERENCE / ASSUMPTION / SIMULATED PERSPECTIVE / UNKNOWN.
+  An inference is never rendered as a fact (`types.ts`, `atoms.tsx`).
+- **No hallucinated evidence.** The local reasoning engine never fabricates
+  sources, statistics or competitors. Research personas mark external claims as
+  UNKNOWN when live research isn't configured. Simulated personas (End User,
+  Economic Buyer) are labelled as simulated, not customer validation.
+- **The system never decides for you.** Personas inform and challenge; they never
+  say "build this" / "don't build this".
+- **PII protection** at every boundary — see below.
+
+---
+
+## Architecture
+
+Config-driven and event-oriented so new personas are **configuration, not code**.
+
+```
+src/
+  app/
+    page.tsx                     Landing + home ("continue investigating")
+    new/page.tsx                 Mode selection + voice/text capture (live structure)
+    idea/[id]/page.tsx           The Idea Observatory (home base)
+    idea/[id]/talk/[persona]/    Persona conversation experience
+    api/converse/route.ts        Conversation endpoint (live model or local engine)
+    api/research/route.ts        Web research endpoint (real sources or honest "unavailable")
+  lib/
+    types.ts                     Domain model (Idea, Evidence, Dimensions, Journey…)
+    personas.ts                  PersonaDefinition[] — the whole cast, config-driven
+    ideaCapture.ts               Live structured interpretation from natural language
+    evidenceEngine.ts            Applies conversation results; computes confidence
+    recommend.ts                 "Who to talk to next" from the biggest uncertainty
+    conversation/                ConversationEngine (contract + honest fallback + live)
+    research/engine.ts           ResearchEngine (real citations only, never fabricated)
+    pii.ts                       PIIProtection layer (detect / redact / sanitize)
+    metrics.ts                   Investigation KPIs; north star = time to next action
+    store.ts                     Persistent IdeaState + JourneyState (zustand + localStorage)
+  components/                    Companion, ObservatoryGraph, ConfidenceMap,
+                                 PersonaChooser, BeforeAfter, StructuredIdeaPanel, …
+```
+
+### The persona system
+
+Every persona is a `PersonaDefinition` (`lib/personas.ts`) carrying its role,
+lens, tone, environment (gradient + props + dark flag), focus dimensions,
+whether it performs research, whether it is a simulated perspective, the modes
+it appears in, deterministic openers, and a model system prompt. All personas
+inherit the **universal agent rules** (stick to the point, no hallucinations,
+search when needed, stay in role, never decide for the user, protect PII, stay
+confidential, be transparent). Adding a new persona is a single array entry — no
+page or engine changes.
+
+Included cast: Good Friend, Mentor, End User*, Economic Buyer*, Researcher,
+Tech Expert, Business Expert, Competitor, Skeptic, Experiment Designer, and a
+domain-adaptive Domain Expert. (*simulated perspectives.)
+
+### The conversation engine
+
+`ConversationEngine` has one wire contract (`conversation/contract.ts`) and two
+implementations:
+
+- **Local reasoning engine** (`fallback.ts`) — deterministic, honest, works with
+  **no API key**. It reasons only about the user's own words and the idea's
+  structure, and never fabricates external facts.
+- **Live engine** (`live.ts`) — used when `ANTHROPIC_API_KEY` is set. Calls the
+  Claude Messages API for persona turns and structured Before/After results, and
+  **degrades to the local engine** on any error, empty output or parse failure.
+
+### Research
+
+`api/research` performs web research **only** when `ANTHROPIC_API_KEY` **and**
+`ENABLE_WEB_RESEARCH=1` are set, returning real citations. Otherwise it returns
+an explicit "unavailable" result and the UI keeps the relevant questions marked
+Unknown — it never invents evidence.
+
+### PII protection
+
+`lib/pii.ts` detects and redacts emails, phone numbers, financial/account
+numbers, government IDs, API keys, passwords, IPs and street addresses. User text
+is redacted **on the client** before it leaves the device, and **again on the
+server** before it can reach any external model or search query (defence in
+depth). The capture screen also warns the user when it notices PII. Ideas are
+stored **locally in the browser** (`localStorage`) so one user's idea is never
+shared with another.
+
+---
+
+## Running
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+```
+
+The app is **fully functional with no configuration** (local reasoning engine).
+To upgrade personas to live model reasoning and enable web research, copy
+`.env.example` to `.env.local` and set:
+
+```
+ANTHROPIC_API_KEY=sk-ant-...
+ANTHROPIC_MODEL=claude-sonnet-5   # optional
+ENABLE_WEB_RESEARCH=1             # optional; enables real web search
+```
+
+### Scripts
+
+```bash
+npm run typecheck   # tsc --noEmit
+npm run build       # next production build
+npm run test        # vitest (PII, evidence engine, idea capture, engine honesty)
+```
+
+---
+
+## Quality & accessibility
+
+- TypeScript throughout; strict mode.
+- SSR / hydration-safe (store reads are guarded; verified with zero console/
+  hydration errors across the full journey on a mobile viewport).
+- Responsive from phone width up; the design has a 16px side gutter and no
+  horizontal scroll.
+- `prefers-reduced-motion` is globally respected (all idle/breathing/floating
+  animation is CSS-driven and damped under reduced motion).
+- Keyboard-visible focus states; semantic roles; the decorative Observatory graph
+  has an accessible text summary and a parallel accessible Confidence Map.
+- Warm editorial / scientific palette (~75% neutral, ~15% ink/navy, ~10% accent),
+  with semantic accent tokens (evidence = teal, assumption = amber, risk = coral,
+  economics = moss, AI/primary = indigo, human = terracotta, skeptic = charcoal).
+
+---
+
+## Current limitations & recommended next steps
+
+- **Persistence is local** (browser `localStorage`). Next: an authenticated
+  backend so ideas sync across devices and the evidence graph is server-persisted.
+- **Growth mode** is architected and selectable but uses the shared flow; next:
+  Growth-specific personas (e.g. Existing Customer, Channel Owner) and levers.
+- **Evidence graph** relationships are modelled in `types.ts`; the UI currently
+  renders the dimension/confidence view. Next: an explicit node-link graph view
+  of Idea → Evidence → Source with `supports` / `contradicts` edges.
+- **Experiments** can be designed via the Experiment Designer; next: a full
+  experiment tracker (run → record result → updated belief → next experiment).
+- **Live voice** uses the Web Speech API where supported (Chromium-based
+  browsers); text is a first-class fallback everywhere.
+- **Real research** requires an Anthropic key with server-tool access; without it
+  the app stays honest rather than guessing.

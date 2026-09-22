@@ -1,0 +1,245 @@
+"use client";
+
+import { create } from "zustand";
+import { persist, createJSONStorage } from "zustand/middleware";
+import {
+  makeEmptyDimensions,
+  type ChatMessage,
+  type ConversationRecord,
+  type Experiment,
+  type Idea,
+  type IdeaStructure,
+  type InvestigationResult,
+  type JourneyEvent,
+  type JourneyKind,
+  type Mode,
+} from "./types";
+import { uid, now } from "./id";
+import { applyInvestigationResult } from "./evidenceEngine";
+import {
+  detectInitialAssumptions,
+  detectInitialUnknowns,
+  structureIdea,
+} from "./ideaCapture";
+
+interface IdeaState {
+  ideas: Record<string, Idea>;
+  order: string[]; // most-recent first
+  hydrated: boolean;
+
+  createIdea: (mode: Mode, rawInput: string, structure?: IdeaStructure) => string;
+  updateStructure: (id: string, structure: IdeaStructure) => void;
+  deleteIdea: (id: string) => void;
+
+  startConversation: (ideaId: string, personaId: string) => string;
+  appendMessages: (ideaId: string, convId: string, messages: ChatMessage[]) => void;
+  concludeConversation: (
+    ideaId: string,
+    convId: string,
+    personaId: string,
+    result: InvestigationResult,
+  ) => void;
+
+  addExperiment: (ideaId: string, exp: Omit<Experiment, "id" | "createdAt" | "status"> & { status?: Experiment["status"] }) => void;
+  updateExperiment: (ideaId: string, expId: string, patch: Partial<Experiment>) => void;
+  setNextAction: (ideaId: string, action: string) => void;
+}
+
+function pushJourney(idea: Idea, kind: JourneyKind, title: string, detail?: string, personaId?: string) {
+  const ev: JourneyEvent = { id: uid("j"), kind, title, detail, personaId, createdAt: now() };
+  idea.journey.push(ev);
+}
+
+function newIdea(mode: Mode, rawInput: string, structure: IdeaStructure): Idea {
+  const ts = now();
+  const idea: Idea = {
+    id: uid("idea"),
+    mode,
+    status: "captured",
+    rawInput,
+    structure,
+    dimensions: makeEmptyDimensions(),
+    evidence: [],
+    assumptions: detectInitialAssumptions(structure).map((s) => ({
+      id: uid("as"),
+      statement: s,
+      tested: false,
+      createdAt: ts,
+    })),
+    unknowns: detectInitialUnknowns(structure).map((q) => ({
+      id: uid("un"),
+      question: q,
+      resolved: false,
+      createdAt: ts,
+    })),
+    risks: [],
+    conversations: [],
+    experiments: [],
+    journey: [],
+    personasVisited: [],
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  pushJourney(idea, "idea", "Idea captured", structure.headline);
+  return idea;
+}
+
+export const useIdeaStore = create<IdeaState>()(
+  persist(
+    (set, get) => ({
+      ideas: {},
+      order: [],
+      hydrated: false,
+
+      createIdea: (mode, rawInput, structure) => {
+        const struct = structure ?? structureIdea(rawInput);
+        const idea = newIdea(mode, rawInput, struct);
+        set((s) => ({
+          ideas: { ...s.ideas, [idea.id]: idea },
+          order: [idea.id, ...s.order],
+        }));
+        return idea.id;
+      },
+
+      updateStructure: (id, structure) =>
+        set((s) => {
+          const idea = s.ideas[id];
+          if (!idea) return s;
+          return {
+            ideas: {
+              ...s.ideas,
+              [id]: { ...idea, structure, updatedAt: now() },
+            },
+          };
+        }),
+
+      deleteIdea: (id) =>
+        set((s) => {
+          const ideas = { ...s.ideas };
+          delete ideas[id];
+          return { ideas, order: s.order.filter((x) => x !== id) };
+        }),
+
+      startConversation: (ideaId, personaId) => {
+        const convId = uid("conv");
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea) return s;
+          const conv: ConversationRecord = {
+            id: convId,
+            personaId,
+            startedAt: now(),
+            messages: [],
+          };
+          const draft: Idea = {
+            ...idea,
+            status: idea.status === "captured" ? "investigating" : idea.status,
+            conversations: [...idea.conversations, conv],
+            updatedAt: now(),
+          };
+          return { ideas: { ...s.ideas, [ideaId]: draft } };
+        });
+        return convId;
+      },
+
+      appendMessages: (ideaId, convId, messages) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea) return s;
+          const conversations = idea.conversations.map((c) =>
+            c.id === convId ? { ...c, messages: [...c.messages, ...messages] } : c,
+          );
+          return {
+            ideas: {
+              ...s.ideas,
+              [ideaId]: { ...idea, conversations, updatedAt: now() },
+            },
+          };
+        }),
+
+      concludeConversation: (ideaId, convId, personaId, result) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea) return s;
+          // Apply evidence deltas via the engine.
+          let updated = applyInvestigationResult(idea, personaId, result);
+          updated = {
+            ...updated,
+            conversations: updated.conversations.map((c) =>
+              c.id === convId ? { ...c, endedAt: now(), result } : c,
+            ),
+          };
+          const persona = personaId;
+          pushJourney(updated, "conversation", `Talked with ${persona}`);
+          pushJourney(updated, "understanding", "Understanding updated", result.after, personaId);
+          if (result.newEvidence.length)
+            pushJourney(updated, "discovery", `${result.newEvidence.length} new evidence point(s)`, undefined, personaId);
+          if (result.newUnknowns.length)
+            pushJourney(updated, "uncertainty", `${result.newUnknowns.length} new unknown(s) surfaced`, undefined, personaId);
+          return { ideas: { ...s.ideas, [ideaId]: updated } };
+        }),
+
+      addExperiment: (ideaId, exp) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea) return s;
+          const experiment: Experiment = {
+            id: uid("exp"),
+            createdAt: now(),
+            status: exp.status ?? "proposed",
+            hypothesis: exp.hypothesis,
+            experiment: exp.experiment,
+            expectedSignal: exp.expectedSignal,
+            result: exp.result,
+            updatedBelief: exp.updatedBelief,
+          };
+          const draft = {
+            ...idea,
+            status: "experimenting" as const,
+            experiments: [...idea.experiments, experiment],
+            updatedAt: now(),
+          };
+          pushJourney(draft, "experiment", "Experiment designed", experiment.hypothesis);
+          return { ideas: { ...s.ideas, [ideaId]: draft } };
+        }),
+
+      updateExperiment: (ideaId, expId, patch) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea) return s;
+          const experiments = idea.experiments.map((e) =>
+            e.id === expId ? { ...e, ...patch } : e,
+          );
+          return {
+            ideas: { ...s.ideas, [ideaId]: { ...idea, experiments, updatedAt: now() } },
+          };
+        }),
+
+      setNextAction: (ideaId, action) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea) return s;
+          const draft = { ...idea, nextAction: action, status: "decided" as const, updatedAt: now() };
+          pushJourney(draft, "decision", "Next action chosen", action);
+          return { ideas: { ...s.ideas, [ideaId]: draft } };
+        }),
+    }),
+    {
+      name: "ei-idea-store-v1",
+      storage: createJSONStorage(() => localStorage),
+      partialize: (s) => ({ ideas: s.ideas, order: s.order }),
+      onRehydrateStorage: () => (state) => {
+        if (state) state.hydrated = true;
+      },
+    },
+  ),
+);
+
+/** Selectors */
+export function useIdea(id: string | undefined): Idea | undefined {
+  return useIdeaStore((s) => (id ? s.ideas[id] : undefined));
+}
+
+export function orderedIdeas(state: IdeaState): Idea[] {
+  return state.order.map((id) => state.ideas[id]).filter(Boolean);
+}
