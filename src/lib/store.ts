@@ -27,7 +27,11 @@ interface IdeaState {
   order: string[]; // most-recent first
   hydrated: boolean;
 
-  createIdea: (mode: Mode, rawInput: string, structure?: IdeaStructure) => string;
+  createIdea: (
+    mode: Mode,
+    rawInput: string,
+    seed?: { structure?: IdeaStructure; assumptions?: string[]; unknowns?: string[] },
+  ) => string;
   updateStructure: (id: string, structure: IdeaStructure) => void;
   deleteIdea: (id: string) => void;
 
@@ -50,8 +54,16 @@ function pushJourney(idea: Idea, kind: JourneyKind, title: string, detail?: stri
   idea.journey.push(ev);
 }
 
-function newIdea(mode: Mode, rawInput: string, structure: IdeaStructure): Idea {
+function newIdea(
+  mode: Mode,
+  rawInput: string,
+  structure: IdeaStructure,
+  assumptions?: string[],
+  unknowns?: string[],
+): Idea {
   const ts = now();
+  const assumptionList = assumptions?.length ? assumptions : detectInitialAssumptions(structure);
+  const unknownList = unknowns?.length ? unknowns : detectInitialUnknowns(structure);
   const idea: Idea = {
     id: uid("idea"),
     mode,
@@ -60,13 +72,13 @@ function newIdea(mode: Mode, rawInput: string, structure: IdeaStructure): Idea {
     structure,
     dimensions: makeEmptyDimensions(),
     evidence: [],
-    assumptions: detectInitialAssumptions(structure).map((s) => ({
+    assumptions: assumptionList.map((s) => ({
       id: uid("as"),
       statement: s,
       tested: false,
       createdAt: ts,
     })),
-    unknowns: detectInitialUnknowns(structure).map((q) => ({
+    unknowns: unknownList.map((q) => ({
       id: uid("un"),
       question: q,
       resolved: false,
@@ -91,9 +103,9 @@ export const useIdeaStore = create<IdeaState>()(
       order: [],
       hydrated: false,
 
-      createIdea: (mode, rawInput, structure) => {
-        const struct = structure ?? structureIdea(rawInput);
-        const idea = newIdea(mode, rawInput, struct);
+      createIdea: (mode, rawInput, seed) => {
+        const struct = seed?.structure ?? structureIdea(rawInput);
+        const idea = newIdea(mode, rawInput, struct, seed?.assumptions, seed?.unknowns);
         set((s) => ({
           ideas: { ...s.ideas, [idea.id]: idea },
           order: [idea.id, ...s.order],

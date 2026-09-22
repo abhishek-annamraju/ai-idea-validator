@@ -146,15 +146,22 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-The app is **fully functional with no configuration** (local reasoning engine).
-To upgrade personas to live model reasoning and enable web research, copy
-`.env.example` to `.env.local` and set:
+The app is **fully functional with no configuration** — it runs the honest local
+reasoning engine (this is what "Structured locally (no AI key configured)" means
+on the capture screen). The persona conversations, the idea-capture **Start**
+step, and research all upgrade to real **Claude** reasoning the moment a key is
+present. To enable it, copy `.env.example` to `.env.local` and set:
 
 ```
 ANTHROPIC_API_KEY=sk-ant-...
 ANTHROPIC_MODEL=claude-sonnet-5   # optional
 ENABLE_WEB_RESEARCH=1             # optional; enables real web search
 ```
+
+Running on **Claude Code on the web**? The key isn't attached by default — add
+`ANTHROPIC_API_KEY` (and optionally `ENABLE_WEB_RESEARCH=1`) as an **environment
+variable** on the session's environment, then restart. Nothing else changes: the
+same agents that run today on the local engine will start calling the model.
 
 ### Scripts
 

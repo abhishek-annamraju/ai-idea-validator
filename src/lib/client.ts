@@ -1,7 +1,7 @@
 "use client";
 
 import type { ConverseRequest, ConverseResponse } from "./conversation/contract";
-import type { Source } from "./types";
+import type { IdeaStructure, Mode, Source } from "./types";
 import { redactPii } from "./pii";
 
 /** Client-side API helpers. User text is redacted here as a first line of PII defence. */
@@ -18,6 +18,29 @@ export async function converse(req: ConverseRequest): Promise<ConverseResponse> 
   });
   if (!res.ok) throw new Error(`converse failed: ${res.status}`);
   return (await res.json()) as ConverseResponse;
+}
+
+export interface StructureResponse {
+  structure: IdeaStructure;
+  assumptions: string[];
+  unknowns: string[];
+  live: boolean;
+  notices?: string[];
+}
+
+/** Ask the AI to structure a raw idea (on "Start", never eagerly). */
+export async function structureIdeaRemote(
+  rawInput: string,
+  mode: Mode,
+): Promise<StructureResponse> {
+  const safe = redactPii(rawInput).redacted;
+  const res = await fetch("/api/structure", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ rawInput: safe, mode }),
+  });
+  if (!res.ok) throw new Error(`structure failed: ${res.status}`);
+  return (await res.json()) as StructureResponse;
 }
 
 export interface ResearchResponse {
