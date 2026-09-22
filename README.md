@@ -38,7 +38,9 @@ third **📈 Growth** mode is architected and selectable for future expansion.
    score), open assumptions / unknowns / risks, an evidence ledger, a journey
    trail, and metrics. It sits over a heavily blurred photo of a study at night
    (`public/scenes/study-blur.webp`), so it has some atmosphere without pulling
-   focus.
+   focus. The home and new-idea pages sit over a blurred version of the
+   buddies' living room (`public/scenes/living-room-blur.webp`). The home hero
+   shows Kai and Maya at your door, which is what happens once you share an idea.
 4. **Conversations** — enter a persona's *environment* (a café, a lab, a dark
    investigation room) and talk. Each conversation ends with a **"That changed
    something"** Before / After reveal showing exactly what moved — never claiming

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Companion, CompanionSay } from "@/components/Companion";
+import { Companion, CompanionSay, Nex } from "@/components/Companion";
 import { RotatingWord } from "@/components/RotatingWord";
 import { EvidencePill, Eyebrow } from "@/components/atoms";
 import { useIdeaStore, orderedIdeas } from "@/lib/store";
@@ -10,8 +10,11 @@ import { useHydrated } from "@/lib/useHydrated";
 import { recommendNext } from "@/lib/recommend";
 import { computeConfidence, biggestUncertainty } from "@/lib/evidenceEngine";
 import { callName } from "@/lib/personas";
-import { buddySprite } from "@/lib/buddies";
+import { SceneBackdrop } from "@/components/SceneBackdrop";
+import { token } from "@/lib/palette";
 import type { Idea } from "@/lib/types";
+
+const JOURNEY_TOKENS = ["amber", "indigo", "teal", "terracotta", "moss"];
 
 const JOURNEY: [string, string, string][] = [
   ["💡", "I have an idea.", "You bring a thought, however rough."],
@@ -27,14 +30,16 @@ export default function HomePage() {
   const ideas = useIdeaStore((s) => (hydrated ? orderedIdeas(s) : []));
 
   return (
-    <main className="paper-grain min-h-dvh">
-      <div className="mx-auto max-w-6xl px-5 pb-16 pt-6 sm:px-8">
+    <main className="relative min-h-dvh">
+      <SceneBackdrop
+        src="/scenes/living-room-blur.webp"
+        overlay="bg-gradient-to-b from-warmbg/70 via-warmbg/85 to-warmbg"
+      />
+      <div className="relative z-10 mx-auto max-w-7xl px-5 pb-16 pt-6 sm:px-8 lg:px-12">
         <header className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Companion size={34} />
-            <span className="font-display text-lg font-semibold tracking-tight">
-              Nex
-            </span>
+            <span className="font-display text-lg font-semibold tracking-tight">Nex</span>
           </div>
           <Link href="/new" className="btn-primary">
             New idea
@@ -42,7 +47,7 @@ export default function HomePage() {
         </header>
 
         {/* Hero */}
-        <section className="mt-8 grid gap-8 lg:mt-12 lg:grid-cols-[1.15fr_1fr] lg:items-center lg:gap-14">
+        <section className="mt-8 grid items-center gap-10 lg:mt-10 lg:grid-cols-[1fr_1.05fr] lg:gap-14">
           <div className="animate-risein">
             <div className="mb-6 flex items-start gap-4">
               <Companion size={72} state="idle" />
@@ -60,37 +65,26 @@ export default function HomePage() {
               </div>
             </div>
 
-            <h1 className="font-display text-[2.6rem] font-semibold leading-[1.05] tracking-tight text-ink sm:text-6xl">
+            <h1 className="font-display text-[2.6rem] font-semibold leading-[1.02] tracking-tight text-ink sm:text-6xl xl:text-7xl">
               <span className="relative mr-2 text-navy/40">
-                <span className="line-through decoration-coral decoration-2">
-                  Validate
-                </span>
+                <span className="line-through decoration-coral decoration-2">Validate</span>
               </span>
-              <RotatingWord
-                className="text-indigo"
-                words={["Discuss", "Investigate", "Improve", "Iterate"]}
-              />
+              <RotatingWord className="text-indigo" words={["Discuss", "Investigate", "Improve", "Iterate"]} />
               <br />
               your ideas.
             </h1>
 
-            <p className="mt-5 max-w-md text-lg text-ink/75 text-balance">
-              Take an idea from a vague thought to a clearer, evidence-backed
-              understanding — and a concrete next thing to actually test. Don&apos;t
-              validate it. <span className="font-medium text-ink">Investigate it.</span>
+            <p className="mt-5 max-w-lg text-lg text-ink/75 text-balance">
+              Take an idea from a vague thought to a clearer, evidence-backed understanding, and a
+              concrete next thing to actually test. Don&apos;t validate it.{" "}
+              <span className="font-medium text-ink">Investigate it.</span>
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <button
-                onClick={() => router.push("/new?via=speak")}
-                className="btn-primary"
-              >
+              <button onClick={() => router.push("/new?via=speak")} className="btn-primary !px-6 !py-3 text-base">
                 <span aria-hidden>🎙️</span> Speak
               </button>
-              <button
-                onClick={() => router.push("/new?via=type")}
-                className="btn-ghost"
-              >
+              <button onClick={() => router.push("/new?via=type")} className="btn-ghost !px-6 !py-3 text-base">
                 <span aria-hidden>⌨️</span> Type
               </button>
               {ideas.length > 0 && (
@@ -101,50 +95,47 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* How it feels */}
-          <div className="card animate-risein p-6 sm:p-7">
-            <Eyebrow>The journey</Eyebrow>
-            <ol className="relative mt-4 space-y-4">
-              {/* the thread connecting each step */}
-              <span aria-hidden className="absolute bottom-3 left-[15px] top-3 w-px bg-stone" />
-              {JOURNEY.map(([emoji, title, sub]) => (
-                <li key={title} className="relative flex gap-3">
+          <HeroScene />
+        </section>
+
+        {/* The journey, left to right */}
+        <section aria-labelledby="journey-title" className="mt-14">
+          <h2 id="journey-title" className="label-eyebrow">
+            The journey
+          </h2>
+          <ol className="relative mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {JOURNEY.map(([emoji, title, sub], i) => (
+              <li
+                key={title}
+                className="card relative flex gap-3 p-4 lg:flex-col lg:gap-2"
+                style={{ animationDelay: `${i * 0.06}s` }}
+              >
+                <div className="flex items-center gap-2">
                   <span
-                    className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-warmbg text-base ring-4 ring-paper"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg"
+                    style={{ backgroundColor: token(JOURNEY_TOKENS[i]).soft }}
                     aria-hidden
                   >
                     {emoji}
                   </span>
-                  <div className="pt-0.5">
-                    <p className="font-medium leading-snug text-ink">{title}</p>
-                    <p className="text-sm text-navy/65">{sub}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-            <div className="mt-5 flex items-center gap-3 rounded-2xl bg-indigo-soft/50 p-3">
-              <div className="flex shrink-0 -space-x-3" aria-hidden>
-                {["kai", "maya"].map((id, i) => (
-                  <div
-                    key={id}
-                    className="h-11 w-11 overflow-hidden rounded-full bg-paper ring-2 ring-paper"
-                    style={{ zIndex: 2 - i }}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={buddySprite(id, "wave")} alt="" className="h-full w-full object-cover object-top" />
-                  </div>
-                ))}
-              </div>
-              <p className="text-sm text-ink/80">
-                <span className="font-medium text-ink">First up:</span> your buddies Kai (a chef) and Maya (an
-                analyst) come over to hear it. 🍕
-              </p>
-            </div>
-          </div>
+                  <span className="hidden font-mono text-xs text-navy/40 lg:inline">0{i + 1}</span>
+                </div>
+                <div>
+                  <p className="font-medium leading-snug text-ink">{title}</p>
+                  <p className="text-sm text-navy/65">{sub}</p>
+                </div>
+                {i < JOURNEY.length - 1 && (
+                  <span aria-hidden className="absolute -right-2.5 top-1/2 z-10 hidden -translate-y-1/2 text-navy/30 lg:block">
+                    →
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
         </section>
 
         {/* Existing ideas / continue */}
-        <section id="ideas" className="mt-14 scroll-mt-8">
+        <section id="ideas" className="mt-12 scroll-mt-8">
           <div className="mb-5 flex items-end justify-between">
             <div>
               <Eyebrow>Your investigations</Eyebrow>
@@ -172,6 +163,68 @@ export default function HomePage() {
         </section>
       </div>
     </main>
+  );
+}
+
+/** Kai and Maya at your door: the first thing that happens once you share an idea. */
+function HeroScene() {
+  return (
+    <figure className="relative animate-risein" style={{ animationDelay: "0.1s" }}>
+      <div className="relative overflow-hidden rounded-[2rem] shadow-lift ring-1 ring-white/60">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/scenes/arrival.webp"
+          alt="Kai waving hello and Maya holding flowers and a box, at your front door at sunset"
+          className="aspect-[6/5] w-full object-cover object-[45%_30%] lg:aspect-[5/4]"
+        />
+        <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-charcoal/55 to-transparent" />
+        <figcaption className="absolute bottom-4 left-5 right-5 text-sm text-paper/95 sm:bottom-5">
+          <span className="font-semibold">First up:</span> your buddies Kai (a chef) and Maya (an analyst) come over
+          to hear it.
+        </figcaption>
+      </div>
+      {/* What they're saying as the door opens */}
+      <Bubble className="left-2 top-[38%] sm:-left-4 sm:top-[40%]" delay="0.5s" who="Kai" tokenName="indigo">
+        Heard you&apos;ve got an idea 👀
+      </Bubble>
+      <Bubble className="right-2 top-[50%] sm:-right-4 sm:top-[5%]" delay="1.1s" who="Maya" tokenName="terracotta">
+        We brought snacks. And questions. 🌸
+      </Bubble>
+      <div
+        className="absolute -bottom-5 -left-3 hidden animate-pop items-center gap-2 rounded-full bg-paper py-1 pl-1 pr-4 text-sm text-navy/75 shadow-lift sm:flex"
+        style={{ animationDelay: "1.7s" }}
+      >
+        <Nex size={40} emotion="nerd" float={false} />
+        Nex takes the notes 📝
+      </div>
+    </figure>
+  );
+}
+
+function Bubble({
+  children,
+  className,
+  delay,
+  who,
+  tokenName,
+}: {
+  children: React.ReactNode;
+  className: string;
+  delay: string;
+  who: string;
+  tokenName: string;
+}) {
+  const t = token(tokenName);
+  return (
+    <p
+      className={`absolute max-w-[48%] animate-pop rounded-2xl border-2 bg-paper px-3 py-1.5 text-xs text-ink shadow-lift sm:max-w-[62%] sm:px-3.5 sm:py-2 sm:text-base ${className}`}
+      style={{ animationDelay: delay, borderColor: t.base }}
+    >
+      <span className="block text-[10px] font-semibold uppercase tracking-wide" style={{ color: t.ink }}>
+        {who}
+      </span>
+      {children}
+    </p>
   );
 }
 

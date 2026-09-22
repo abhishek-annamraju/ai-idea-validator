@@ -4,6 +4,9 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Companion, Nex } from "@/components/Companion";
 import { BackLink, Eyebrow } from "@/components/atoms";
+import { SceneBackdrop } from "@/components/SceneBackdrop";
+import { buddySprite } from "@/lib/buddies";
+import type { NexEmotion } from "@/lib/nex";
 import { StructuredIdeaPanel } from "@/components/StructuredIdeaPanel";
 import { useSpeech } from "@/lib/useSpeech";
 import { useIdeaStore } from "@/lib/store";
@@ -20,6 +23,8 @@ const MODES: {
   token: string;
   /** What this mode actually changes about the investigation. */
   changes: string[];
+  /** Nex's mood on the card. */
+  nex: NexEmotion;
   early?: boolean;
 }[] = [
   {
@@ -29,6 +34,7 @@ const MODES: {
     blurb: "Something you're curious about.",
     feel: "Let's explore this idea together.",
     token: "#648C72",
+    nex: "happy",
     changes: ["Lighter, quicker research", "Encouraging, curious tone", "Fun and doability over business models"],
   },
   {
@@ -38,6 +44,7 @@ const MODES: {
     blurb: "Something you might build into a business.",
     feel: "Let's investigate this properly before I commit.",
     token: "#6257D9",
+    nex: "confident",
     changes: ["Deep research with sources", "Buyers, pricing and competition", "Your assumptions get tested hard"],
   },
   {
@@ -47,6 +54,7 @@ const MODES: {
     blurb: "Something you want to improve, expand, or transform.",
     feel: "Let's find the leverage worth pursuing.",
     token: "#E5A84B",
+    nex: "star",
     changes: ["For something that already exists", "Finds the leverage and constraints", "Rigorous, evidence-first questions"],
     early: true,
   },
@@ -135,8 +143,12 @@ function NewIdeaInner() {
   }
 
   return (
-    <main className="paper-grain min-h-dvh">
-      <div className="mx-auto max-w-6xl px-5 pb-12 pt-6 sm:px-8">
+    <main className="relative min-h-dvh">
+      <SceneBackdrop
+        src="/scenes/living-room-blur.webp"
+        overlay="bg-gradient-to-b from-warmbg/70 via-warmbg/85 to-warmbg"
+      />
+      <div className="relative z-10 mx-auto max-w-7xl px-5 pb-12 pt-6 sm:px-8 lg:px-12">
         <BackLink href="/">Home</BackLink>
 
         {!mode ? (
@@ -316,49 +328,65 @@ function NewIdeaInner() {
 
 function ModePicker({ onPick }: { onPick: (m: Mode) => void }) {
   return (
-    <section className="mx-auto flex min-h-[calc(100dvh-7rem)] max-w-4xl flex-col justify-center py-6">
-      <div className="mb-7 flex items-center gap-4">
+    <section className="flex min-h-[calc(100dvh-7rem)] flex-col justify-center py-6">
+      <div className="mb-8 flex items-center gap-4">
         <Companion size={72} />
         <div>
-          <h1 className="font-display text-3xl font-semibold text-ink sm:text-4xl">What kind of idea is this?</h1>
-          <p className="mt-1 text-navy/70">
+          <h1 className="font-display text-3xl font-semibold text-ink sm:text-5xl">What kind of idea is this?</h1>
+          <p className="mt-1 text-lg text-navy/70">
             This just tunes how deep we go. The way we investigate is the same.
           </p>
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        {MODES.map((m) => (
+      <div className="grid gap-5 sm:grid-cols-3">
+        {MODES.map((m, i) => (
           <button
             key={m.mode}
             onClick={() => onPick(m.mode)}
-            className="card group flex flex-col gap-3 p-6 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-lift focus-visible:-translate-y-1"
-            style={{ borderTopWidth: 3, borderTopColor: m.token }}
+            className="card group flex animate-risein flex-col overflow-hidden text-left transition-all duration-200 hover:-translate-y-1.5 hover:shadow-lift focus-visible:-translate-y-1.5"
+            style={{ animationDelay: `${i * 0.08}s` }}
           >
-            <div className="flex items-center justify-between">
-              <span className="text-3xl" aria-hidden>
+            {/* A little scene for each mode: Nex in the matching mood */}
+            <div
+              className="relative flex h-36 items-end justify-between px-6 pb-3"
+              style={{ background: `linear-gradient(160deg, ${m.token}33 0%, ${m.token}14 55%, transparent 100%)` }}
+            >
+              <span className="mb-2 text-5xl drop-shadow-sm transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110" aria-hidden>
                 {m.emoji}
               </span>
-              {m.early && <span className="chip bg-amber-soft text-amber">early</span>}
+              <div className="transition-transform duration-300 group-hover:-translate-y-1">
+                <Nex size={104} emotion={m.nex} float={false} />
+              </div>
+              {m.early && <span className="chip absolute right-4 top-4 bg-amber-soft text-amber">early</span>}
+              <span aria-hidden className="absolute inset-x-0 top-0 h-1" style={{ backgroundColor: m.token }} />
             </div>
-            <div>
-              <h2 className="font-display text-xl font-semibold text-ink">{m.title}</h2>
-              <p className="mt-1 text-sm text-navy/70">{m.blurb}</p>
+            <div className="flex flex-1 flex-col gap-3 p-6 pt-4">
+              <div>
+                <h2 className="font-display text-2xl font-semibold text-ink">{m.title}</h2>
+                <p className="mt-1 text-navy/70">{m.blurb}</p>
+              </div>
+              <ul className="space-y-1.5 border-t border-stone/70 pt-3 text-sm text-ink/75">
+                {m.changes.map((c) => (
+                  <li key={c} className="flex gap-2">
+                    <span aria-hidden style={{ color: m.token }}>
+                      ✓
+                    </span>
+                    {c}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-auto flex items-end justify-between gap-3 pt-2">
+                <p className="text-sm italic text-ink/60">&ldquo;{m.feel}&rdquo;</p>
+                <span
+                  className="shrink-0 rounded-full px-3 py-1 text-sm font-medium text-paper opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                  style={{ backgroundColor: m.token }}
+                  aria-hidden
+                >
+                  Pick →
+                </span>
+              </div>
             </div>
-            <ul className="space-y-1.5 border-t border-stone/70 pt-3 text-sm text-ink/75">
-              {m.changes.map((c) => (
-                <li key={c} className="flex gap-2">
-                  <span aria-hidden style={{ color: m.token }}>
-                    ✓
-                  </span>
-                  {c}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-auto pt-1 text-sm italic text-ink/60">&ldquo;{m.feel}&rdquo;</p>
-            <span className="text-sm font-medium text-indigo opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden>
-              Choose →
-            </span>
           </button>
         ))}
       </div>
@@ -366,12 +394,12 @@ function ModePicker({ onPick }: { onPick: (m: Mode) => void }) {
   );
 }
 
-const PREVIEW_SECTIONS = [
-  "💡 What we understand",
-  "🎯 The problem",
-  "👥 Who it might help",
-  "🧩 Assumptions you're making",
-  "❓ Unknowns worth investigating",
+const PREVIEW_SECTIONS: [string, string][] = [
+  ["💡 What we understand", "#6257D9"],
+  ["🎯 The problem", "#D96C5F"],
+  ["👥 Who it might help", "#C9785D"],
+  ["🧩 Assumptions you're making", "#E5A84B"],
+  ["❓ Unknowns worth investigating", "#3FA7A3"],
 ];
 
 function AwaitingPanel() {
@@ -387,8 +415,12 @@ function AwaitingPanel() {
         </div>
       </div>
       <ul className="mt-5 flex flex-col gap-3" aria-label="What you'll get">
-        {PREVIEW_SECTIONS.map((label, i) => (
-          <li key={label} className="rounded-xl border border-dashed border-stone p-3">
+        {PREVIEW_SECTIONS.map(([label, color], i) => (
+          <li
+            key={label}
+            className="rounded-xl border border-dashed border-stone border-l-4 bg-paper/60 p-3"
+            style={{ borderLeftColor: color, borderLeftStyle: "solid" }}
+          >
             <p className="text-sm font-medium text-navy/70">{label}</p>
             <div aria-hidden className="mt-2 space-y-1.5">
               <div className="h-2 rounded-full bg-stone/60" style={{ width: `${82 - i * 7}%` }} />
@@ -397,6 +429,19 @@ function AwaitingPanel() {
           </li>
         ))}
       </ul>
+      <div className="mt-4 flex items-center gap-3 rounded-2xl bg-indigo-soft/60 p-3">
+        <div className="flex shrink-0 -space-x-3" aria-hidden>
+          {["kai", "maya"].map((id, i) => (
+            <div key={id} className="h-11 w-11 overflow-hidden rounded-full bg-paper ring-2 ring-paper" style={{ zIndex: 2 - i }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={buddySprite(id, "wave")} alt="" className="h-full w-full object-cover object-top" />
+            </div>
+          ))}
+        </div>
+        <p className="text-sm text-ink/80">
+          <span className="font-medium text-ink">Then:</span> Kai and Maya come over to talk it through. 🍕
+        </p>
+      </div>
     </div>
   );
 }

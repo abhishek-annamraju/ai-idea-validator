@@ -66,7 +66,7 @@ export default function ObservatoryPage() {
         src="/scenes/study-blur.webp"
         overlay="bg-gradient-to-b from-warmbg/60 via-warmbg/75 to-warmbg/90"
       />
-      <div className="relative z-10 mx-auto max-w-6xl px-5 pb-16 pt-6 sm:px-8">
+      <div className="relative z-10 mx-auto max-w-7xl px-5 pb-16 pt-6 sm:px-8 lg:px-12">
         <div className="flex items-center justify-between">
           <BackLink href="/">All ideas</BackLink>
           <div className="flex items-center gap-2">
