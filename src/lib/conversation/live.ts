@@ -18,6 +18,7 @@ function ideaContext(idea: IdeaSnapshot): string {
   return [
     `MODE: ${idea.mode} (${idea.mode === "hobby" ? "lightweight, encouraging, faster" : "rigorous, evidence-heavy, deep"})`,
     `IDEA: ${idea.headline}`,
+    idea.pitch && `WHAT THE USER TOLD US, IN THEIR OWN WORDS: "${idea.pitch}"`,
     idea.understanding && `UNDERSTANDING: ${idea.understanding}`,
     idea.problem && `PROBLEM (as the user framed it): ${idea.problem}`,
     idea.solution && `PROPOSED SOLUTION: ${idea.solution}`,
@@ -162,7 +163,9 @@ Maya: I said you had one useful point.`,
 - 1–4 short messages in total, each 1–2 sentences, like texts.
 - React to what you just heard and to each other. Opinions, jokes and quick stories beat questions. At most ONE question in the whole turn — often none.
 - They're allowed to be wrong. They don't know market facts, statistics or industry numbers — when they don't know, they say so ("I don't know. We should check."). Never invent facts, numbers, companies or quotes.
-- Talk to the user as "you" and to each other by name. Emojis sparingly. Sarcasm is fine; cruelty isn't.`,
+- Talk to the user as "you" and to each other by name. Sarcasm is fine; cruelty isn't.
+- Emojis: use them the way close friends do — most messages carry one that fits (🍳 😏 🙄 👀 💡 🔥 🤔 😂), never a pile.
+- Faces: vary them. Use the whole range of expressions, and don't give the same person the same face twice in a row.`,
     `For every message, pick the facial expression that fits its emotional beat:\n${faces}`,
     UNIVERSAL_RULES,
     "The idea being discussed:\n" + ideaContext(idea),
@@ -171,7 +174,7 @@ Maya: I said you had one useful point.`,
 
 async function groupTurn(p: PersonaDefinition, req: ConverseRequest): Promise<ChatMessage[] | null> {
   const opening =
-    "[Stage direction: Kai and Maya just arrived at the user's place — Kai waved from the door, Maya brought flowers and a box of something from Kai's kitchen. They're settling onto the sofa. Write their first messages: say hi, and get the user talking about the idea.]";
+    "[Stage direction: Kai and Maya just arrived at the user's place — Kai waved from the door, Maya brought flowers and a box of something from Kai's kitchen. They're settling onto the sofa. They ALREADY KNOW the idea — the user told them about it (see the idea context), so don't ask what it is. Open by greeting and reacting to the idea itself: Kai's gut reaction, Maya's first read.]";
   const burst = await completeJSON({
     system: groupSystem(p, req.idea),
     messages: toApiMessages(req.action === "open" ? [] : req.messages, opening),

@@ -19,6 +19,8 @@ export interface CastMember {
   sayings: string[];
   /** Accent token for their name label and bubble tint. */
   token: string;
+  /** Little badge next to their name. */
+  emoji: string;
 }
 
 export const BUDDY_CAST: CastMember[] = [
@@ -38,6 +40,7 @@ export const BUDDY_CAST: CastMember[] = [
       "Fine. I hate that I like this.",
     ],
     token: "indigo",
+    emoji: "🍳",
   },
   {
     id: "maya",
@@ -55,6 +58,7 @@ export const BUDDY_CAST: CastMember[] = [
       "Yes. That's the part I'd investigate.",
     ],
     token: "terracotta",
+    emoji: "📊",
   },
 ];
 

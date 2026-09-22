@@ -1,10 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { canonicalPersonaId, personasForMode, type PersonaDefinition } from "@/lib/personas";
 import { buddySprite } from "@/lib/buddies";
 import { recommendNext } from "@/lib/recommend";
+import { useIdeaStore } from "@/lib/store";
+import { nexSuggest } from "@/lib/client";
+import { callName } from "@/lib/personas";
 import type { Idea } from "@/lib/types";
 import { token } from "@/lib/palette";
 import { Nex } from "@/components/Companion";
@@ -21,6 +24,36 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
   const all = personasForMode(idea.mode);
   const visited = new Set(idea.personasVisited.map(canonicalPersonaId));
 
+  // Nex's nudge is written by Claude and cached for this exact situation.
+  const setNexNote = useIdeaStore((s) => s.setNexNote);
+  const ended = idea.conversations.filter((c) => c.endedAt);
+  const noteKey = `${rec.primary.id}|${ended.length}|${rec.uncertaintyLabel}`;
+  const cached = idea.nexNote?.key === noteKey ? idea.nexNote.text : null;
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (cached) return;
+    let cancelled = false;
+    setFailed(false);
+    nexSuggest({
+      headline: idea.structure.headline,
+      pitch: idea.rawInput,
+      next: { name: callName(rec.primary), role: rec.primary.role },
+      uncertainty: rec.uncertaintyLabel,
+      reason: rec.reason,
+      conversations: ended.length,
+      lastAfter: ended[ended.length - 1]?.result?.after,
+    })
+      .then((r) => {
+        if (!cancelled && r.text) setNexNote(idea.id, { key: noteKey, text: r.text });
+      })
+      .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noteKey, cached]);
+  const nexText = cached ?? (failed ? rec.reason : null);
+
   const others = all.filter((p) => p.id !== rec.primary.id);
   const curated = others.slice(0, 3);
   const shown = showAll ? others : curated;
@@ -30,12 +63,19 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
       {/* Nex's recommendation */}
       <div className="card overflow-hidden">
         <div className="flex items-start gap-3 border-b border-stone/70 bg-warmbg/60 p-5">
-          <Nex size={52} emotion="idea" />
-          <div>
+          <Nex size={56} emotion={nexText ? "idea" : "think"} />
+          <div className="min-w-0 flex-1" aria-live="polite">
             <p className="label-eyebrow">Nex suggests</p>
-            <p className="mt-1 text-ink/85">
-              {rec.reason}
-            </p>
+            {nexText ? (
+              <p key={nexText} className="mt-1 animate-risein text-ink/85">
+                {nexText}
+              </p>
+            ) : (
+              <div className="mt-2 space-y-2" aria-label="Nex is thinking">
+                <div className="h-3 w-11/12 animate-pulse rounded-full bg-stone/70" />
+                <div className="h-3 w-2/3 animate-pulse rounded-full bg-stone/70" />
+              </div>
+            )}
           </div>
         </div>
         <div className="p-5">

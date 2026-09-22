@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { NexEmotion } from "@/lib/nex";
 
 /**
  * Nex — the product's mascot and navigator. A cute starry-eared creature (not a
@@ -9,19 +10,7 @@ import { useEffect, useState } from "react";
  */
 
 export type CompanionState = "idle" | "listening" | "thinking" | "speaking";
-export type NexEmotion =
-  | "idle"
-  | "listen"
-  | "think"
-  | "talk"
-  | "happy"
-  | "idea"
-  | "search"
-  | "sleep"
-  | "sad"
-  | "star"
-  | "confident"
-  | "calm";
+export type { NexEmotion };
 
 const STATE_TO_EMOTION: Record<CompanionState, NexEmotion> = {
   idle: "idle",
@@ -60,7 +49,7 @@ export function Nex({
         <div className={float ? "h-full w-full animate-breathe" : "h-full w-full"}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={`/nex/${emo}.png`}
+            src={`/nex/${emo}.webp`}
             alt=""
             width={size}
             height={size}

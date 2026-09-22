@@ -10,6 +10,7 @@ import type { ConverseRequest, IdeaSnapshot } from "./conversation/contract";
 
 const snapshot: IdeaSnapshot = {
   mode: "hobby",
+  pitch: "I want an app that helps home cooks use up leftovers before they spoil",
   headline: "An app that helps home cooks use up leftovers",
   understanding: "You're exploring an app that helps home cooks use up leftovers.",
   problem: "Home cooks throw away food before using it.",

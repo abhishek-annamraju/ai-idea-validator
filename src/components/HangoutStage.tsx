@@ -1,0 +1,249 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { Nex } from "@/components/Companion";
+import { Inline, prefersReducedMotion, parseInline } from "@/components/ChatBits";
+import { CAST_BY_ID, EXPRESSION_NAMES, buddySprite } from "@/lib/buddies";
+import { speakDuration, stageState, type CastOnStage } from "@/lib/hangout";
+import { token } from "@/lib/palette";
+import type { ChatMessage } from "@/lib/types";
+
+/**
+ * Kai and Maya, in the room with you. No chat log, no "typing…": they're big,
+ * they talk in speech bubbles, their faces change with what they say, and the
+ * one who isn't talking reacts to the one who is.
+ */
+export function HangoutStage({
+  castIds,
+  visible,
+  awaiting,
+  userTyping,
+}: {
+  castIds: string[];
+  visible: ChatMessage[];
+  awaiting: boolean;
+  userTyping: boolean;
+}) {
+  const stage = stageState(castIds, visible, { awaiting, userTyping });
+  const latestLines = stage.cast
+    .flatMap((c) => c.lines)
+    .sort((a, b) => visible.indexOf(a) - visible.indexOf(b))
+    .slice(-2);
+  const newest = latestLines[latestLines.length - 1];
+  const names = castIds.map((id) => CAST_BY_ID[id]?.name ?? id).join(" and ");
+
+  // Warm the cache with every face so expression changes never flash.
+  useEffect(() => {
+    for (const id of castIds) for (const e of EXPRESSION_NAMES) new Image().src = buddySprite(id, e);
+  }, [castIds]);
+
+  return (
+    <section aria-label={`${names}, hanging out in your living room`} className="relative">
+      {/* Nex, off to the side with a notebook */}
+      <div className="absolute right-0 top-0 z-20 flex items-center gap-1.5 rounded-full bg-paper/85 py-1 pl-1 pr-3 text-xs text-navy/70 shadow-card backdrop-blur">
+        <Nex size={34} emotion={awaiting ? "think" : "nerd"} float={false} />
+        <span>
+          Nex is taking notes <span aria-hidden>📝</span>
+        </span>
+      </div>
+
+      {/* Screen readers hear each line as it's said. */}
+      <p className="sr-only" aria-live="polite">
+        {awaiting
+          ? `${names} are thinking it over.`
+          : newest
+            ? `${CAST_BY_ID[newest.speaker ?? ""]?.name ?? "Someone"}: ${newest.content}`
+            : ""}
+      </p>
+
+      {/* Phones: one bubble strip above both of them, tail pointing at whoever spoke */}
+      <div className="flex min-h-[132px] flex-col justify-end gap-2 pt-12 sm:hidden" aria-hidden>
+        {latestLines.map((m) => (
+          <SpeechBubble
+            key={m.id}
+            message={m}
+            active={m === newest}
+            tail={castIds.indexOf(m.speaker ?? "") === 0 ? "left" : "right"}
+            compact
+          />
+        ))}
+      </div>
+
+      <div className="grid grid-cols-2 items-end gap-3 sm:min-h-[500px] sm:gap-10 sm:pt-14">
+        {stage.cast.map((c) => (
+          <div key={c.id} className="flex min-w-0 flex-col items-center justify-end">
+            {/* Wider screens: a bubble over each head */}
+            <div className="mb-3 hidden w-full max-w-[400px] flex-col items-center gap-2 sm:flex" aria-hidden>
+              {c.lines.map((m, i) => (
+                <SpeechBubble
+                  key={m.id}
+                  message={m}
+                  active={m === newest}
+                  faded={i < c.lines.length - 1}
+                  tail="down"
+                />
+              ))}
+            </div>
+            <Figure member={c} />
+          </div>
+        ))}
+      </div>
+
+      {stage.note && (
+        <p className="mx-auto mt-4 w-fit max-w-[92%] animate-risein whitespace-pre-wrap rounded-xl border border-teal/30 bg-teal-soft/90 px-4 py-2 text-sm text-ink/85 backdrop-blur">
+          {stage.note.content}
+        </p>
+      )}
+
+      {/* What you said — they're answering you, so it stays in view */}
+      {stage.lastUser && (
+        <div className="mt-4 flex justify-end">
+          <div
+            className={`relative max-w-[85%] animate-pop whitespace-pre-wrap rounded-2xl bg-indigo px-4 py-2.5 text-paper shadow-card transition-opacity sm:max-w-[60%] ${
+              latestLines.length ? "opacity-80" : ""
+            }`}
+          >
+            <span className="mb-0.5 block text-[11px] font-semibold uppercase tracking-wide text-paper/70">You</span>
+            {stage.lastUser.content}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Figure({ member }: { member: CastOnStage }) {
+  const c = CAST_BY_ID[member.id];
+  const t = token(c?.token ?? "stone");
+  return (
+    <figure className="relative flex flex-col items-center">
+      <div
+        className={`relative transition-transform duration-300 ease-out ${
+          member.speaking ? "-translate-y-1 scale-[1.05]" : "scale-100"
+        }`}
+      >
+        {/* A new face remounts the image, so every expression change pops. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          key={member.face}
+          src={buddySprite(member.id, member.face)}
+          alt={`${c?.name ?? "Buddy"} looking ${member.face}`}
+          draggable={false}
+          className="relative z-10 h-[150px] w-auto max-w-full animate-pop object-contain drop-shadow-[0_10px_18px_rgba(23,32,42,0.25)] sm:h-[240px]"
+        />
+        {member.thinking && <ThoughtCloud />}
+      </div>
+      <div aria-hidden className="-mt-3 h-4 w-3/4 rounded-[50%] bg-ink/25 blur-md" />
+      <figcaption
+        className="mt-1 rounded-full bg-paper/90 px-3 py-1 text-center leading-tight shadow-card backdrop-blur"
+        style={{ boxShadow: member.speaking ? `0 0 0 2px ${t.base}` : undefined }}
+      >
+        <span className="text-sm font-semibold" style={{ color: t.ink }}>
+          {c?.name} <span aria-hidden>{c?.emoji}</span>
+        </span>
+        <span className="block text-[11px] text-navy/60">
+          {c?.occupation} · {c?.role}
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
+
+/** They're mulling it over — a thought, not a typing indicator. */
+function ThoughtCloud() {
+  return (
+    <div aria-hidden className="absolute -right-2 -top-4 z-20 animate-pop sm:-right-8 sm:top-0">
+      <div className="relative rounded-full bg-paper px-3 py-1.5 text-sm italic text-navy/70 shadow-card">
+        <span className="inline-block animate-floaty">hmm… 💭</span>
+      </div>
+      <span className="absolute -bottom-2 left-3 h-2.5 w-2.5 rounded-full bg-paper shadow-card" />
+      <span className="absolute -bottom-4 left-1 h-1.5 w-1.5 rounded-full bg-paper shadow-card" />
+    </div>
+  );
+}
+
+function SpeechBubble({
+  message,
+  active,
+  faded = false,
+  tail,
+  compact = false,
+}: {
+  message: ChatMessage;
+  active: boolean;
+  faded?: boolean;
+  tail: "down" | "left" | "right";
+  compact?: boolean;
+}) {
+  const c = CAST_BY_ID[message.speaker ?? ""];
+  const t = token(c?.token ?? "stone");
+  const tailPos =
+    tail === "down" ? "left-1/2 -translate-x-1/2" : tail === "left" ? "left-8" : "right-8";
+  return (
+    <div
+      className={`relative w-fit max-w-full origin-bottom animate-pop rounded-3xl border-2 bg-paper px-4 py-2.5 text-ink shadow-lift transition-all duration-300 ${
+        tail === "right" ? "self-end" : tail === "left" ? "self-start" : ""
+      } ${faded ? "text-sm opacity-60" : active ? "opacity-100" : "opacity-80"} ${
+        compact ? "text-[15px]" : "text-base"
+      }`}
+      style={{ borderColor: active ? t.base : `${t.base}55` }}
+    >
+      {compact && (
+        <span className="mb-0.5 block text-[11px] font-semibold uppercase tracking-wide" style={{ color: t.ink }}>
+          {c?.name}
+        </span>
+      )}
+      {faded ? <Inline text={message.content} /> : <SpokenText text={message.content} />}
+      {!faded && (
+        <span
+          aria-hidden
+          className={`absolute -bottom-[9px] h-4 w-4 rotate-45 border-b-2 border-r-2 bg-paper ${tailPos}`}
+          style={{ borderColor: active ? t.base : `${t.base}55` }}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Words appear at speaking pace. The full line is laid out from the start (unsaid
+ * words are just invisible) so the bubble never jumps around as it fills.
+ */
+function SpokenText({ text }: { text: string }) {
+  const words = useMemo(
+    () =>
+      parseInline(text).flatMap((s) =>
+        s.text
+          .split(/(\s+)/)
+          .filter(Boolean)
+          .map((w) => ({ w, style: s.style })),
+      ),
+    [text],
+  );
+  const [said, setSaid] = useState(() => (prefersReducedMotion() ? words.length : 0));
+
+  useEffect(() => {
+    if (said >= words.length) return;
+    const step = speakDuration(text) / Math.max(1, words.length);
+    const timer = setInterval(() => {
+      setSaid((n) => {
+        if (n + 1 >= words.length) clearInterval(timer);
+        return n + 1;
+      });
+    }, step);
+    return () => clearInterval(timer);
+    // Runs once per line; `said` only moves forward from here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text]);
+
+  return (
+    <span className="whitespace-pre-wrap">
+      {words.map((x, i) => {
+        const cls = `transition-opacity duration-200 ${i < said ? "opacity-100" : "opacity-0"}`;
+        if (x.style === "strong") return <strong key={i} className={cls}>{x.w}</strong>;
+        if (x.style === "em") return <em key={i} className={cls}>{x.w}</em>;
+        return <span key={i} className={cls}>{x.w}</span>;
+      })}
+    </span>
+  );
+}

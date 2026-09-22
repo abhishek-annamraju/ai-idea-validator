@@ -10,22 +10,22 @@ import { useSpeech } from "@/lib/useSpeech";
 import { converse, research } from "@/lib/client";
 import { ideaToSnapshot } from "@/lib/conversation/contract";
 import { recommendNext } from "@/lib/recommend";
-import { BUDDY_CAST, CAST_BY_ID, buddySprite, type Expression } from "@/lib/buddies";
+import { BuddyFace, Inline, prefersReducedMotion } from "@/components/ChatBits";
+import { HangoutStage } from "@/components/HangoutStage";
+import { CAST_BY_ID } from "@/lib/buddies";
+import { beatAfter } from "@/lib/hangout";
 import { token } from "@/lib/palette";
 import { uid, now } from "@/lib/id";
 import { callName, type PersonaDefinition, type PersonaEnvironment } from "@/lib/personas";
 import type { ChatMessage, Idea, InvestigationResult, Source } from "@/lib/types";
 
 /**
- * A conversation that feels like texting, not a form: replies arrive one text at
- * a time behind a typing indicator, you can cut in whenever you like, and group
- * personas (your buddies) talk to you *and* each other — each line with its own
- * facial expression.
+ * A conversation that feels human, not like a form. One-on-one personas text:
+ * replies arrive one message at a time behind a typing indicator. Your buddies
+ * are *in the room*: they talk in speech bubbles at speaking pace, their faces
+ * change with every line, and whoever isn't talking reacts. Either way you can
+ * cut in whenever you like.
  */
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-}
 
 /** How long a line "takes to type" — enough to feel human, never sluggish. */
 function typingDelay(text: string): number {
@@ -90,16 +90,25 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
 
   // Reveal queued lines one at a time, each behind its own typing indicator —
   // but only once you've let everyone in (the opening loads behind the door scene).
+  // In person, a line lands right away and the *next* one waits until it's been said.
   const pending = messages[shown];
+  const beat = useRef({ at: 0, wait: 0 });
   useEffect(() => {
     if (!pending || !arrived) return;
     if (pending.role !== "persona") {
       setShown((n) => n + 1);
       return;
     }
-    const t = setTimeout(() => setShown((n) => n + 1), typingDelay(pending.content));
+    const reduced = prefersReducedMotion();
+    const delay = group
+      ? Math.max(reduced ? 0 : 300, beat.current.at + beat.current.wait - Date.now())
+      : typingDelay(pending.content);
+    const t = setTimeout(() => {
+      if (group) beat.current = { at: Date.now(), wait: reduced ? 0 : beatAfter(pending.content) };
+      setShown((n) => n + 1);
+    }, delay);
     return () => clearTimeout(t);
-  }, [pending, arrived]);
+  }, [pending, arrived, group]);
 
   const revealing = shown < messages.length;
   const typingLine = revealing && pending?.role === "persona" ? pending : null;
@@ -134,6 +143,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     const history = [...messages];
     const userMsg: ChatMessage = { id: uid("m"), role: "user", content: text, createdAt: now() };
     setShown(history.length + 1);
+    beat.current = { at: 0, wait: 0 };
     commit([userMsg]);
     setInput("");
     await request("reply", [...history, userMsg]);
@@ -209,19 +219,151 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     setApplied(true);
   }
 
-  // Each buddy's current face: what they last said — or how they react right now.
   const visible = messages.slice(0, shown);
   const userTyping = input.trim().length > 0 && !awaiting && !revealing;
-  function faceFor(speakerId: string): Expression {
-    if (typingLine?.speaker === speakerId) return "think";
-    if (awaiting) return "think";
-    if (userTyping) return speakerId === "maya" ? "dreamy" : "sip";
-    const last = [...visible].reverse().find((m) => m.speaker === speakerId && m.emotion);
-    return (last?.emotion as Expression) ?? "grin";
-  }
-
   const rec = applied ? recommendNext(useIdeaStore.getState().ideas[idea.id] ?? idea) : null;
   const canWrapUp = messages.some((m) => m.role === "user");
+
+  const noticeBox =
+    notices.length > 0 ? (
+      <div
+        className={`mb-4 rounded-xl border p-3 text-sm ${
+          dark ? "border-white/15 bg-white/5 text-paper/80" : "border-amber/40 bg-amber-soft/80 text-ink/80 backdrop-blur"
+        }`}
+      >
+        {notices.map((n, i) => (
+          <p key={i} className="flex gap-2">
+            <span aria-hidden>🛈</span>
+            {n}
+          </p>
+        ))}
+      </div>
+    ) : null;
+
+  const composer = !applied ? (
+    <div
+      className={`mt-4 rounded-2xl border p-3 ${
+        dark ? "border-white/15 bg-charcoal-light" : "border-stone bg-paper shadow-card"
+      }`}
+    >
+      <textarea
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            void send();
+          }
+        }}
+        placeholder={group ? "Say something to Kai & Maya…" : `Talk to ${persona.name}…`}
+        rows={2}
+        className={`w-full resize-none bg-transparent p-2 outline-none ${
+          dark ? "text-paper placeholder:text-paper/40" : "text-ink placeholder:text-navy/35"
+        }`}
+        aria-label={`Message to ${persona.name}`}
+      />
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div className="flex items-center gap-2">
+          {speech.supported && (
+            <button
+              onClick={() => (speech.listening ? speech.stop() : speech.start())}
+              className={speech.listening ? "btn-primary !py-2" : "btn-ghost !py-2"}
+              aria-pressed={speech.listening}
+            >
+              <span aria-hidden>🎙️</span>
+              {speech.listening ? "Listening…" : "Speak"}
+            </button>
+          )}
+          <button
+            onClick={wrapUp}
+            disabled={!canWrapUp || awaiting}
+            className={`btn !py-2 ${dark ? "text-paper/80 hover:bg-white/10" : "text-navy/70 hover:bg-stone/60"}`}
+          >
+            Wrap up &amp; see what changed
+          </button>
+        </div>
+        <button onClick={() => void send()} disabled={!input.trim() || awaiting} className="btn-primary !py-2">
+          {group ? "Say it" : "Send"}
+        </button>
+      </div>
+      {!canWrapUp && (
+        <p className={`px-2 pt-2 text-xs ${dark ? "text-paper/50" : "text-navy/45"}`}>
+          {group ? "Talk it through a little first — then wrap up to see what changed." : "Chat a little first — then wrap up to see what changed."}
+        </p>
+      )}
+    </div>
+  ) : null;
+
+  const completion =
+    applied && rec ? (
+      <div className="card mt-4 animate-risein p-6">
+        {group && (
+          <div className="mb-3 flex gap-2">
+            {cast.map((c) => (
+              <BuddyFace key={c.id} speaker={c.id} emotion="cheer" size={64} />
+            ))}
+          </div>
+        )}
+        <p className="label-eyebrow">Your idea evolved</p>
+        <h2 className="mt-1 font-display text-2xl font-semibold text-ink">Where to next?</h2>
+        <p className="mt-1 text-navy/70">
+          The biggest remaining uncertainty is{" "}
+          <span className="font-medium text-ink">{rec.uncertaintyLabel.toLowerCase()}</span>. {rec.reason}
+        </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link href={`/idea/${idea.id}/talk/${rec.primary.id}`} className="btn-primary">
+            {rec.primary.emoji} Talk to {callName(rec.primary)}
+          </Link>
+          <Link href={`/idea/${idea.id}`} className="btn-ghost">
+            Back to the Observatory
+          </Link>
+        </div>
+      </div>
+    ) : null;
+
+  const overlays = (
+    <>
+      {!arrived && env.arrival && <ArrivalScene arrival={env.arrival} onEnter={() => setArrived(true)} />}
+      {result && (
+        <BeforeAfter result={result} personaName={persona.name} onApply={applyResult} onDiscard={() => setResult(null)} />
+      )}
+    </>
+  );
+
+  // Your buddies are in the room: a stage, not a chat log.
+  if (group) {
+    return (
+      <main className="relative min-h-dvh" style={{ background: env.gradient }}>
+        {env.backdropImage ? <Backdrop src={env.backdropImage} /> : null}
+        <div className="relative z-10 mx-auto max-w-5xl px-4 pb-16 pt-5 sm:px-8 sm:pt-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-block rounded-full bg-paper/85 pr-3 shadow-card backdrop-blur">
+              <BackLink href={`/idea/${idea.id}`}>Observatory</BackLink>
+            </div>
+            <p className="rounded-full bg-paper/80 px-3 py-1 text-xs text-navy/70 shadow-card backdrop-blur">
+              <span aria-hidden>🛋️</span> {env.name} · <span className="italic">{env.description}</span>
+            </p>
+          </div>
+          <h1 className="sr-only">
+            {persona.name}: {persona.role}
+          </h1>
+
+          <div className="mt-4">{noticeBox}</div>
+          <HangoutStage
+            castIds={cast.map((c) => c.id)}
+            visible={visible}
+            awaiting={awaiting && !result}
+            userTyping={userTyping}
+          />
+
+          {composer}
+          {completion}
+          <Transcript messages={visible} persona={persona} dark={dark} />
+        </div>
+        {overlays}
+      </main>
+    );
+  }
 
   return (
     <main className="relative min-h-dvh transition-colors" style={{ background: env.gradient }}>
@@ -255,25 +397,9 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
           </div>
           <div className={`card mt-3 overflow-hidden ${dark ? "border-white/10 bg-charcoal-light text-paper" : ""}`}>
             <div className="p-4 text-center lg:p-5">
-              {group ? (
-                <div className="flex items-end justify-center gap-3">
-                  {cast.map((c) => (
-                    <figure key={c.id} className="flex flex-col items-center">
-                      <BuddyFace speaker={c.id} emotion={faceFor(c.id)} size={104} className="h-20 w-20 lg:h-[104px] lg:w-[104px]" />
-                      <figcaption className="mt-1 leading-tight">
-                        <span className="block text-sm font-semibold" style={{ color: token(c.token).ink }}>
-                          {c.name}
-                        </span>
-                        <span className="block text-[11px] text-navy/55">{c.occupation}</span>
-                      </figcaption>
-                    </figure>
-                  ))}
-                </div>
-              ) : (
-                <div className="mx-auto mb-3 flex h-20 w-20 items-center justify-center rounded-full bg-warmbg text-4xl shadow-inset">
-                  <span aria-hidden>{persona.emoji}</span>
-                </div>
-              )}
+              <div className="mx-auto mb-3 flex h-20 w-20 items-center justify-center rounded-full bg-warmbg text-4xl shadow-inset">
+                <span aria-hidden>{persona.emoji}</span>
+              </div>
               <h1 className={`mt-3 font-display text-xl font-semibold ${dark ? "text-paper" : "text-ink"}`}>{persona.name}</h1>
               <p className={`text-sm ${dark ? "text-paper/70" : "text-navy/65"}`}>{persona.role}</p>
               <p className={`mt-3 hidden text-sm italic lg:block ${dark ? "text-paper/80" : "text-ink/70"}`}>&ldquo;{persona.lens}&rdquo;</p>
@@ -303,23 +429,10 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
           }`}
         >
           <div className={`mb-3 flex items-center gap-2 text-xs ${dark ? "text-paper/60" : "text-navy/60"}`}>
-            <Nex size={28} emotion="search" float={false} />
+            <Nex size={28} emotion="nerd" float={false} />
             <span>Nex is in the corner, quietly taking notes 📝</span>
           </div>
-          {notices.length > 0 && (
-            <div
-              className={`mb-4 rounded-xl border p-3 text-sm ${
-                dark ? "border-white/15 bg-white/5 text-paper/80" : "border-amber/40 bg-amber-soft/70 text-ink/80"
-              }`}
-            >
-              {notices.map((n, i) => (
-                <p key={i} className="flex gap-2">
-                  <span aria-hidden>🛈</span>
-                  {n}
-                </p>
-              ))}
-            </div>
-          )}
+          {noticeBox}
 
           <div
             ref={scrollRef}
@@ -336,101 +449,40 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
                 continued={i > 0 && isSameSpeaker(visible[i - 1], m)}
               />
             ))}
-            {(typingLine || (awaiting && !revealing)) && (
-              <TypingIndicator persona={persona} speaker={typingLine?.speaker} group={group} dark={dark} />
-            )}
+            {(typingLine || (awaiting && !revealing)) && <TypingIndicator persona={persona} dark={dark} />}
           </div>
 
-          {/* Composer */}
-          {!applied && (
-            <div
-              className={`mt-4 rounded-2xl border p-3 ${
-                dark ? "border-white/15 bg-charcoal-light" : "border-stone bg-paper shadow-card"
-              }`}
-            >
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void send();
-                  }
-                }}
-                placeholder={group ? "Say something to Kai & Maya…" : `Talk to ${persona.name}…`}
-                rows={2}
-                className={`w-full resize-none bg-transparent p-2 outline-none ${
-                  dark ? "text-paper placeholder:text-paper/40" : "text-ink placeholder:text-navy/35"
-                }`}
-                aria-label={`Message to ${persona.name}`}
-              />
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex items-center gap-2">
-                  {speech.supported && (
-                    <button
-                      onClick={() => (speech.listening ? speech.stop() : speech.start())}
-                      className={speech.listening ? "btn-primary !py-2" : "btn-ghost !py-2"}
-                      aria-pressed={speech.listening}
-                    >
-                      <span aria-hidden>🎙️</span>
-                      {speech.listening ? "Listening…" : "Speak"}
-                    </button>
-                  )}
-                  <button
-                    onClick={wrapUp}
-                    disabled={!canWrapUp || awaiting}
-                    className={`btn !py-2 ${dark ? "text-paper/80 hover:bg-white/10" : "text-navy/70 hover:bg-stone/60"}`}
-                  >
-                    Wrap up &amp; see what changed
-                  </button>
-                </div>
-                <button onClick={() => void send()} disabled={!input.trim() || awaiting} className="btn-primary !py-2">
-                  Send
-                </button>
-              </div>
-              {!canWrapUp && (
-                <p className={`px-2 pt-2 text-xs ${dark ? "text-paper/50" : "text-navy/45"}`}>
-                  Chat a little first — then wrap up to see what changed.
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Completion */}
-          {applied && rec && (
-            <div className="card mt-4 animate-risein p-6">
-              {group && (
-                <div className="mb-3 flex gap-2">
-                  {cast.map((c) => (
-                    <BuddyFace key={c.id} speaker={c.id} emotion="cheer" size={64} />
-                  ))}
-                </div>
-              )}
-              <p className="label-eyebrow">Your idea evolved</p>
-              <h2 className="mt-1 font-display text-2xl font-semibold text-ink">Where to next?</h2>
-              <p className="mt-1 text-navy/70">
-                The biggest remaining uncertainty is{" "}
-                <span className="font-medium text-ink">{rec.uncertaintyLabel.toLowerCase()}</span>. {rec.reason}
-              </p>
-              <div className="mt-4 flex flex-wrap gap-3">
-                <Link href={`/idea/${idea.id}/talk/${rec.primary.id}`} className="btn-primary">
-                  {rec.primary.emoji} Talk to {callName(rec.primary)}
-                </Link>
-                <Link href={`/idea/${idea.id}`} className="btn-ghost">
-                  Back to the Observatory
-                </Link>
-              </div>
-            </div>
-          )}
+          {composer}
+          {completion}
         </section>
       </div>
 
-      {!arrived && env.arrival && <ArrivalScene arrival={env.arrival} onEnter={() => setArrived(true)} />}
-
-      {result && (
-        <BeforeAfter result={result} personaName={persona.name} onApply={applyResult} onDiscard={() => setResult(null)} />
-      )}
+      {overlays}
     </main>
+  );
+}
+
+/** Everything said so far, for scrolling back — the stage only shows the moment. */
+function Transcript({ messages, persona, dark }: { messages: ChatMessage[]; persona: PersonaDefinition; dark: boolean }) {
+  if (messages.length === 0) return null;
+  return (
+    <details className="group mt-4 rounded-2xl border border-white/50 bg-paper/80 shadow-card backdrop-blur">
+      <summary className="cursor-pointer list-none rounded-2xl px-4 py-3 text-sm font-medium text-navy/75 hover:bg-paper">
+        <span aria-hidden>📜</span> Conversation so far ({messages.length}){" "}
+        <span aria-hidden className="inline-block transition-transform group-open:rotate-180">⌄</span>
+      </summary>
+      <div className="scroll-slim max-h-[50dvh] space-y-3 overflow-y-auto border-t border-stone/60 p-4">
+        {messages.map((m, i) => (
+          <MessageBubble
+            key={m.id}
+            message={m}
+            persona={persona}
+            dark={dark}
+            continued={i > 0 && isSameSpeaker(messages[i - 1], m)}
+          />
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -504,82 +556,17 @@ function ArrivalScene({
   );
 }
 
-/** Render chat-style *emphasis* and **bold** as real formatting (React nodes, never raw HTML). */
-function Inline({ text }: { text: string }) {
-  const parts = text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g);
-  return (
-    <>
-      {parts.map((part, i) => {
-        if (/^\*\*[^*\n]+\*\*$/.test(part)) return <strong key={i}>{part.slice(2, -2)}</strong>;
-        if (/^\*[^*\n]+\*$/.test(part)) return <em key={i}>{part.slice(1, -1)}</em>;
-        return <span key={i}>{part}</span>;
-      })}
-    </>
-  );
-}
-
 function isSameSpeaker(a: ChatMessage, b: ChatMessage): boolean {
   return a.role === b.role && a.role === "persona" && (a.speaker ?? "") === (b.speaker ?? "");
 }
 
-function BuddyFace({
-  speaker,
-  emotion,
-  size,
-  className,
-}: {
-  speaker: string;
-  emotion?: string;
-  size: number;
-  /** Responsive size classes; when given they override the fixed pixel size. */
-  className?: string;
-}) {
-  const c = CAST_BY_ID[speaker];
-  return (
-    <div
-      className={`shrink-0 overflow-hidden rounded-full ${className ?? ""}`}
-      style={{ ...(className ? {} : { width: size, height: size }), backgroundColor: token(c?.token ?? "stone").soft }}
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        key={`${speaker}-${emotion}`}
-        src={buddySprite(speaker, emotion)}
-        alt={`${c?.name ?? "Buddy"} looking ${emotion ?? "happy"}`}
-        width={size}
-        height={size}
-        draggable={false}
-        className="h-full w-full animate-risein object-cover object-top"
-      />
-    </div>
-  );
-}
-
-function TypingIndicator({
-  persona,
-  speaker,
-  group,
-  dark,
-}: {
-  persona: PersonaDefinition;
-  speaker?: string;
-  group: boolean;
-  dark: boolean;
-}) {
-  const who = speaker ? CAST_BY_ID[speaker] : undefined;
-  const label = who
-    ? `${who.name} is typing…`
-    : group
-      ? `${BUDDY_CAST.map((c) => c.name).join(" & ")} are typing…`
-      : `${persona.name} is typing…`;
+function TypingIndicator({ persona, dark }: { persona: PersonaDefinition; dark: boolean }) {
+  const label = `${persona.name} is typing…`;
   return (
     <div className="flex items-end gap-3" aria-label={label}>
-      {group && who ? (
-        <BuddyFace speaker={who.id} emotion="think" size={40} />
-      ) : (
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-warmbg text-lg" aria-hidden>
-          {persona.emoji}
-        </div>
-      )}
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-warmbg text-lg" aria-hidden>
+        {persona.emoji}
+      </div>
       <div>
         <p className={`mb-1 text-xs ${dark ? "text-paper/60" : "text-navy/50"}`}>{label}</p>
         <div className={`flex w-fit gap-1 rounded-2xl px-4 py-3 ${dark ? "bg-white/10" : "bg-paper shadow-card"}`}>

@@ -229,17 +229,24 @@ function lowerNoPunct(s: string): string {
   return lower(s).replace(/[?.!]+$/, "");
 }
 
+/** How a friend would refer to your idea out loud: the first few words, not the whole pitch. */
+function nickname(idea: IdeaSnapshot): string {
+  const words = subject(idea).replace(/[.!?]+$/, "").split(/\s+/);
+  return words.length <= 6 ? words.join(" ") : `${words.slice(0, 5).join(" ")}…`;
+}
+
 function buddyOpen(idea: IdeaSnapshot): ChatMessage[] {
-  const s = subject(idea);
+  const s = nickname(idea);
   // They've just arrived at your place — both say hi, in whichever order.
   const variants: Line[][] = [
     [
-      { speaker: "kai", emotion: "wave", text: "Okay, we're here. I brought food, because apparently ideas can't be discussed on an empty stomach. 🍲" },
-      { speaker: "maya", emotion: "grin", text: `Hi! 💐 So — "${s}". Give us the real version, not the pitch version.` },
+      { speaker: "kai", emotion: "wave", text: `Okay, we're here. I brought food 🍲 — and I've been chewing on your "${s}" thing the whole way over.` },
+      { speaker: "kai", emotion: "sideeye", text: "Verdict so far: suspicious, but hungry to hear more. 🤨" },
+      { speaker: "maya", emotion: "dreamy", text: "Ignore him 💐 I like the core of it. I just want to know who needs this *badly* — tell us how you landed on it." },
     ],
     [
-      { speaker: "maya", emotion: "wave", text: "Hiii 👋 we come bearing flowers and questions." },
-      { speaker: "kai", emotion: "sideeye", text: `Mostly questions. So, "${s}", huh? Go on. Convince me. 😏` },
+      { speaker: "maya", emotion: "wave", text: "Hiii 👋 flowers for you, questions for later." },
+      { speaker: "kai", emotion: "smug", text: `So… "${s}". 😏 I already have opinions. Go on, sell me on it.` },
     ],
   ];
   return pick(variants, s.length).map(line);

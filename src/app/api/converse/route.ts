@@ -36,6 +36,7 @@ export async function POST(req: NextRequest) {
   // Redact the snapshot and messages before any external boundary.
   const safeIdea = {
     ...body.idea,
+    pitch: scrub(body.idea.pitch ?? ""),
     headline: scrub(body.idea.headline),
     understanding: scrub(body.idea.understanding),
     problem: scrub(body.idea.problem),

@@ -4,6 +4,7 @@ import type { ConverseRequest, IdeaSnapshot } from "./contract";
 
 const snapshot: IdeaSnapshot = {
   mode: "venture",
+  pitch: "An AI procurement assistant for small manufacturers",
   headline: "AI procurement assistant for small manufacturers",
   understanding: "An assistant that handles supplier back-and-forth.",
   problem: "Small manufacturers waste days chasing suppliers.",

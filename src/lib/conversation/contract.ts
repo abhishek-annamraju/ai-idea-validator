@@ -19,6 +19,8 @@ export interface ConverseRequest {
 /** The minimal idea context a persona needs — never the whole store. */
 export interface IdeaSnapshot {
   mode: Idea["mode"];
+  /** What the user originally told us, in their own words. */
+  pitch: string;
   headline: string;
   understanding: string;
   problem: string;
@@ -45,6 +47,7 @@ export interface ConverseResponse {
 export function ideaToSnapshot(idea: Idea): IdeaSnapshot {
   return {
     mode: idea.mode,
+    pitch: idea.rawInput,
     headline: idea.structure.headline,
     understanding: idea.structure.understanding,
     problem: idea.structure.problem,

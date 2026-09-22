@@ -11,10 +11,11 @@ export async function converse(req: ConverseRequest): Promise<ConverseResponse> 
   const messages = req.messages.map((m) =>
     m.role === "user" ? { ...m, content: redactPii(m.content).redacted } : m,
   );
+  const idea = { ...req.idea, pitch: redactPii(req.idea.pitch ?? "").redacted };
   const res = await fetch("/api/converse", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ ...req, messages }),
+    body: JSON.stringify({ ...req, idea, messages }),
   });
   if (!res.ok) throw new Error(`converse failed: ${res.status}`);
   return (await res.json()) as ConverseResponse;
@@ -41,6 +42,29 @@ export async function structureIdeaRemote(
   });
   if (!res.ok) throw new Error(`structure failed: ${res.status}`);
   return (await res.json()) as StructureResponse;
+}
+
+/** Ask Nex to phrase the next-step nudge (falls back to `reason` server-side). */
+export async function nexSuggest(req: {
+  headline: string;
+  pitch: string;
+  next: { name: string; role: string };
+  uncertainty: string;
+  reason: string;
+  conversations: number;
+  lastAfter?: string;
+}): Promise<{ text: string; live: boolean }> {
+  const res = await fetch("/api/nex", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      ...req,
+      pitch: redactPii(req.pitch).redacted,
+      lastAfter: req.lastAfter ? redactPii(req.lastAfter).redacted : undefined,
+    }),
+  });
+  if (!res.ok) throw new Error(`nex failed: ${res.status}`);
+  return (await res.json()) as { text: string; live: boolean };
 }
 
 export interface ResearchResponse {

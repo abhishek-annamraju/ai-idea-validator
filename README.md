@@ -41,8 +41,11 @@ third **📈 Growth** mode is architected and selectable for future expansion.
    investigation room) and talk. Each conversation ends with a **"That changed
    something"** Before / After reveal showing exactly what moved — never claiming
    anything was proven.
-5. **Who's next** — after each conversation the system names the biggest
+5. **Who's next**: after each conversation the system names the biggest
    remaining uncertainty and recommends a next perspective, but you always choose.
+   The recommender picks who. Claude writes Nex's nudge from your idea and what
+   has happened so far (`/api/nex`), and the recommender's own wording is the
+   fallback.
 
 ---
 
@@ -104,7 +107,7 @@ search when needed, stay in role, never decide for the user, protect PII, stay
 confidential, be transparent). Adding a new persona is a single array entry — no
 page or engine changes.
 
-Included cast: **Your Close Buddies** (Kai & Maya — a group chat), Mentor,
+Included cast: **Your Close Buddies** (Kai & Maya, in person), Mentor,
 End User*, Economic Buyer*, Researcher, Tech Expert, Business Expert, Competitor,
 Skeptic, Experiment Designer, and a domain-adaptive Domain Expert.
 (*simulated perspectives.)
@@ -114,8 +117,17 @@ Skeptic, Experiment Designer, and a domain-adaptive Domain Expert.
 The first conversation is a visit: **Kai and Maya ring your doorbell** (an
 arrival scene — "Let them in"), then you talk it through on the sofa, in a cozy
 living room that becomes the app's background. Three friends, no fixed order:
-sometimes only one of them answers, sometimes both, sometimes one sends two texts
-in a row.
+sometimes only one of them answers, sometimes both, sometimes one says two things
+in a row. They already know your pitch, so they open by reacting to it.
+
+It's a **hangout, not a chat log** (`components/HangoutStage.tsx`). Kai and Maya
+are big on screen, each with a speech bubble over their head that fills in at
+speaking pace. Whoever talks wears the face for that line. The other one
+*reacts* (Kai side-eyes Maya's enthusiasm, Maya laughs at Kai's side-eye; see
+`lib/hangout.ts`). While they're mulling over what you said they get a "hmm… 💭"
+thought cloud, never "typing…". What you said stays in view, and the full
+back-and-forth is in a "Conversation so far" drawer. On phones, one bubble strip
+sits above both of them.
 
 - **Kai — the chef, your gut check.** Sarcastic, practical, a little
   pessimistic, allergic to hype. *"Okay… but who is paying for this?"* — and,
@@ -134,10 +146,10 @@ persona can get an arrival scene and a photo backdrop via
 `environment.arrival` / `environment.backdropImage` in `lib/personas.ts`
 (images in `public/scenes/`).
 
-### Conversations that feel like texting
+### One-on-one conversations feel like texting
 
-Replies arrive one text at a time behind a per-speaker typing indicator; long
-answers are split into separate bubbles; you can cut in mid-reply; and every
+With the other personas, replies arrive one text at a time behind a typing
+indicator; long answers are split into separate bubbles; you can cut in mid-reply; and every
 agent follows a "talk, don't interview" rule — react, share a take, at most one
 question per turn.
 

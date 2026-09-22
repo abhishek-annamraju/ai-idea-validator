@@ -47,6 +47,7 @@ interface IdeaState {
   addExperiment: (ideaId: string, exp: Omit<Experiment, "id" | "createdAt" | "status"> & { status?: Experiment["status"] }) => void;
   updateExperiment: (ideaId: string, expId: string, patch: Partial<Experiment>) => void;
   setNextAction: (ideaId: string, action: string) => void;
+  setNexNote: (ideaId: string, note: { key: string; text: string }) => void;
 }
 
 function pushJourney(idea: Idea, kind: JourneyKind, title: string, detail?: string, personaId?: string) {
@@ -225,6 +226,14 @@ export const useIdeaStore = create<IdeaState>()(
           return {
             ideas: { ...s.ideas, [ideaId]: { ...idea, experiments, updatedAt: now() } },
           };
+        }),
+
+      // Cosmetic: doesn't bump updatedAt or touch the journey.
+      setNexNote: (ideaId, note) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea) return s;
+          return { ideas: { ...s.ideas, [ideaId]: { ...idea, nexNote: note } } };
         }),
 
       setNextAction: (ideaId, action) =>

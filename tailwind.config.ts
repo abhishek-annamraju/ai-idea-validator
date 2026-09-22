@@ -67,6 +67,11 @@ const config: Config = {
           "0%": { backgroundPosition: "-400px 0" },
           "100%": { backgroundPosition: "400px 0" },
         },
+        pop: {
+          "0%": { opacity: "0", transform: "scale(0.86) translateY(6px)" },
+          "60%": { opacity: "1", transform: "scale(1.03) translateY(0)" },
+          "100%": { opacity: "1", transform: "scale(1)" },
+        },
         kenburns: {
           "0%": { transform: "scale(1.02)" },
           "100%": { transform: "scale(1.09)" },
@@ -80,6 +85,7 @@ const config: Config = {
         risein: "risein 0.5s ease-out both",
         shimmer: "shimmer 1.4s linear infinite",
         kenburns: "kenburns 14s ease-out both",
+        pop: "pop 0.35s ease-out backwards",
       },
     },
   },

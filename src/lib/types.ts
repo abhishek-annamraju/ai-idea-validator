@@ -298,6 +298,8 @@ export interface Idea {
   /** Persona ids the user has spoken with (for "different personas used"). */
   personasVisited: string[];
   nextAction?: string;
+  /** Nex's latest nudge, cached for the situation (key) it was written for. */
+  nexNote?: { key: string; text: string };
   createdAt: number;
   updatedAt: number;
 }
