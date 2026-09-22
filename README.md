@@ -111,12 +111,28 @@ Skeptic, Experiment Designer, and a domain-adaptive Domain Expert.
 
 ### Your close buddies
 
-The first conversation is a casual group chat with two friends, **Kai** (the
-hype-man) and **Maya** (the grounded one). They talk to you *and* to each other —
-teasing, riffing, building on each other — and every line carries one of 20
-facial expressions (`lib/buddies.ts`, sprites in `public/buddies/`), chosen to fit
-that line's emotional beat. A persona becomes a group simply by listing `cast`
-members in its definition.
+The first conversation is a visit: **Kai and Maya ring your doorbell** (an
+arrival scene — "Let them in"), then you talk it through on the sofa, in a cozy
+living room that becomes the app's background. Three friends, no fixed order:
+sometimes only one of them answers, sometimes both, sometimes one sends two texts
+in a row.
+
+- **Kai — the chef, your gut check.** Sarcastic, practical, a little
+  pessimistic, allergic to hype. *"Okay… but who is paying for this?"* — and,
+  when he's won over, *"Fine. I hate that I like this."*
+- **Maya — the tech & business analyst, your bullshit detector.** Warm, sharp,
+  spots the assumption you skipped. *"That's an assumption, right? Let's not
+  accidentally turn it into a fact."*
+
+They disagree with each other, they're allowed to be wrong, and they don't know
+market facts — when they don't know, they say "we should check". **Nex** stays
+the investigator, quietly taking notes in the corner. Every line carries one of
+20 facial expressions (`lib/buddies.ts`, sprites in `public/buddies/`).
+
+It's all configuration: the cast and their voices live in `lib/buddies.ts`; any
+persona can get an arrival scene and a photo backdrop via
+`environment.arrival` / `environment.backdropImage` in `lib/personas.ts`
+(images in `public/scenes/`).
 
 ### Conversations that feel like texting
 

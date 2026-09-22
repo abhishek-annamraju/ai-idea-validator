@@ -67,6 +67,10 @@ const config: Config = {
           "0%": { backgroundPosition: "-400px 0" },
           "100%": { backgroundPosition: "400px 0" },
         },
+        kenburns: {
+          "0%": { transform: "scale(1.02)" },
+          "100%": { transform: "scale(1.09)" },
+        },
       },
       animation: {
         breathe: "breathe 4.5s ease-in-out infinite",
@@ -75,6 +79,7 @@ const config: Config = {
         blink: "blink 5.2s ease-in-out infinite",
         risein: "risein 0.5s ease-out both",
         shimmer: "shimmer 1.4s linear infinite",
+        kenburns: "kenburns 14s ease-out both",
       },
     },
   },

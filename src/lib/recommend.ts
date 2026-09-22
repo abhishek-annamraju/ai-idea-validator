@@ -78,7 +78,7 @@ function reasonFor(idea: Idea, dimension: DimensionKey, label: string): string {
   const d = idea.dimensions[dimension];
   const conversations = idea.conversations.filter((c) => c.endedAt).length;
   if (conversations === 0) {
-    return `Fresh idea, no baggage yet. Start with someone who's on your side — Kai and Maya will happily poke at the obvious stuff you're too close to notice. 🙂`;
+    return `Fresh idea, no baggage yet. Kai and Maya are coming over — Kai will poke holes in it, Maya will ask what it's based on. Best way to start. 🙂`;
   }
   switch (d.state) {
     case "contradictory":

@@ -231,55 +231,64 @@ function lowerNoPunct(s: string): string {
 
 function buddyOpen(idea: IdeaSnapshot): ChatMessage[] {
   const s = subject(idea);
+  // They've just arrived at your place — both say hi, in whichever order.
   const variants: Line[][] = [
     [
-      { speaker: "kai", emotion: "wave", text: "Yooo 👋 you said you had an idea and then went quiet. Spill." },
-      { speaker: "maya", emotion: "grin", text: `Ignore him, he's been refreshing the chat all day. 😌 So — "${s}"? Tell it like you would over snacks, not like a pitch.` },
+      { speaker: "kai", emotion: "wave", text: "Okay, we're here. I brought food, because apparently ideas can't be discussed on an empty stomach. 🍲" },
+      { speaker: "maya", emotion: "grin", text: `Hi! 💐 So — "${s}". Give us the real version, not the pitch version.` },
     ],
     [
-      { speaker: "maya", emotion: "wave", text: "Heyyy 👋 okay, Kai already made popcorn for this." },
-      { speaker: "kai", emotion: "cheer", text: `I did. 🍿 "${s}" — I'm already emotionally invested. What's the story?` },
+      { speaker: "maya", emotion: "wave", text: "Hiii 👋 we come bearing flowers and questions." },
+      { speaker: "kai", emotion: "sideeye", text: `Mostly questions. So, "${s}", huh? Go on. Convince me. 😏` },
     ],
   ];
   return pick(variants, s.length).map(line);
 }
 
 function buddyReply(idea: IdeaSnapshot, messages: ChatMessage[]): ChatMessage[] {
-  const turn = messages.filter((m) => m.role === "user").length - 1;
-  const heard = echo(messages);
-  // Friends riff on a short phrase; they don't read your whole message back to you.
-  const words = heard ? heard.replace(/[.!?]+$/, "").split(/\s+/) : [];
-  const quote = words.length >= 3 && words.length <= 8 ? `"${words.join(" ")}"` : "that";
+  const turn = Math.max(0, messages.filter((m) => m.role === "user").length - 1);
   const assumption = idea.openAssumptions[turn % Math.max(1, idea.openAssumptions.length)];
   const unknown = idea.openUnknowns[turn % Math.max(1, idea.openUnknowns.length)];
 
-  const patterns: Line[][] = [
+  // Three friends talking: sometimes one of them answers, sometimes both, in any
+  // order. Kai is the gut check; Maya is the bullshit detector.
+  const beats: Line[][] = [
+    // Kai alone — the gut check
     [
-      { speaker: "kai", emotion: "cheer", text: quote === "that" ? "Okay, I love that. 🔥 I can already see the t-shirts." : `${quote} — okay I love that. 🔥 I can already see the t-shirts.` },
-      { speaker: "maya", emotion: "sideeye", text: "Kai. It's been four seconds. 🙄" },
+      { speaker: "kai", emotion: "sideeye", text: "Okay… but who's actually paying for this? Because \"people will love it\" isn't a business model. 😏" },
+    ],
+    // Maya flags an assumption, Kai gloats, Maya corrects him
+    [
       assumption
-        ? { speaker: "maya", emotion: "think", text: `Real talk though — you're kind of assuming ${lowerNoPunct(assumption)}. Have you actually seen that happen, or is it a hunch?` }
-        : { speaker: "maya", emotion: "think", text: "Real talk though — where did you first see this problem happen? Like, the actual moment." },
+        ? { speaker: "maya", emotion: "think", text: `Wait, let's slow down. You're taking for granted that ${lowerNoPunct(assumption)}. Let's not accidentally turn that into a fact.` }
+        : { speaker: "maya", emotion: "think", text: "Wait, let's slow down — what's that based on? Something you've seen, or a hunch?" },
+      { speaker: "kai", emotion: "smug", text: "Thank you. Finally, someone else doing my job." },
+      { speaker: "maya", emotion: "sideeye", text: "I said *one* useful point, Kai." },
     ],
+    // Maya alone — warm but sharp
     [
-      { speaker: "maya", emotion: "dreamy", text: quote === "that" ? "Honestly, that's the bit that makes it feel real to me." : `Honestly, ${quote} is the bit that makes it feel real to me.` },
-      { speaker: "kai", emotion: "idea", text: "Ooh — what if the first version is tiny? Like embarrassingly tiny. You do it by hand for five people and see who comes back. 💡" },
-      { speaker: "maya", emotion: "thumbsup", text: "For once he's right. Someone screenshot this. ✍️" },
+      { speaker: "maya", emotion: "dreamy", text: "Okay, there's something interesting here. I get the product — I'm just not sure yet who *desperately* needs it." },
     ],
+    // Kai is reluctantly won over, Maya enjoys it
     [
-      { speaker: "kai", emotion: "point", text: "Okay but who's the first person you'd text about this? An actual name. 👀" },
-      { speaker: "maya", emotion: "smug", text: "He's asking because he wants it to be him." },
-      { speaker: "kai", emotion: "awkward", text: "…it could be me. 😅" },
+      { speaker: "kai", emotion: "awkward", text: "Huh. That's actually… not stupid." },
+      { speaker: "maya", emotion: "laugh", text: "High praise. I'm framing that. 😂" },
+      { speaker: "kai", emotion: "grin", text: "Fine. I hate that I like this." },
     ],
+    // Kai overcomplication check, Maya names the real unknown (and admits it's unknown)
     [
+      { speaker: "kai", emotion: "sideeye", text: "Be honest — are we building a spaceship to solve a bicycle problem here? 🚀🚲" },
       unknown
-        ? { speaker: "maya", emotion: "nerd", text: `Can I be annoying for a sec? We still don't know ${lowerNoPunct(unknown)} — and that's kind of the whole ballgame.` }
-        : { speaker: "maya", emotion: "nerd", text: "Can I be annoying for a sec? We still don't know if anyone would actually switch to this." },
-      { speaker: "kai", emotion: "awkward", text: "She does this. She's usually right. It's exhausting. 😩" },
-      { speaker: "kai", emotion: "grin", text: "But hey — that's a fun thing to go find out, not a reason to stop." },
+        ? { speaker: "maya", emotion: "nerd", text: `He's being dramatic. But we genuinely don't know ${lowerNoPunct(unknown)} — I don't either. That's one we should actually check.` }
+        : { speaker: "maya", emotion: "nerd", text: "He's being dramatic. But honestly? I don't know if anyone would switch to this. That's one we should check." },
+    ],
+    // Maya encourages after a hole is found
+    [
+      { speaker: "maya", emotion: "cheer", text: "Hey — finding a hole in the idea isn't failing. That's literally why we're talking." },
+      { speaker: "kai", emotion: "thumbsup", text: "Yeah. Better we poke it on the sofa than customers poke it later." },
     ],
   ];
-  return patterns[Math.max(0, turn) % patterns.length].map(line);
+  return beats[(turn + subject(idea).length) % beats.length].map(line);
 }
 
 // ---- Conclusion (Before / After + evidence deltas) ------------------------

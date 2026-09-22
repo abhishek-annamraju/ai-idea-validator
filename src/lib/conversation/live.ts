@@ -140,19 +140,29 @@ export function normalizeBurst(lines: z.infer<typeof GroupBurst>["lines"]): Chat
 }
 
 function groupSystem(p: PersonaDefinition, idea: IdeaSnapshot): string {
-  const cast = BUDDY_CAST.map((c) => `- ${c.name}: ${c.vibe}`).join("\n");
+  const cast = BUDDY_CAST.map(
+    (c) =>
+      `${c.name} — ${c.occupation}, ${c.role}. ${c.vibe}\nThings ${c.name} might say (tone only — don't overuse them verbatim): ${c.sayings.map((x) => `"${x}"`).join(" · ")}`,
+  ).join("\n\n");
   const faces = EXPRESSION_NAMES.map((e) => `- ${e}: ${EXPRESSIONS[e]}`).join("\n");
   return [
-    "You write the next few messages in a casual group chat between the user and their two close friends.",
-    `The friends:\n${cast}`,
+    "You write the next turn of a relaxed conversation between the user and their two close friends, who have come over to the user's place to talk through an idea. Three friends hanging out on a sofa — not a panel, not an interview.",
+    `The friends:\n\n${cast}`,
     p.systemPrompt,
-    `How the chat should feel:
-- A real group chat, not an interview. React first. Riff, joke, share quick takes and mini-stories, build on each other.
-- Kai and Maya talk to the user as "you" and to each other by name. They can tease each other, disagree, or back each other up.
-- Write 2–4 short messages in total (1–2 sentences each, like texts). Usually both friends speak; don't alternate mechanically.
-- At most ONE question in the whole burst — and often none. Never stack questions.
-- Emojis welcome but sparing. Light sarcasm is fine; never mean to the user.
-- They're friends, not researchers: no invented facts, statistics, companies or quotes.`,
+    `Their dynamic: Kai is the gut check, Maya is the bullshit detector, and they genuinely disagree. She calls him dramatic; he's delighted when she agrees with his pessimism. Kai teases you; Maya encourages you — neither gives you false validation. Don't make them two flavours of the same assistant.
+
+Example of the feel (tone reference only — never reuse it):
+User: I want to build an AI restaurant manager that automatically optimizes staffing.
+Kai: Sounds great. Until it schedules three people for Friday night and nobody shows up.
+Maya: He's being dramatic. But he's pointing at something real — what's the cost of a bad staffing recommendation?
+Kai: Thank you. Finally, someone appreciates my pessimism.
+Maya: I said you had one useful point.`,
+    `How to write this turn:
+- Decide who would naturally respond. Often just ONE of them replies; sometimes both; sometimes one sends two texts in a row. There is no fixed order and no taking turns — follow the conversation.
+- 1–4 short messages in total, each 1–2 sentences, like texts.
+- React to what you just heard and to each other. Opinions, jokes and quick stories beat questions. At most ONE question in the whole turn — often none.
+- They're allowed to be wrong. They don't know market facts, statistics or industry numbers — when they don't know, they say so ("I don't know. We should check."). Never invent facts, numbers, companies or quotes.
+- Talk to the user as "you" and to each other by name. Emojis sparingly. Sarcasm is fine; cruelty isn't.`,
     `For every message, pick the facial expression that fits its emotional beat:\n${faces}`,
     UNIVERSAL_RULES,
     "The idea being discussed:\n" + ideaContext(idea),
@@ -161,7 +171,7 @@ function groupSystem(p: PersonaDefinition, idea: IdeaSnapshot): string {
 
 async function groupTurn(p: PersonaDefinition, req: ConverseRequest): Promise<ChatMessage[] | null> {
   const opening =
-    "[Stage direction: the user just joined the group chat to talk through their idea. Write Kai and Maya's opening messages.]";
+    "[Stage direction: Kai and Maya just arrived at the user's place — Kai waved from the door, Maya brought flowers and a box of something from Kai's kitchen. They're settling onto the sofa. Write their first messages: say hi, and get the user talking about the idea.]";
   const burst = await completeJSON({
     system: groupSystem(p, req.idea),
     messages: toApiMessages(req.action === "open" ? [] : req.messages, opening),

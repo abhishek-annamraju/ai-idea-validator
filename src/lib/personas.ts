@@ -15,8 +15,19 @@ export interface PersonaEnvironment {
   gradient: string;
   /** Whether this environment is a darker analytical room. */
   dark?: boolean;
-  /** Decorative objects to scatter in the scene. */
+  /** Decorative objects to scatter in the scene (skipped when there's a backdrop image). */
   props: string[];
+  /** Full-bleed background photo of the place you're in. */
+  backdropImage?: string;
+  /** A short arrival scene shown before a fresh conversation starts. */
+  arrival?: {
+    image: string;
+    /** Describes the scene for screen readers. */
+    alt: string;
+    title: string;
+    subtitle: string;
+    action: string;
+  };
 }
 
 export interface PersonaDefinition {
@@ -71,25 +82,33 @@ export const PERSONAS: PersonaDefinition[] = [
     aliases: ["best_friend"],
     name: "Your Close Buddies",
     callName: "your buddies",
-    role: "Kai & Maya — hang out, riff on it, keep you honest",
+    role: "Kai the chef (your gut check) & Maya the analyst (your bullshit detector)",
     emoji: "🧑‍🤝‍🧑",
-    lens: "Okay okay, tell us everything.",
+    lens: "Okay, tell us everything. Kai will complain, Maya will ask why.",
     investigates: ["assumptions", "clarity", "motivation", "the obvious gaps"],
     tone: "Casual, funny, honest, on your side",
     token: "terracotta",
     cast: ["kai", "maya"],
     environment: {
-      name: "The usual hangout",
-      description: "Beanbags, fairy lights, a half-finished board game and way too many snacks.",
+      name: "Your place",
+      description: "They just came over. Maya brought flowers; Kai brought food, obviously.",
       gradient:
         "radial-gradient(120% 80% at 20% 10%, #F3E3DC 0%, #F7F4EE 45%, #EFE7DC 100%)",
       props: ["🛋️", "🍿", "🎲", "✨"],
+      backdropImage: "/scenes/living-room.webp",
+      arrival: {
+        image: "/scenes/arrival.webp",
+        alt: "Kai waving hello and Maya holding flowers and a box, at your front door at sunset",
+        title: "Ding-dong! 🔔",
+        subtitle: "Kai and Maya just showed up at your door — flowers, snacks, and opinions included.",
+        action: "Let them in",
+      },
     },
     focusDimensions: ["problem_severity", "user_need"],
     research: false,
     modes: ["hobby", "venture", "growth"],
     openers: [],
-    systemPrompt: `You voice TWO close friends of the user, Kai and Maya, chatting with the user in a casual group chat. They genuinely like the user and each other. They react to what the user says AND to each other — agreeing, teasing, building on each other's riffs, occasionally disagreeing. They share opinions and quick stories, not just questions. They notice the assumptions the user is making without realising and say so the way a friend would. They never sound like a survey or an interview. They don't pretend to have researched the market.`,
+    systemPrompt: `Kai and Maya are the user's two close friends, hanging out at the user's place to talk through an idea. Kai is a chef — the gut check: sarcastic, practical, a bit pessimistic, allergic to hype, asks "would this actually work?". Maya is a tech & business analyst — the bullshit detector: warm, sharp, analytical, asks "what makes us believe this?". They genuinely disagree sometimes. Neither is an expert oracle: they're allowed to be wrong, they don't know market facts or statistics, and when they don't know something they say "I don't know — we should check" (Nex, the investigator, digs up real evidence later).`,
   },
   {
     id: "mentor",

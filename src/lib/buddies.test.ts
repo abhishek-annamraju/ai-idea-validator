@@ -64,19 +64,33 @@ describe("buddies group chat (offline engine)", () => {
     for (const l of lines) expect(isExpression(l.emotion)).toBe(true);
   });
 
-  it("feels like banter, not an interview: at most one question per burst", () => {
+  it("feels like three friends talking: no fixed order, not always both, at most one question", () => {
     const history: ChatMessage[] = [];
-    for (let turn = 0; turn < 4; turn++) {
+    const speakerSets: string[][] = [];
+    for (let turn = 0; turn < 6; turn++) {
       history.push(user(`here is my thought number ${turn}, it matters a lot to me`, turn));
       const lines = runFallback(req("reply", history)).messages ?? [];
-      expect(lines.length).toBeGreaterThanOrEqual(2);
+      expect(lines.length).toBeGreaterThanOrEqual(1);
       expect(lines.filter((l) => l.content.includes("?")).length).toBeLessThanOrEqual(1);
       for (const l of lines) {
         expect(["kai", "maya"]).toContain(l.speaker);
         expect(isExpression(l.emotion)).toBe(true);
       }
+      speakerSets.push(lines.map((l) => l.speaker!));
       history.push(...lines);
     }
+    // sometimes only one of them answers…
+    expect(speakerSets.some((set) => new Set(set).size === 1)).toBe(true);
+    // …sometimes both, and either of them can go first.
+    expect(speakerSets.some((set) => new Set(set).size === 2)).toBe(true);
+    expect(new Set(speakerSets.map((set) => set[0])).size).toBe(2);
+  });
+
+  it("gives Kai and Maya distinct roles in the cast", () => {
+    const [kai, maya] = BUDDY_CAST;
+    expect(kai.occupation).toMatch(/chef/);
+    expect(maya.occupation).toMatch(/analyst/);
+    expect(kai.sayings).toContain("Fine. I hate that I like this.");
   });
 
   it("addresses you directly, never as 'they'", () => {

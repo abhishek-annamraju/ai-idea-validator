@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BackLink } from "@/components/atoms";
+import { Nex } from "@/components/Companion";
 import { BeforeAfter } from "@/components/BeforeAfter";
 import { useIdeaStore } from "@/lib/store";
 import { useSpeech } from "@/lib/useSpeech";
@@ -12,7 +13,7 @@ import { recommendNext } from "@/lib/recommend";
 import { BUDDY_CAST, CAST_BY_ID, buddySprite, type Expression } from "@/lib/buddies";
 import { token } from "@/lib/palette";
 import { uid, now } from "@/lib/id";
-import { callName, type PersonaDefinition } from "@/lib/personas";
+import { callName, type PersonaDefinition, type PersonaEnvironment } from "@/lib/personas";
 import type { ChatMessage, Idea, InvestigationResult, Source } from "@/lib/types";
 
 /**
@@ -32,6 +33,12 @@ function typingDelay(text: string): number {
   return Math.min(2000, 550 + text.length * 14);
 }
 
+/** An unfinished conversation with this persona (or one of its old aliases), if any. */
+function findOpenConversation(idea: Idea, persona: PersonaDefinition) {
+  const ids = [persona.id, ...(persona.aliases ?? [])];
+  return idea.conversations.find((c) => ids.includes(c.personaId) && !c.endedAt && c.messages.length > 0);
+}
+
 export function ConversationExperience({ idea, persona }: { idea: Idea; persona: PersonaDefinition }) {
   const startConversation = useIdeaStore((s) => s.startConversation);
   const appendMessages = useIdeaStore((s) => s.appendMessages);
@@ -45,6 +52,9 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   /** How many of `messages` are on screen; the rest are still being "typed". */
   const [shown, setShown] = useState(0);
   const [awaiting, setAwaiting] = useState(false); // waiting on the network
+  const env = persona.environment;
+  // A fresh visit starts at the front door; resuming drops you straight back in.
+  const [arrived, setArrived] = useState(() => !env.arrival || Boolean(findOpenConversation(idea, persona)));
   const [notices, setNotices] = useState<string[]>([]);
   const [input, setInput] = useState("");
   const [result, setResult] = useState<InvestigationResult | null>(null);
@@ -65,8 +75,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const ids = [persona.id, ...(persona.aliases ?? [])];
-    const existing = idea.conversations.find((c) => ids.includes(c.personaId) && !c.endedAt && c.messages.length > 0);
+    const existing = findOpenConversation(idea, persona);
     if (existing) {
       setConvId(existing.id);
       setMessages(existing.messages);
@@ -79,17 +88,18 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Reveal queued lines one at a time, each behind its own typing indicator.
+  // Reveal queued lines one at a time, each behind its own typing indicator —
+  // but only once you've let everyone in (the opening loads behind the door scene).
   const pending = messages[shown];
   useEffect(() => {
-    if (!pending) return;
+    if (!pending || !arrived) return;
     if (pending.role !== "persona") {
       setShown((n) => n + 1);
       return;
     }
     const t = setTimeout(() => setShown((n) => n + 1), typingDelay(pending.content));
     return () => clearTimeout(t);
-  }, [pending]);
+  }, [pending, arrived]);
 
   const revealing = shown < messages.length;
   const typingLine = revealing && pending?.role === "persona" ? pending : null;
@@ -214,10 +224,11 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   const canWrapUp = messages.some((m) => m.role === "user");
 
   return (
-    <main className="min-h-dvh transition-colors" style={{ background: persona.environment.gradient }}>
-      {/* floating environment props */}
+    <main className="relative min-h-dvh transition-colors" style={{ background: env.gradient }}>
+      {env.backdropImage ? <Backdrop src={env.backdropImage} /> : null}
+      {/* floating environment props (only for rooms without a photo) */}
       <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
-        {persona.environment.props.map((p, i) => (
+        {(env.backdropImage ? [] : env.props).map((p, i) => (
           <span
             key={i}
             className="absolute animate-floaty opacity-[0.13] blur-[0.5px]"
@@ -234,12 +245,14 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
         ))}
       </div>
 
-      <div className="relative mx-auto grid max-w-6xl gap-6 px-4 pb-28 pt-6 sm:px-8 sm:pt-8 lg:grid-cols-[300px_1fr]">
+      <div className="relative z-10 mx-auto grid max-w-6xl gap-6 px-4 pb-28 pt-6 sm:px-8 sm:pt-8 lg:grid-cols-[300px_1fr]">
         {/* Who you're with + where you are */}
         <aside className="lg:sticky lg:top-8 lg:self-start">
-          <BackLink href={`/idea/${idea.id}`}>
-            <span className={dark ? "text-paper/80" : ""}>Observatory</span>
-          </BackLink>
+          <div className={env.backdropImage ? "inline-block rounded-full bg-paper/85 pr-3 shadow-card backdrop-blur" : ""}>
+            <BackLink href={`/idea/${idea.id}`}>
+              <span className={dark ? "text-paper/80" : ""}>Observatory</span>
+            </BackLink>
+          </div>
           <div className={`card mt-3 overflow-hidden ${dark ? "border-white/10 bg-charcoal-light text-paper" : ""}`}>
             <div className="p-4 text-center lg:p-5">
               {group ? (
@@ -247,8 +260,11 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
                   {cast.map((c) => (
                     <figure key={c.id} className="flex flex-col items-center">
                       <BuddyFace speaker={c.id} emotion={faceFor(c.id)} size={104} className="h-20 w-20 lg:h-[104px] lg:w-[104px]" />
-                      <figcaption className="mt-1 text-sm font-semibold" style={{ color: token(c.token).ink }}>
-                        {c.name}
+                      <figcaption className="mt-1 leading-tight">
+                        <span className="block text-sm font-semibold" style={{ color: token(c.token).ink }}>
+                          {c.name}
+                        </span>
+                        <span className="block text-[11px] text-navy/55">{c.occupation}</span>
                       </figcaption>
                     </figure>
                   ))}
@@ -281,7 +297,15 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
         </aside>
 
         {/* The chat */}
-        <section className="min-w-0">
+        <section
+          className={`min-w-0 ${
+            env.backdropImage ? "rounded-3xl border border-white/50 bg-paper/70 p-3 shadow-card backdrop-blur-md sm:p-4" : ""
+          }`}
+        >
+          <div className={`mb-3 flex items-center gap-2 text-xs ${dark ? "text-paper/60" : "text-navy/60"}`}>
+            <Nex size={28} emotion="search" float={false} />
+            <span>Nex is in the corner, quietly taking notes 📝</span>
+          </div>
           {notices.length > 0 && (
             <div
               className={`mb-4 rounded-xl border p-3 text-sm ${
@@ -401,10 +425,96 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
         </section>
       </div>
 
+      {!arrived && env.arrival && <ArrivalScene arrival={env.arrival} onEnter={() => setArrived(true)} />}
+
       {result && (
         <BeforeAfter result={result} personaName={persona.name} onApply={applyResult} onDiscard={() => setResult(null)} />
       )}
     </main>
+  );
+}
+
+/** The room itself: a full-bleed photo, softened so the chat stays readable. */
+function Backdrop({ src }: { src: string }) {
+  return (
+    <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" className="h-full w-full object-cover" />
+      <div className="absolute inset-0 bg-gradient-to-b from-warmbg/10 via-warmbg/25 to-warmbg/60" />
+    </div>
+  );
+}
+
+/** "Ding-dong" — your friends at the door. Let them in to start. */
+function ArrivalScene({
+  arrival,
+  onEnter,
+}: {
+  arrival: NonNullable<PersonaEnvironment["arrival"]>;
+  onEnter: () => void;
+}) {
+  const [leaving, setLeaving] = useState(false);
+  const button = useRef<HTMLButtonElement | null>(null);
+
+  function enter() {
+    if (leaving) return;
+    setLeaving(true);
+    setTimeout(onEnter, prefersReducedMotion() ? 0 : 600);
+  }
+
+  useEffect(() => {
+    button.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") enter();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="arrival-title"
+      className={`fixed inset-0 z-50 overflow-hidden bg-charcoal transition-all duration-500 ${
+        leaving ? "scale-105 opacity-0" : "opacity-100"
+      }`}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={arrival.image} alt={arrival.alt} className="absolute inset-0 h-full w-full animate-kenburns object-cover object-[45%_center]" />
+      <div className="absolute inset-0 bg-gradient-to-t from-charcoal/85 via-charcoal/25 to-transparent" />
+      <div className="absolute inset-x-0 bottom-0 mx-auto max-w-2xl px-6 pb-10 text-center text-paper sm:pb-16">
+        <p id="arrival-title" className="animate-risein font-display text-4xl font-semibold sm:text-5xl">
+          {arrival.title}
+        </p>
+        <p className="mt-3 animate-risein text-lg text-paper/85 text-balance" style={{ animationDelay: "0.15s" }}>
+          {arrival.subtitle}
+        </p>
+        <button
+          ref={button}
+          onClick={enter}
+          className="btn-primary mt-7 animate-risein !px-7 !py-3 text-base"
+          style={{ animationDelay: "0.3s" }}
+        >
+          <span aria-hidden>🚪</span> {arrival.action}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Render chat-style *emphasis* and **bold** as real formatting (React nodes, never raw HTML). */
+function Inline({ text }: { text: string }) {
+  const parts = text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        if (/^\*\*[^*\n]+\*\*$/.test(part)) return <strong key={i}>{part.slice(2, -2)}</strong>;
+        if (/^\*[^*\n]+\*$/.test(part)) return <em key={i}>{part.slice(1, -1)}</em>;
+        return <span key={i}>{part}</span>;
+      })}
+    </>
   );
 }
 
@@ -527,7 +637,7 @@ function MessageBubble({
             className="whitespace-pre-wrap rounded-2xl rounded-bl-md border px-4 py-2.5 text-ink shadow-card"
             style={{ backgroundColor: "#FFFDF8", borderColor: `${t.base}33` }}
           >
-            {message.content}
+            <Inline text={message.content} />
           </div>
         </div>
       </div>
@@ -547,7 +657,7 @@ function MessageBubble({
           dark ? "bg-white/10 text-paper" : "bg-paper text-ink shadow-card"
         }`}
       >
-        {message.content}
+        <Inline text={message.content} />
       </div>
     </div>
   );
