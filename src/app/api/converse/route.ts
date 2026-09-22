@@ -3,6 +3,7 @@ import type { ConverseRequest, ConverseResponse } from "@/lib/conversation/contr
 import { runFallback } from "@/lib/conversation/fallback";
 import { runLive } from "@/lib/conversation/live";
 import { sanitizeForExternal } from "@/lib/pii";
+import { claudeAvailable } from "@/lib/ai/claude";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
     messages: safeMessages,
   };
 
-  const hasKey = Boolean(process.env.ANTHROPIC_API_KEY);
+  const hasKey = claudeAvailable();
   let response: ConverseResponse;
   try {
     response = hasKey ? await runLive(safeReq) : runFallback(safeReq);

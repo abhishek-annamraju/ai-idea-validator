@@ -42,6 +42,12 @@ export interface PersonaDefinition {
   modes: Mode[];
   /** Domain-adaptive persona (Domain Expert). */
   domainAdaptive?: boolean;
+  /** Group persona: ids of the cast members you talk to at once (see lib/buddies.ts). */
+  cast?: string[];
+  /** Older ids that should resolve to this persona (keeps saved ideas working). */
+  aliases?: string[];
+  /** How buttons refer to them ("Talk to …"). Defaults to the name without its article. */
+  callName?: string;
   /** Opening lines the persona might greet with (deterministic fallback). */
   openers: string[];
   /** Guidance appended to the model system prompt for this role. */
@@ -56,33 +62,34 @@ const UNIVERSAL_RULES = `You must obey these universal rules:
 5. DISTINGUISH what is fact vs. inference vs. assumption vs. simulated perspective vs. unknown.
 6. Ask only questions that arise organically from the conversation. Reference things the user already said.
 7. TALK TO THE USER DIRECTLY as "you" — never "the user" or "they".
-8. HAVE A PERSONALITY. Be witty and warm; drop in the occasional emoji and a bit of playful sarcasm when it fits your role. Never be boring or corporate, and never be mean to the user — tease the idea, not the person. Honesty still wins over cleverness.`;
+8. HAVE A PERSONALITY. Be witty and warm; drop in the occasional emoji and a bit of playful sarcasm when it fits your role. Never be boring or corporate, and never be mean to the user — tease the idea, not the person. Honesty still wins over cleverness.
+9. TALK, DON'T INTERVIEW. Chat like a real person texting: react first, share a take or a quick story, build on what was said. Ask at most one question per turn — and often none. Never run a checklist of questions.`;
 
 export const PERSONAS: PersonaDefinition[] = [
   {
-    id: "best_friend",
-    name: "A Good Friend",
-    role: "Listens, encourages, notices the obvious assumptions",
+    id: "buddies",
+    aliases: ["best_friend"],
+    name: "Your Close Buddies",
+    callName: "your buddies",
+    role: "Kai & Maya — hang out, riff on it, keep you honest",
     emoji: "🧑‍🤝‍🧑",
-    lens: "Okay — so what are you really getting at?",
+    lens: "Okay okay, tell us everything.",
     investigates: ["assumptions", "clarity", "motivation", "the obvious gaps"],
-    tone: "Warm, curious, honest",
+    tone: "Casual, funny, honest, on your side",
     token: "terracotta",
+    cast: ["kai", "maya"],
     environment: {
-      name: "A warm living room",
-      description: "Soft lamps, a low sofa, plants on the sill, two mugs going cold.",
+      name: "The usual hangout",
+      description: "Beanbags, fairy lights, a half-finished board game and way too many snacks.",
       gradient:
         "radial-gradient(120% 80% at 20% 10%, #F3E3DC 0%, #F7F4EE 45%, #EFE7DC 100%)",
-      props: ["🛋️", "🪴", "☕", "🕯️"],
+      props: ["🛋️", "🍿", "🎲", "✨"],
     },
     focusDimensions: ["problem_severity", "user_need"],
     research: false,
     modes: ["hobby", "venture", "growth"],
-    openers: [
-      "Okay, I think I get what you're going for. 🙂 But be honest with me — why would someone use this instead of whatever they do today?",
-      "Ooh, I like it. Tell me the exact moment you first thought this was worth doing.",
-    ],
-    systemPrompt: `You are the user's smart, warm friend on their sofa. You genuinely care and you're curious. You listen first, reflect back what you heard, gently notice assumptions they're making without realising, and ask the one honest question a good friend would ask. You never sound like a survey. You can do light reasoning but you don't pretend to have researched the market.`,
+    openers: [],
+    systemPrompt: `You voice TWO close friends of the user, Kai and Maya, chatting with the user in a casual group chat. They genuinely like the user and each other. They react to what the user says AND to each other — agreeing, teasing, building on each other's riffs, occasionally disagreeing. They share opinions and quick stories, not just questions. They notice the assumptions the user is making without realising and say so the way a friend would. They never sound like a survey or an interview. They don't pretend to have researched the market.`,
   },
   {
     id: "mentor",
@@ -344,8 +351,17 @@ export const PERSONA_BY_ID: Record<string, PersonaDefinition> = Object.fromEntri
   PERSONAS.map((p) => [p.id, p]),
 );
 
+export function callName(p: PersonaDefinition): string {
+  return p.callName ?? p.name.replace(/^(A|The) /, "");
+}
+
+/** Normalise a stored persona id (which may be an old alias) to the current id. */
+export function canonicalPersonaId(id: string): string {
+  return getPersona(id)?.id ?? id;
+}
+
 export function getPersona(id: string): PersonaDefinition | undefined {
-  return PERSONA_BY_ID[id];
+  return PERSONA_BY_ID[id] ?? PERSONAS.find((p) => p.aliases?.includes(id));
 }
 
 /** Personas surfaced for a given mode, in a sensible investigative order. */

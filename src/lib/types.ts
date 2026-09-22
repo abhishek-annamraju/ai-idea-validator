@@ -204,6 +204,10 @@ export interface ChatMessage {
   id: string;
   role: ChatRole;
   content: string;
+  /** For group personas (e.g. the buddies): which cast member said this. */
+  speaker?: string;
+  /** Facial expression the speaker wears for this line (see lib/buddies.ts). */
+  emotion?: string;
   /** Optional provenance tags for individual claims within a persona message. */
   tags?: Provenance[];
   sources?: Source[];

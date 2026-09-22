@@ -7,6 +7,7 @@ import type {
   Provenance,
 } from "../types";
 import type { ConverseRequest, ConverseResponse, IdeaSnapshot } from "./contract";
+import type { Expression } from "../buddies";
 
 /**
  * Deterministic, honest conversation engine used when no model API is
@@ -39,12 +40,6 @@ function subject(idea: IdeaSnapshot): string {
 
 // Persona-specific organic probes. Deterministic order, but varied by turn.
 const PROBES: Record<string, string[]> = {
-  best_friend: [
-    "Okay real talk — who's the first actual human you'd show this to? Someone with a name, not 'users'. 🙂",
-    "What made you think of this? There's always a moment. Spill it.",
-    "If they said 'nah, I'm good' — what's their reason? Because honestly that reason is the whole game.",
-    "Be honest with me: is this a thing people actually complain about, or a thing you've decided they should? 👀",
-  ],
   mentor: [
     "What's your wedge — the one thing you'd do first, and better than everyone half-doing it?",
     "Most ideas like this don't die on product, they die on nobody finding them. So… how do the first ten people find you? 📣",
@@ -107,6 +102,51 @@ const PROBES: Record<string, string[]> = {
   ],
 };
 
+
+// Things a real person would *say* rather than ask — used so chats don't feel like an interview.
+const TAKES: Record<string, string[]> = {
+  mentor: [
+    "Here's the pattern I keep seeing: the ideas that make it pick one tiny group and obsess over them before anyone else. 🎯",
+    "Honest take? Distribution beats cleverness almost every time. The cleverest product nobody hears about is a hobby.",
+  ],
+  end_user: [
+    "Real talk from my side of the desk: I don't adopt tools, I adopt shortcuts. If it's not faster than my ugly workaround on day one, I'm out. 🙃",
+    "The bar isn't 'better'. The bar is 'better enough that I bother changing'.",
+  ],
+  economic_buyer: [
+    "From where I sit, 'nice to have' is a polite way of saying 'no budget'. 💸",
+    "If I can't explain the return to my boss in one sentence, it doesn't get bought. That's the whole game.",
+  ],
+  researcher: [
+    "Rule of thumb I live by: a strong opinion without a source is just a vibe with confidence. 🔬",
+    "Prior attempts are gold — somebody already paid tuition on this lesson.",
+  ],
+  tech_expert: [
+    "My gut says the hard part isn't the part you're excited about. It's usually the boring plumbing. 🔧",
+    "Most things are buildable. The question is whether they keep working on a random Tuesday at 2am.",
+  ],
+  business_expert: [
+    "If the numbers only work at huge scale, they don't really work yet. 📉",
+    "Cheap customers who stick around beat expensive ones who churn. Every single time.",
+  ],
+  competitor: [
+    "Your biggest competitor is probably 'meh, the current way is fine'. 😏",
+    "Switching costs are sneaky — people stay with bad tools because learning a new one is effort.",
+  ],
+  skeptic: [
+    "I'll say the quiet part: most ideas die from nobody caring, not from someone copying them. ☠️",
+    "Enthusiasm isn't evidence. To be fair, neither is my skepticism.",
+  ],
+  experiment_designer: [
+    "The best experiments are slightly embarrassing. If you're proud of it, you over-built it. 🧪",
+    "One real 'yes' from a stranger beats a hundred 'sounds cool' from friends.",
+  ],
+  domain_expert: [
+    "In this field, the workflow *is* the product. Fit into it or get politely ignored. 🧬",
+    "Insiders can smell 'built by an outsider' from a mile away. It's always the little details.",
+  ],
+};
+
 function openerLines(persona: PersonaDefinition, idea: IdeaSnapshot): ChatMessage[] {
   const seed = subject(idea).length;
   const opener = pick(persona.openers, seed);
@@ -130,8 +170,8 @@ function tailoredOpen(persona: PersonaDefinition, idea: IdeaSnapshot): string | 
 function replyLines(persona: PersonaDefinition, idea: IdeaSnapshot, messages: ChatMessage[]): ChatMessage[] {
   const userTurns = messages.filter((m) => m.role === "user").length;
   const heard = echo(messages);
-  const probes = PROBES[persona.id] || PROBES.best_friend;
-  const probe = probes[(userTurns) % probes.length];
+  const probes = PROBES[persona.id] || PROBES.mentor;
+  const probe = probes[userTurns % probes.length];
 
   const reflection = heard
     ? pick(
@@ -148,9 +188,12 @@ function replyLines(persona: PersonaDefinition, idea: IdeaSnapshot, messages: Ch
 
   // Every few turns, the persona names an assumption or unknown it noticed.
   const flavor = flavorTurn(persona, idea, userTurns);
+  const first = flavor ? `${reflection} ${flavor}` : reflection;
 
-  const body = flavor ? `${reflection} ${flavor} ${probe}` : `${reflection} ${probe}`;
-  return [msg("persona", body)];
+  // Real conversations aren't a string of questions: every third turn, share a take instead.
+  const takes = TAKES[persona.id];
+  const second = userTurns % 3 === 2 && takes ? pick(takes, userTurns) : probe;
+  return [msg("persona", first), msg("persona", second)];
 }
 
 function flavorTurn(persona: PersonaDefinition, idea: IdeaSnapshot, turn: number): string | null {
@@ -171,6 +214,72 @@ function flavorTurn(persona: PersonaDefinition, idea: IdeaSnapshot, turn: number
 
 function lower(s: string): string {
   return s.charAt(0).toLowerCase() + s.slice(1).replace(/[.]+$/, "");
+}
+
+
+// ---- The buddies: two friends talking with you (and each other) -----------
+
+type Line = { speaker: "kai" | "maya"; emotion: Expression; text: string };
+
+function line(l: Line): ChatMessage {
+  return msg("persona", l.text, { speaker: l.speaker, emotion: l.emotion });
+}
+
+function lowerNoPunct(s: string): string {
+  return lower(s).replace(/[?.!]+$/, "");
+}
+
+function buddyOpen(idea: IdeaSnapshot): ChatMessage[] {
+  const s = subject(idea);
+  const variants: Line[][] = [
+    [
+      { speaker: "kai", emotion: "wave", text: "Yooo 👋 you said you had an idea and then went quiet. Spill." },
+      { speaker: "maya", emotion: "grin", text: `Ignore him, he's been refreshing the chat all day. 😌 So — "${s}"? Tell it like you would over snacks, not like a pitch.` },
+    ],
+    [
+      { speaker: "maya", emotion: "wave", text: "Heyyy 👋 okay, Kai already made popcorn for this." },
+      { speaker: "kai", emotion: "cheer", text: `I did. 🍿 "${s}" — I'm already emotionally invested. What's the story?` },
+    ],
+  ];
+  return pick(variants, s.length).map(line);
+}
+
+function buddyReply(idea: IdeaSnapshot, messages: ChatMessage[]): ChatMessage[] {
+  const turn = messages.filter((m) => m.role === "user").length - 1;
+  const heard = echo(messages);
+  // Friends riff on a short phrase; they don't read your whole message back to you.
+  const words = heard ? heard.replace(/[.!?]+$/, "").split(/\s+/) : [];
+  const quote = words.length >= 3 && words.length <= 8 ? `"${words.join(" ")}"` : "that";
+  const assumption = idea.openAssumptions[turn % Math.max(1, idea.openAssumptions.length)];
+  const unknown = idea.openUnknowns[turn % Math.max(1, idea.openUnknowns.length)];
+
+  const patterns: Line[][] = [
+    [
+      { speaker: "kai", emotion: "cheer", text: quote === "that" ? "Okay, I love that. 🔥 I can already see the t-shirts." : `${quote} — okay I love that. 🔥 I can already see the t-shirts.` },
+      { speaker: "maya", emotion: "sideeye", text: "Kai. It's been four seconds. 🙄" },
+      assumption
+        ? { speaker: "maya", emotion: "think", text: `Real talk though — you're kind of assuming ${lowerNoPunct(assumption)}. Have you actually seen that happen, or is it a hunch?` }
+        : { speaker: "maya", emotion: "think", text: "Real talk though — where did you first see this problem happen? Like, the actual moment." },
+    ],
+    [
+      { speaker: "maya", emotion: "dreamy", text: quote === "that" ? "Honestly, that's the bit that makes it feel real to me." : `Honestly, ${quote} is the bit that makes it feel real to me.` },
+      { speaker: "kai", emotion: "idea", text: "Ooh — what if the first version is tiny? Like embarrassingly tiny. You do it by hand for five people and see who comes back. 💡" },
+      { speaker: "maya", emotion: "thumbsup", text: "For once he's right. Someone screenshot this. ✍️" },
+    ],
+    [
+      { speaker: "kai", emotion: "point", text: "Okay but who's the first person you'd text about this? An actual name. 👀" },
+      { speaker: "maya", emotion: "smug", text: "He's asking because he wants it to be him." },
+      { speaker: "kai", emotion: "awkward", text: "…it could be me. 😅" },
+    ],
+    [
+      unknown
+        ? { speaker: "maya", emotion: "nerd", text: `Can I be annoying for a sec? We still don't know ${lowerNoPunct(unknown)} — and that's kind of the whole ballgame.` }
+        : { speaker: "maya", emotion: "nerd", text: "Can I be annoying for a sec? We still don't know if anyone would actually switch to this." },
+      { speaker: "kai", emotion: "awkward", text: "She does this. She's usually right. It's exhausting. 😩" },
+      { speaker: "kai", emotion: "grin", text: "But hey — that's a fun thing to go find out, not a reason to stop." },
+    ],
+  ];
+  return patterns[Math.max(0, turn) % patterns.length].map(line);
 }
 
 // ---- Conclusion (Before / After + evidence deltas) ------------------------
@@ -223,10 +332,10 @@ function conclude(persona: PersonaDefinition, idea: IdeaSnapshot, messages: Chat
   };
 
   switch (persona.id) {
-    case "best_friend":
+    case "buddies":
       base.after = `The heart of "${s}" is a little clearer, but it still leans on the belief that people actively feel this problem.`;
       base.changes = [
-        "Problem framing sharpened in your own words",
+        "Kai & Maya poked at your framing — it's sharper in your own words now",
         "Surfaced an assumption you were making without noticing",
       ];
       base.newAssumptions = ["The people you have in mind actively feel this problem (not just you)."];
@@ -391,11 +500,14 @@ export function runFallback(req: ConverseRequest): ConverseResponse {
   if (persona.research) {
     notices.push("Live web research is not configured — external claims are marked Unknown rather than guessed.");
   }
+  const group = Boolean(persona.cast?.length);
   if (req.action === "open") {
-    return { messages: openerLines(persona, req.idea), live: false, researched: false, notices };
+    const messages = group ? buddyOpen(req.idea) : openerLines(persona, req.idea);
+    return { messages, live: false, researched: false, notices };
   }
   if (req.action === "reply") {
-    return { messages: replyLines(persona, req.idea, req.messages), live: false, researched: false, notices };
+    const messages = group ? buddyReply(req.idea, req.messages) : replyLines(persona, req.idea, req.messages);
+    return { messages, live: false, researched: false, notices };
   }
   // conclude
   return {

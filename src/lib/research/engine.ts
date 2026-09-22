@@ -1,3 +1,5 @@
+import type Anthropic from "@anthropic-ai/sdk";
+import { claude, claudeAvailable, claudeModel } from "../ai/claude";
 import type { Source } from "../types";
 
 /**
@@ -15,14 +17,16 @@ export interface ResearchResult {
   notice?: string;
 }
 
-const API = "https://api.anthropic.com/v1/messages";
-
 export function researchEnabled(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY) && process.env.ENABLE_WEB_RESEARCH === "1";
+  return claudeAvailable() && process.env.ENABLE_WEB_RESEARCH === "1";
 }
 
+const SYSTEM =
+  "You are a careful research assistant. Use web search to find real, current evidence. Only state facts you can cite. If you cannot find evidence, say so plainly. Never fabricate sources or numbers. Keep the summary to a few sentences.";
+
 export async function runResearch(query: string, depth: "quick" | "deep"): Promise<ResearchResult> {
-  if (!researchEnabled()) {
+  const c = claude();
+  if (!researchEnabled() || !c) {
     return {
       available: false,
       query,
@@ -33,30 +37,21 @@ export async function runResearch(query: string, depth: "quick" | "deep"): Promi
     };
   }
 
-  const maxUses = depth === "deep" ? 5 : 2;
+  const tools: Anthropic.ToolUnion[] = [
+    { type: "web_search_20260209", name: "web_search", max_uses: depth === "deep" ? 5 : 2 },
+  ];
   try {
-    const res = await fetch(API, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": process.env.ANTHROPIC_API_KEY as string,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5",
-        max_tokens: 1200,
-        tools: [{ type: "web_search_20260209", name: "web_search", max_uses: maxUses }],
-        system:
-          "You are a careful research assistant. Use web search to find real, current evidence. Only state facts you can cite. If you cannot find evidence, say so plainly. Never fabricate sources or numbers. Keep the summary to a few sentences.",
-        messages: [{ role: "user", content: query }],
-      }),
-      signal: AbortSignal.timeout(45_000),
-    });
-    if (!res.ok) {
-      return unavailable(query, "The research service returned an error; nothing has been assumed.");
+    const messages: Anthropic.MessageParam[] = [{ role: "user", content: query }];
+    let res = await c.messages.create({ model: claudeModel(), max_tokens: 4000, system: SYSTEM, tools, messages });
+    // Long server-tool turns can pause; resume a couple of times.
+    for (let i = 0; i < 2 && res.stop_reason === "pause_turn"; i++) {
+      messages.push({ role: "assistant", content: res.content });
+      res = await c.messages.create({ model: claudeModel(), max_tokens: 4000, system: SYSTEM, tools, messages });
     }
-    const data = (await res.json()) as any;
-    return parseResearch(query, data);
+    if (res.stop_reason === "refusal") {
+      return unavailable(query, "The research request was declined; nothing has been assumed.");
+    }
+    return parseResearch(query, res);
   } catch {
     return unavailable(query, "Research could not be completed; nothing has been assumed.");
   }
@@ -66,34 +61,29 @@ function unavailable(query: string, notice: string): ResearchResult {
   return { available: true, query, summary: "", sources: [], notice };
 }
 
-function parseResearch(query: string, data: any): ResearchResult {
-  const content: any[] = Array.isArray(data?.content) ? data.content : [];
+function parseResearch(query: string, res: Anthropic.Message): ResearchResult {
   const summaryParts: string[] = [];
   const sourcesMap = new Map<string, Source>();
 
-  for (const block of content) {
-    if (block?.type === "text" && typeof block.text === "string") {
+  for (const block of res.content) {
+    if (block.type === "text") {
       summaryParts.push(block.text);
-      for (const c of block.citations || []) {
-        if (c?.url) {
-          sourcesMap.set(c.url, { title: c.title || c.url, url: c.url });
+      for (const cite of block.citations ?? []) {
+        if (cite.type === "web_search_result_location") {
+          sourcesMap.set(cite.url, { title: cite.title || cite.url, url: cite.url });
         }
       }
-    }
-    if (block?.type === "web_search_tool_result") {
-      const results = Array.isArray(block.content) ? block.content : [];
-      for (const r of results) {
-        if (r?.url) sourcesMap.set(r.url, { title: r.title || r.url, url: r.url });
-      }
+    } else if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
+      // Search errors arrive as an object, not a list — skipped by the guard above.
+      for (const r of block.content) sourcesMap.set(r.url, { title: r.title || r.url, url: r.url });
     }
   }
 
   const sources = [...sourcesMap.values()].slice(0, 8);
-  const summary = summaryParts.join("\n").trim();
   return {
     available: true,
     query,
-    summary,
+    summary: summaryParts.join("\n").trim(),
     sources,
     notice: sources.length === 0 ? "No citable sources were found for this query." : undefined,
   };

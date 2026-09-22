@@ -1,28 +1,25 @@
-import { getPersona, UNIVERSAL_RULES } from "../personas";
+import type Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod/v4";
+import { getPersona, UNIVERSAL_RULES, type PersonaDefinition } from "../personas";
+import { BUDDY_CAST, CAST_BY_ID, EXPRESSIONS, EXPRESSION_NAMES, inferExpression, isExpression } from "../buddies";
+import { completeJSON, completeText } from "../ai/claude";
 import { uid, now } from "../id";
-import type { ChatMessage, InvestigationResult } from "../types";
+import { DIMENSIONS, type ChatMessage, type DimensionKey, type InvestigationResult } from "../types";
 import type { ConverseRequest, ConverseResponse, IdeaSnapshot } from "./contract";
 import { runFallback } from "./fallback";
 
 /**
- * Live persona reasoning via the Claude Messages API. Only invoked when
- * ANTHROPIC_API_KEY is set. Every path degrades to the deterministic, honest
- * fallback on any error, empty output, or parse failure — the app never breaks
- * and never fabricates because a network call failed.
+ * Live persona reasoning via Claude (official SDK). Every path degrades to the
+ * deterministic, honest fallback on any failure, so the app never breaks and
+ * never fabricates because a call failed.
  */
-
-const API = "https://api.anthropic.com/v1/messages";
-
-function model(): string {
-  return process.env.ANTHROPIC_MODEL || "claude-sonnet-5";
-}
 
 function ideaContext(idea: IdeaSnapshot): string {
   return [
     `MODE: ${idea.mode} (${idea.mode === "hobby" ? "lightweight, encouraging, faster" : "rigorous, evidence-heavy, deep"})`,
     `IDEA: ${idea.headline}`,
     idea.understanding && `UNDERSTANDING: ${idea.understanding}`,
-    idea.problem && `PROBLEM (as user framed it): ${idea.problem}`,
+    idea.problem && `PROBLEM (as the user framed it): ${idea.problem}`,
     idea.solution && `PROPOSED SOLUTION: ${idea.solution}`,
     idea.users && `POSSIBLE USERS: ${idea.users}`,
     idea.domain && `DOMAIN: ${idea.domain}`,
@@ -33,8 +30,7 @@ function ideaContext(idea: IdeaSnapshot): string {
     .join("\n");
 }
 
-function systemFor(personaId: string, idea: IdeaSnapshot): string {
-  const p = getPersona(personaId)!;
+function systemFor(p: PersonaDefinition, idea: IdeaSnapshot): string {
   return [
     `You are "${p.name}" — ${p.role}. Tone: ${p.tone}.`,
     p.systemPrompt,
@@ -45,177 +41,259 @@ function systemFor(personaId: string, idea: IdeaSnapshot): string {
       ? "You care about evidence. If you cannot verify an external fact from a real source in this turn, mark it clearly as UNKNOWN. Never invent sources, numbers or competitors."
       : "",
     UNIVERSAL_RULES,
-    "\nHere is the idea under investigation:\n" + ideaContext(idea),
-    "\nKeep replies to 2–5 short sentences. Sound like a real person mid-conversation, not an assistant.",
+    "\nThe idea under discussion:\n" + ideaContext(idea),
+    "\nWrite like you're texting in a chat: short paragraphs, and put a blank line between separate thoughts so each lands as its own message.",
   ]
     .filter(Boolean)
     .join("\n\n");
 }
 
-async function callClaude(system: string, messages: { role: "user" | "assistant"; content: string }[], maxTokens = 800): Promise<string | null> {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) return null;
-  try {
-    const res = await fetch(API, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": key,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: model(),
-        max_tokens: maxTokens,
-        system,
-        messages,
-      }),
-      // Never hang the request forever.
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      content?: { type: string; text?: string }[];
-    };
-    const text = (data.content || [])
-      .filter((c) => c.type === "text" && c.text)
-      .map((c) => c.text)
-      .join("\n")
-      .trim();
-    return text || null;
-  } catch {
-    return null;
-  }
+function speakerName(m: ChatMessage): string | null {
+  return m.speaker ? CAST_BY_ID[m.speaker]?.name ?? null : null;
 }
 
-function toApiMessages(messages: ChatMessage[]): { role: "user" | "assistant"; content: string }[] {
-  const out: { role: "user" | "assistant"; content: string }[] = [];
+/** Chat history → API turns (merging consecutive same-role lines, labelling speakers). */
+function toApiMessages(messages: ChatMessage[], opening: string): Anthropic.MessageParam[] {
+  const out: Anthropic.MessageParam[] = [];
   for (const m of messages) {
-    if (m.role === "user") out.push({ role: "user", content: m.content });
-    else if (m.role === "persona") out.push({ role: "assistant", content: m.content });
+    if (m.role === "system") continue;
+    const role = m.role === "user" ? "user" : "assistant";
+    const name = speakerName(m);
+    const text = name ? `${name}: ${m.content}` : m.content;
+    const last = out[out.length - 1];
+    if (last && last.role === role && typeof last.content === "string") {
+      last.content = `${last.content}\n\n${text}`;
+    } else {
+      out.push({ role, content: text });
+    }
   }
-  // API requires the first message to be from the user.
-  if (out.length === 0 || out[0].role !== "user") {
-    out.unshift({ role: "user", content: "(Let's begin.)" });
-  }
+  if (out.length === 0 || out[0].role !== "user") out.unshift({ role: "user", content: opening });
   return out;
 }
 
-function personaMsg(content: string): ChatMessage {
-  return { id: uid("m"), role: "persona", content, createdAt: now() };
+/** Split a reply into 1–3 text-message bubbles so it reads like a chat, not an essay. */
+function toBubbles(text: string): ChatMessage[] {
+  const parts = text
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const bubbles: string[] = [];
+  for (const p of parts) {
+    // fold very short fragments into the previous bubble
+    if (bubbles.length && (p.length < 25 || bubbles.length >= 3)) bubbles[bubbles.length - 1] += `\n\n${p}`;
+    else bubbles.push(p);
+  }
+  return bubbles.map((content) => ({ id: uid("m"), role: "persona" as const, content, createdAt: now() }));
 }
+
+// ---- Single persona ---------------------------------------------------------
+
+async function singleTurn(p: PersonaDefinition, req: ConverseRequest): Promise<ChatMessage[] | null> {
+  const opening =
+    "[Stage direction: the user just walked in to talk through their idea with you. Open the conversation naturally, in character. If you're a simulated or research persona, say so honestly in one short clause.]";
+  const text = await completeText({
+    system: systemFor(p, req.idea),
+    messages: toApiMessages(req.action === "open" ? [] : req.messages, opening),
+    maxTokens: 1500,
+    effort: "low",
+  });
+  return text ? toBubbles(text) : null;
+}
+
+// ---- The buddies (group chat) -------------------------------------------------
+
+// Enum-like fields are plain strings: the SDK's converter doesn't enforce enums
+// server-side, and one off-list value must not throw away a whole reply. They're
+// sanitised in `normalizeBurst` instead.
+export const GroupBurst = z.object({
+  lines: z.array(
+    z.object({
+      speaker: z.string().describe('"kai" or "maya"'),
+      emotion: z.string().describe(`one of: ${EXPRESSION_NAMES.join(", ")}`),
+      text: z.string(),
+    }),
+  ),
+});
+
+/** Clamp a model burst to real cast members, known faces and 2–4 non-empty lines. */
+export function normalizeBurst(lines: z.infer<typeof GroupBurst>["lines"]): ChatMessage[] {
+  const ids = BUDDY_CAST.map((c) => c.id);
+  let previous = "";
+  return lines
+    .map((l) => ({ ...l, text: l.text.trim() }))
+    .filter((l) => l.text)
+    .slice(0, 4)
+    .map((l) => {
+      const said = l.speaker.trim().toLowerCase();
+      const speaker = ids.includes(said) ? said : ids.find((id) => id !== previous) ?? ids[0];
+      previous = speaker;
+      const face = l.emotion.trim().toLowerCase();
+      return {
+        id: uid("m"),
+        role: "persona" as const,
+        content: l.text,
+        speaker,
+        emotion: isExpression(face) ? face : inferExpression(l.text),
+        createdAt: now(),
+      };
+    });
+}
+
+function groupSystem(p: PersonaDefinition, idea: IdeaSnapshot): string {
+  const cast = BUDDY_CAST.map((c) => `- ${c.name}: ${c.vibe}`).join("\n");
+  const faces = EXPRESSION_NAMES.map((e) => `- ${e}: ${EXPRESSIONS[e]}`).join("\n");
+  return [
+    "You write the next few messages in a casual group chat between the user and their two close friends.",
+    `The friends:\n${cast}`,
+    p.systemPrompt,
+    `How the chat should feel:
+- A real group chat, not an interview. React first. Riff, joke, share quick takes and mini-stories, build on each other.
+- Kai and Maya talk to the user as "you" and to each other by name. They can tease each other, disagree, or back each other up.
+- Write 2–4 short messages in total (1–2 sentences each, like texts). Usually both friends speak; don't alternate mechanically.
+- At most ONE question in the whole burst — and often none. Never stack questions.
+- Emojis welcome but sparing. Light sarcasm is fine; never mean to the user.
+- They're friends, not researchers: no invented facts, statistics, companies or quotes.`,
+    `For every message, pick the facial expression that fits its emotional beat:\n${faces}`,
+    UNIVERSAL_RULES,
+    "The idea being discussed:\n" + ideaContext(idea),
+  ].join("\n\n");
+}
+
+async function groupTurn(p: PersonaDefinition, req: ConverseRequest): Promise<ChatMessage[] | null> {
+  const opening =
+    "[Stage direction: the user just joined the group chat to talk through their idea. Write Kai and Maya's opening messages.]";
+  const burst = await completeJSON({
+    system: groupSystem(p, req.idea),
+    messages: toApiMessages(req.action === "open" ? [] : req.messages, opening),
+    schema: GroupBurst,
+    maxTokens: 1500,
+    effort: "low",
+  });
+  const lines = normalizeBurst(burst?.lines ?? []);
+  return lines.length ? lines : null;
+}
+
+// ---- Wrap-up ----------------------------------------------------------------
+
+const DIMENSION_KEYS = DIMENSIONS.map((d) => d.key) as [DimensionKey, ...DimensionKey[]];
+
+// Enum-like fields are strings (see GroupBurst) and are sanitised below. The
+// allowed provenance list deliberately omits "fact" and "source": a conversation
+// without live research must not be able to claim either.
+const PROVENANCES = ["user_statement", "ai_inference", "assumption", "simulated", "unknown"] as const;
+const POLARITIES = ["supporting", "contradictory", "neutral"] as const;
+const STATES = ["strong", "some", "weak", "contradictory", "unknown"] as const;
+const SEVERITIES = ["low", "medium", "high"] as const;
+
+export const ConcludeSchema = z.object({
+  before: z.string(),
+  after: z.string(),
+  changes: z.array(z.string()),
+  newAssumptions: z.array(z.string()),
+  newUnknowns: z.array(z.string()),
+  resolvedUnknowns: z.array(z.string()),
+  newRisks: z.array(z.object({ statement: z.string(), severity: z.string().describe(SEVERITIES.join(" | ")) })),
+  newEvidence: z.array(
+    z.object({
+      statement: z.string(),
+      provenance: z.string().describe(PROVENANCES.join(" | ")),
+      polarity: z.string().describe(POLARITIES.join(" | ")),
+      dimension: z.string().describe(DIMENSION_KEYS.join(" | ")),
+    }),
+  ),
+  dimensionUpdates: z.array(
+    z.object({
+      dimension: z.string().describe(DIMENSION_KEYS.join(" | ")),
+      state: z.string().describe(STATES.join(" | ")),
+      note: z.string(),
+    }),
+  ),
+});
+
+function oneOf<T extends string>(allowed: readonly T[], v: string, fallback: T): T {
+  const x = v.trim().toLowerCase() as T;
+  return allowed.includes(x) ? x : fallback;
+}
+
+/** Turn a raw wrap-up into an honest InvestigationResult. */
+export function normalizeConclusion(r: z.infer<typeof ConcludeSchema>, p: PersonaDefinition): InvestigationResult {
+  const ts = now();
+  const dims = new Set<string>(DIMENSION_KEYS);
+  return {
+    before: r.before,
+    after: r.after,
+    changes: r.changes.filter(Boolean).slice(0, 6),
+    newAssumptions: r.newAssumptions.filter(Boolean).slice(0, 6),
+    newUnknowns: r.newUnknowns.filter(Boolean).slice(0, 6),
+    resolvedUnknowns: r.resolvedUnknowns.filter(Boolean).slice(0, 6),
+    newRisks: r.newRisks
+      .filter((x) => x.statement)
+      .slice(0, 5)
+      .map((x) => ({ statement: x.statement, severity: oneOf(SEVERITIES, x.severity, "medium") })),
+    newEvidence: r.newEvidence
+      .filter((e) => e.statement)
+      .slice(0, 6)
+      .map((e) => {
+        // Anything claiming "fact"/"source" (or unknown words) is downgraded to an inference.
+        let provenance = oneOf(PROVENANCES, e.provenance, "ai_inference");
+        // A simulated persona's read is a simulated perspective, whatever the model called it.
+        if (p.simulated && provenance !== "user_statement" && provenance !== "unknown") provenance = "simulated";
+        return {
+          id: uid("ev"),
+          statement: e.statement,
+          provenance,
+          polarity: oneOf(POLARITIES, e.polarity, "neutral"),
+          dimension: dims.has(e.dimension) ? (e.dimension as DimensionKey) : undefined,
+          createdAt: ts,
+        };
+      }),
+    dimensionUpdates: r.dimensionUpdates
+      .filter((d) => dims.has(d.dimension))
+      .slice(0, 6)
+      .map((d) => ({
+        dimension: d.dimension as DimensionKey,
+        state: oneOf(STATES, d.state, "unknown"),
+        note: d.note || undefined,
+      })),
+    sources: [],
+  };
+}
+
+const CONCLUDE_INSTRUCTION = `The conversation is wrapping up. Reflect honestly on what changed for the idea.
+- before: one sentence — the belief before this conversation.
+- after: one sentence — the refined belief now. Never overclaim; nothing was proven by talking.
+- changes: 2–4 short bullets. newAssumptions / newUnknowns: things surfaced. resolvedUnknowns: usually empty.
+- newEvidence: only what this conversation actually produced. Simulated personas use provenance "simulated".
+- dimensionUpdates: only dimensions this conversation genuinely moved, with a short note.
+Address the user as "you".`;
+
+async function concludeLive(p: PersonaDefinition, req: ConverseRequest): Promise<InvestigationResult | null> {
+  const transcript = req.messages
+    .filter((m) => m.role !== "system")
+    .map((m) => `${m.role === "user" ? "USER" : speakerName(m) ?? p.name}: ${m.content}`)
+    .join("\n");
+  const r = await completeJSON({
+    system: systemFor(p, req.idea),
+    messages: [{ role: "user", content: `${CONCLUDE_INSTRUCTION}\n\nTranscript:\n${transcript}` }],
+    schema: ConcludeSchema,
+    maxTokens: 3000,
+    effort: "medium",
+  });
+  return r ? normalizeConclusion(r, p) : null;
+}
+
+// ---- Entry ------------------------------------------------------------------
 
 export async function runLive(req: ConverseRequest): Promise<ConverseResponse> {
   const persona = getPersona(req.personaId);
   if (!persona) return runFallback(req);
-  const system = systemFor(req.personaId, req.idea);
+  const group = Boolean(persona.cast?.length);
 
-  if (req.action === "open") {
-    const text = await callClaude(system, [
-      { role: "user", content: "Open the conversation. Greet me naturally in character and ask the one question that matters most right now. If you're a simulated or research persona, state that honestly in one short clause." },
-    ]);
-    if (!text) return runFallback(req);
-    return { messages: [personaMsg(text)], live: true, researched: false };
+  if (req.action === "conclude") {
+    const result = await concludeLive(persona, req);
+    return result ? { result, live: true, researched: false } : runFallback(req);
   }
 
-  if (req.action === "reply") {
-    const text = await callClaude(system, toApiMessages(req.messages));
-    if (!text) return runFallback(req);
-    return { messages: [personaMsg(text)], live: true, researched: false };
-  }
-
-  // conclude → ask for structured JSON, fall back on any problem.
-  const result = await concludeLive(req, system);
-  if (!result) return runFallback(req);
-  return { result, live: true, researched: false };
-}
-
-const CONCLUDE_INSTRUCTION = `The conversation is wrapping up. Reflect honestly on what changed. Respond with ONLY a JSON object (no prose, no code fences) of this exact shape:
-{
-  "before": "one sentence: the belief before this conversation",
-  "after": "one sentence: the refined belief now (never overclaim; do not pretend anything was proven)",
-  "changes": ["short bullet", "short bullet"],
-  "newAssumptions": ["assumptions surfaced"],
-  "newUnknowns": ["questions still open"],
-  "resolvedUnknowns": ["questions this conversation genuinely settled — usually empty"],
-  "newRisks": [{"statement": "...", "severity": "low|medium|high"}],
-  "newEvidence": [{"statement":"...","provenance":"user_statement|ai_inference|assumption|simulated|unknown","polarity":"supporting|contradictory|neutral","dimension":"problem_severity|user_need|willingness_to_pay|competition|differentiation|technical_feasibility|economics|market_opportunity|regulatory_risk|evidence_quality"}],
-  "dimensionUpdates": [{"dimension":"<one of the dimension keys>","state":"strong|some|weak|contradictory|unknown","note":"why"}]
-}
-Rules: never use provenance "fact" or "source" unless you cite a real source in the statement. Simulated personas must use "simulated". If you did no live research, external claims stay "unknown". Keep it honest and modest.`;
-
-async function concludeLive(req: ConverseRequest, system: string): Promise<InvestigationResult | null> {
-  const transcript = req.messages
-    .map((m) => `${m.role === "user" ? "USER" : "YOU"}: ${m.content}`)
-    .join("\n");
-  const text = await callClaude(
-    system,
-    [{ role: "user", content: `${CONCLUDE_INSTRUCTION}\n\nTranscript so far:\n${transcript}` }],
-    900,
-  );
-  if (!text) return null;
-  const json = extractJson(text);
-  if (!json) return null;
-  try {
-    const parsed = JSON.parse(json);
-    return normalizeResult(parsed);
-  } catch {
-    return null;
-  }
-}
-
-function extractJson(text: string): string | null {
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start === -1 || end === -1 || end <= start) return null;
-  return text.slice(start, end + 1);
-}
-
-const VALID_DIMS = new Set([
-  "problem_severity",
-  "user_need",
-  "willingness_to_pay",
-  "competition",
-  "differentiation",
-  "technical_feasibility",
-  "economics",
-  "market_opportunity",
-  "regulatory_risk",
-  "evidence_quality",
-]);
-
-function normalizeResult(p: any): InvestigationResult {
-  const arr = (x: any): any[] => (Array.isArray(x) ? x : []);
-  return {
-    before: String(p.before || ""),
-    after: String(p.after || ""),
-    changes: arr(p.changes).map(String).slice(0, 6),
-    newAssumptions: arr(p.newAssumptions).map(String).slice(0, 6),
-    newUnknowns: arr(p.newUnknowns).map(String).slice(0, 6),
-    resolvedUnknowns: arr(p.resolvedUnknowns).map(String).slice(0, 6),
-    newRisks: arr(p.newRisks)
-      .map((r: any) => ({
-        statement: String(r?.statement || ""),
-        severity: (["low", "medium", "high"].includes(r?.severity) ? r.severity : "medium") as "low" | "medium" | "high",
-      }))
-      .filter((r) => r.statement)
-      .slice(0, 5),
-    newEvidence: arr(p.newEvidence)
-      .map((e: any) => ({
-        id: uid("ev"),
-        statement: String(e?.statement || ""),
-        provenance: ["fact", "source", "user_statement", "ai_inference", "assumption", "simulated", "unknown"].includes(e?.provenance)
-          ? e.provenance
-          : "ai_inference",
-        polarity: ["supporting", "contradictory", "neutral"].includes(e?.polarity) ? e.polarity : "neutral",
-        dimension: VALID_DIMS.has(e?.dimension) ? e.dimension : undefined,
-        createdAt: now(),
-      }))
-      .filter((e: any) => e.statement)
-      .slice(0, 6),
-    dimensionUpdates: arr(p.dimensionUpdates)
-      .filter((d: any) => VALID_DIMS.has(d?.dimension) && ["strong", "some", "weak", "contradictory", "unknown"].includes(d?.state))
-      .map((d: any) => ({ dimension: d.dimension, state: d.state, note: d.note ? String(d.note) : undefined }))
-      .slice(0, 6),
-    sources: [],
-  };
+  const messages = group ? await groupTurn(persona, req) : await singleTurn(persona, req);
+  return messages ? { messages, live: true, researched: false } : runFallback(req);
 }

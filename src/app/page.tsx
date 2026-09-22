@@ -9,7 +9,7 @@ import { useIdeaStore, orderedIdeas } from "@/lib/store";
 import { useHydrated } from "@/lib/useHydrated";
 import { recommendNext } from "@/lib/recommend";
 import { computeConfidence, biggestUncertainty } from "@/lib/evidenceEngine";
-import { getPersona } from "@/lib/personas";
+import { callName } from "@/lib/personas";
 import type { Idea } from "@/lib/types";
 
 export default function HomePage() {
@@ -215,7 +215,7 @@ function IdeaCard({ idea }: { idea: Idea }) {
           className="chip bg-indigo-soft text-indigo-deep group-hover:bg-indigo group-hover:text-white"
           aria-hidden
         >
-          {persona.emoji} Talk to {persona.name.replace(/^(A|The) /, "")}
+          {persona.emoji} Talk to {callName(persona)}
         </span>
       </div>
     </Link>

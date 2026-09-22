@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { personasForMode, type PersonaDefinition } from "@/lib/personas";
+import { canonicalPersonaId, personasForMode, type PersonaDefinition } from "@/lib/personas";
+import { buddySprite } from "@/lib/buddies";
 import { recommendNext } from "@/lib/recommend";
 import type { Idea } from "@/lib/types";
 import { token } from "@/lib/palette";
@@ -10,7 +11,7 @@ import { Nex } from "@/components/Companion";
 
 /**
  * Who to talk to next. Nex recommends based on the biggest current uncertainty
- * (and always starts you with a good friend), but never forces a path. To avoid
+ * (and always starts you with your close buddies), but never forces a path. To avoid
  * overwhelming a new user, only a few perspectives show at first — the rest
  * unlock behind "meet everyone".
  */
@@ -18,7 +19,7 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
   const [showAll, setShowAll] = useState(false);
   const rec = recommendNext(idea);
   const all = personasForMode(idea.mode);
-  const visited = new Set(idea.personasVisited);
+  const visited = new Set(idea.personasVisited.map(canonicalPersonaId));
 
   const others = all.filter((p) => p.id !== rec.primary.id);
   const curated = others.slice(0, 3);
@@ -86,13 +87,29 @@ function PersonaRow({
         recommended ? "border-indigo/40 bg-indigo-soft/40" : "border-stone bg-paper"
       }`}
     >
-      <div
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl"
-        style={{ backgroundColor: t.soft }}
-        aria-hidden
-      >
-        {persona.emoji}
-      </div>
+      {persona.cast?.length ? (
+        // A group: show everyone you'll be talking to.
+        <div className="flex shrink-0 -space-x-3" aria-hidden>
+          {persona.cast.map((id, i) => (
+            <div
+              key={id}
+              className="h-11 w-11 overflow-hidden rounded-full ring-2 ring-paper"
+              style={{ backgroundColor: t.soft, zIndex: persona.cast!.length - i }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={buddySprite(id, "wave")} alt="" className="h-full w-full object-cover object-top" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl"
+          style={{ backgroundColor: t.soft }}
+          aria-hidden
+        >
+          {persona.emoji}
+        </div>
+      )}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <p className="font-medium leading-tight text-ink">{persona.name}</p>

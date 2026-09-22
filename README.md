@@ -104,9 +104,26 @@ search when needed, stay in role, never decide for the user, protect PII, stay
 confidential, be transparent). Adding a new persona is a single array entry — no
 page or engine changes.
 
-Included cast: Good Friend, Mentor, End User*, Economic Buyer*, Researcher,
-Tech Expert, Business Expert, Competitor, Skeptic, Experiment Designer, and a
-domain-adaptive Domain Expert. (*simulated perspectives.)
+Included cast: **Your Close Buddies** (Kai & Maya — a group chat), Mentor,
+End User*, Economic Buyer*, Researcher, Tech Expert, Business Expert, Competitor,
+Skeptic, Experiment Designer, and a domain-adaptive Domain Expert.
+(*simulated perspectives.)
+
+### Your close buddies
+
+The first conversation is a casual group chat with two friends, **Kai** (the
+hype-man) and **Maya** (the grounded one). They talk to you *and* to each other —
+teasing, riffing, building on each other — and every line carries one of 20
+facial expressions (`lib/buddies.ts`, sprites in `public/buddies/`), chosen to fit
+that line's emotional beat. A persona becomes a group simply by listing `cast`
+members in its definition.
+
+### Conversations that feel like texting
+
+Replies arrive one text at a time behind a per-speaker typing indicator; long
+answers are split into separate bubbles; you can cut in mid-reply; and every
+agent follows a "talk, don't interview" rule — react, share a take, at most one
+question per turn.
 
 ### The conversation engine
 
@@ -116,9 +133,12 @@ implementations:
 - **Local reasoning engine** (`fallback.ts`) — deterministic, honest, works with
   **no API key**. It reasons only about the user's own words and the idea's
   structure, and never fabricates external facts.
-- **Live engine** (`live.ts`) — used when `ANTHROPIC_API_KEY` is set. Calls the
-  Claude Messages API for persona turns and structured Before/After results, and
-  **degrades to the local engine** on any error, empty output or parse failure.
+- **Live engine** (`live.ts`) — used when `ANTHROPIC_API_KEY` is set. Uses the
+  official Anthropic SDK (`lib/ai/claude.ts`): `messages.parse` with Zod schemas
+  for the buddies' `{speaker, emotion, text}` bursts and for Before/After results.
+  Enum-like fields are sanitised in code (unknown faces are inferred from the
+  text; "fact"/"source" claims are downgraded to inferences), and it **degrades to
+  the local engine** on any error, refusal or unusable output.
 
 ### Research
 
