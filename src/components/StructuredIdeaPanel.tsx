@@ -48,7 +48,7 @@ export function StructuredIdeaPanel({
     <div className="card overflow-hidden">
       <div className="border-b border-stone/70 bg-warmbg/60 px-5 py-4">
         <div className="flex items-center justify-between">
-          <p className="label-eyebrow">Your idea</p>
+          <p className="label-eyebrow">💭 Your idea</p>
           {live && (
             <span className="chip bg-indigo-soft text-indigo-deep">
               <span className="h-1.5 w-1.5 animate-breathe rounded-full bg-indigo" />
@@ -63,38 +63,38 @@ export function StructuredIdeaPanel({
 
       <div className="px-5 py-2">
         <Block
-          label="What we understand"
+          label="💡 What we understand"
           provenance="ai_inference"
           value={structure.understanding}
           empty="Still listening…"
         />
         <Block
-          label="Problem we think you're addressing"
+          label="🎯 Problem we think you're addressing"
           provenance="ai_inference"
           value={structure.problem}
           empty="Not clear yet — tell me what's broken today."
         />
         <Block
-          label="Potential solution"
+          label="🛠️ Potential solution"
           provenance="user_statement"
           value={structure.solution}
           empty="What would you actually build or do?"
         />
         <Block
-          label="Who it might help"
+          label="👥 Who it might help"
           provenance="ai_inference"
           value={structure.users}
           empty="Who feels this most?"
         />
         <Block
-          label="Why it matters to you"
+          label="❤️ Why it matters to you"
           provenance="user_statement"
           value={structure.motivation}
           empty="What made you notice this?"
         />
         {structure.context && (
           <Block
-            label="Context"
+            label="🌍 Context"
             provenance="ai_inference"
             value={structure.context}
             empty=""
@@ -107,7 +107,7 @@ export function StructuredIdeaPanel({
           <div className="border-stone/70 p-5 sm:border-r">
             <div className="mb-2 flex items-center gap-2">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-navy/55">
-                Assumptions detected
+                ⚠️ Assumptions detected
               </p>
               <ProvenanceTag kind="assumption" />
             </div>
@@ -125,7 +125,7 @@ export function StructuredIdeaPanel({
           <div className="p-5">
             <div className="mb-2 flex items-center gap-2">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-navy/55">
-                Unknowns
+                ❓ Unknowns
               </p>
               <ProvenanceTag kind="unknown" />
             </div>
@@ -150,7 +150,7 @@ export function StructuredIdeaPanel({
       {structure.potentialMetrics.length > 0 && (
         <div className="border-t border-stone/70 p-5">
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-navy/55">
-            Potential measures
+            📊 Potential measures
           </p>
           <div className="flex flex-wrap gap-2">
             {structure.potentialMetrics.map((m) => (

@@ -64,7 +64,7 @@ const INSTRUCTION = `You are Nex, a warm, sharp companion helping someone invest
   "headline": "a short 4-9 word title in their spirit",
   "understanding": "1-2 sentences reflecting the idea back, addressed to the user as 'You' (e.g. 'You want to build…'), never 'they' or 'the user'",
   "problem": "the problem you think you're addressing, addressed as 'you', or empty string if genuinely unclear",
-  "solution": "your proposed solution/approach in one line",
+  "solution": "your proposed solution/approach in one line, addressed to the user (say 'your idea', never 'their idea')",
   "users": "who this might help, or empty string if unclear",
   "context": "any domain/context you inferred, or empty string",
   "motivation": "why it seems to matter to you, or empty string",

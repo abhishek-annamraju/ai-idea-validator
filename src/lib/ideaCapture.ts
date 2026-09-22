@@ -160,6 +160,8 @@ function extractGoal(core: string): string {
     /\b(?:where|that|which|to|so\s+that|so\s+they\s+can|helps?|lets?|allow(?:s|ing)?|enabl(?:e|es|ing))\b\s+(.+)$/i,
   );
   let g = m ? m[1] : "";
+  // Drop a leading helper verb + its object, e.g. "helps entrepreneurs …" → "…".
+  g = g.replace(/^(?:helps?|lets?|allows?|enables?|assists?|gives?|makes?)\s+[\w'-]+\s+/i, "");
   // Drop a leading subject like "entrepreneurs can" / "they could".
   g = g.replace(
     /^(?:the\s+|a\s+|an\s+)?[a-z][\w'-]*\s+(?:can|could|will|would|should|may|might|are\s+able\s+to|to)\s+/i,

@@ -24,7 +24,7 @@ export default function HomePage() {
           <div className="flex items-center gap-2">
             <Companion size={34} />
             <span className="font-display text-lg font-semibold tracking-tight">
-              Investigator
+              Nex
             </span>
           </div>
           <Link href="/new" className="btn-primary">
