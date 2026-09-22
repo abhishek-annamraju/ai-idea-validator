@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Companion } from "@/components/Companion";
+import { Companion, Nex } from "@/components/Companion";
 import { BackLink, Eyebrow } from "@/components/atoms";
 import { StructuredIdeaPanel } from "@/components/StructuredIdeaPanel";
 import { useSpeech } from "@/lib/useSpeech";
@@ -340,11 +340,17 @@ function AwaitingPanel() {
 function StructuringPanel() {
   return (
     <div className="card flex min-h-[320px] flex-col items-center justify-center gap-4 p-8 text-center">
-      <Companion size={56} state="thinking" />
+      <Nex size={72} emotion="search" />
       <div>
-        <p className="font-display text-lg font-semibold text-ink">
-          Turning your words into a picture…
-        </p>
+        <RotatingLine
+          className="font-display text-lg font-semibold text-ink"
+          lines={[
+            "Nex is reading your idea…",
+            "Untangling the problem…",
+            "Spotting the assumptions you're making…",
+            "Lining up the good questions…",
+          ]}
+        />
         <div className="mx-auto mt-4 w-full max-w-xs space-y-2">
           {[0, 1, 2, 3].map((i) => (
             <div
@@ -356,5 +362,18 @@ function StructuringPanel() {
         </div>
       </div>
     </div>
+  );
+}
+
+function RotatingLine({ lines, className }: { lines: string[]; className?: string }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setI((v) => (v + 1) % lines.length), 1500);
+    return () => clearInterval(t);
+  }, [lines.length]);
+  return (
+    <p key={i} className={`animate-risein ${className ?? ""}`}>
+      {lines[i]}
+    </p>
   );
 }

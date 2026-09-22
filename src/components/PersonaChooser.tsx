@@ -1,36 +1,39 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { personasForMode, type PersonaDefinition } from "@/lib/personas";
 import { recommendNext } from "@/lib/recommend";
 import type { Idea } from "@/lib/types";
 import { token } from "@/lib/palette";
-import { Companion } from "@/components/Companion";
+import { Nex } from "@/components/Companion";
 
 /**
- * Who to talk to next. The system recommends based on the biggest current
- * uncertainty but never forces a path — every persona is one tap away and the
- * user always chooses.
+ * Who to talk to next. Nex recommends based on the biggest current uncertainty
+ * (and always starts you with a good friend), but never forces a path. To avoid
+ * overwhelming a new user, only a few perspectives show at first — the rest
+ * unlock behind "meet everyone".
  */
 export function PersonaChooser({ idea }: { idea: Idea }) {
+  const [showAll, setShowAll] = useState(false);
   const rec = recommendNext(idea);
   const all = personasForMode(idea.mode);
   const visited = new Set(idea.personasVisited);
 
+  const others = all.filter((p) => p.id !== rec.primary.id);
+  const curated = others.slice(0, 3);
+  const shown = showAll ? others : curated;
+
   return (
     <div className="space-y-5">
-      {/* Recommendation */}
+      {/* Nex's recommendation */}
       <div className="card overflow-hidden">
-        <div className="flex items-start gap-4 border-b border-stone/70 bg-warmbg/60 p-5">
-          <Companion size={52} state="thinking" />
+        <div className="flex items-start gap-3 border-b border-stone/70 bg-warmbg/60 p-5">
+          <Nex size={52} emotion="idea" />
           <div>
-            <p className="label-eyebrow">The investigator suggests</p>
+            <p className="label-eyebrow">Nex suggests</p>
             <p className="mt-1 text-ink/85">
-              The biggest remaining uncertainty is{" "}
-              <span className="font-semibold text-ink">
-                {rec.uncertaintyLabel.toLowerCase()}
-              </span>
-              . {rec.reason}
+              {rec.reason}
             </p>
           </div>
         </div>
@@ -39,16 +42,26 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
         </div>
       </div>
 
-      {/* Everyone else */}
+      {/* Everyone else — collapsed by default */}
       <div>
-        <p className="label-eyebrow mb-3">…or talk to anyone. You choose.</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {all
-            .filter((p) => p.id !== rec.primary.id)
-            .map((p) => (
-              <PersonaRow key={p.id} persona={p} ideaId={idea.id} visited={visited.has(p.id)} />
-            ))}
+        <div className="mb-3 flex items-center justify-between">
+          <p className="label-eyebrow">…or talk to someone else. You choose.</p>
         </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {shown.map((p) => (
+            <PersonaRow key={p.id} persona={p} ideaId={idea.id} visited={visited.has(p.id)} />
+          ))}
+        </div>
+        {others.length > curated.length && (
+          <button
+            onClick={() => setShowAll((v) => !v)}
+            className="btn-quiet mt-3 w-full justify-center"
+          >
+            {showAll
+              ? "Show fewer"
+              : `Meet everyone — ${others.length - curated.length} more perspective${others.length - curated.length > 1 ? "s" : ""} →`}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -86,9 +99,7 @@ function PersonaRow({
           {persona.simulated && (
             <span className="chip bg-terracotta-soft text-terracotta">simulated</span>
           )}
-          {visited && (
-            <span className="chip bg-stone text-navy/60">visited</span>
-          )}
+          {visited && <span className="chip bg-stone text-navy/60">visited</span>}
         </div>
         <p className="truncate text-sm text-navy/65">{persona.role}</p>
       </div>
@@ -97,7 +108,7 @@ function PersonaRow({
         style={{ color: t.ink }}
         aria-hidden
       >
-        Enter →
+        {recommended ? "Let's go →" : "Enter →"}
       </span>
     </Link>
   );

@@ -45,7 +45,7 @@ export async function runResearch(query: string, depth: "quick" | "deep"): Promi
       body: JSON.stringify({
         model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5",
         max_tokens: 1200,
-        tools: [{ type: "web_search_20250305", name: "web_search", max_uses: maxUses }],
+        tools: [{ type: "web_search_20260209", name: "web_search", max_uses: maxUses }],
         system:
           "You are a careful research assistant. Use web search to find real, current evidence. Only state facts you can cite. If you cannot find evidence, say so plainly. Never fabricate sources or numbers. Keep the summary to a few sentences.",
         messages: [{ role: "user", content: query }],

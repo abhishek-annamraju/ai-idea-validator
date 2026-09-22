@@ -39,9 +39,13 @@ export function recommendNext(idea: Idea): Recommendation {
   const pool = available.length ? available : PERSONAS;
   const byId = (id: string) => pool.find((p) => p.id === id);
 
+  // First conversation always starts warm: talk to a good friend.
+  const noConversationsYet = idea.conversations.filter((c) => c.endedAt).length === 0;
+  const friend = byId("best_friend");
   let primary =
-    byId(wantedId) ??
-    pool.find((p) => p.focusDimensions.includes(dimension)) ??
+    (noConversationsYet && friend) ||
+    byId(wantedId) ||
+    pool.find((p) => p.focusDimensions.includes(dimension)) ||
     pool[0];
 
   // If already visited and there's an unvisited good option, nudge onward.
@@ -72,18 +76,18 @@ export function recommendNext(idea: Idea): Recommendation {
 
 function reasonFor(idea: Idea, dimension: DimensionKey, label: string): string {
   const d = idea.dimensions[dimension];
-  const conversations = idea.conversations.length;
+  const conversations = idea.conversations.filter((c) => c.endedAt).length;
   if (conversations === 0) {
-    return `You've just captured the idea. A good first conversation will surface what you're assuming without realising.`;
+    return `Fresh idea, no baggage yet. Start with someone who's on your side — a good friend will gently poke at the obvious stuff you're too close to notice. 🙂`;
   }
   switch (d.state) {
     case "contradictory":
-      return `The evidence on ${label.toLowerCase()} is pulling in two directions — worth resolving before you go further.`;
+      return `The evidence on ${label.toLowerCase()} is pulling in two directions. 😬 Worth untangling before you build anything on top of it.`;
     case "unknown":
-      return `We know almost nothing yet about ${label.toLowerCase()} — it's the biggest hole in the picture.`;
+      return `We know basically nothing about ${label.toLowerCase()} yet — it's the biggest hole in the picture right now.`;
     case "weak":
-      return `${label} is only lightly evidenced so far. A focused conversation could firm it up or break it.`;
+      return `${label} is running on vibes so far. 🤏 One focused chat could firm it up… or cheerfully break it.`;
     default:
-      return `${label} is the least settled part of the picture right now.`;
+      return `${label} is the wobbliest part of the picture at the moment.`;
   }
 }

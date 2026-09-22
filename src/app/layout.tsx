@@ -27,7 +27,7 @@ export const metadata: Metadata = {
   description:
     "Take an idea from a vague thought to a clearer, evidence-backed understanding and a concrete next action. Investigate it by talking to different perspectives.",
   applicationName: "Entrepreneurial Investigator",
-  icons: { icon: "/icon.svg" },
+  icons: { icon: "/icon.png" },
 };
 
 export const viewport: Viewport = {

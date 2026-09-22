@@ -139,6 +139,10 @@ export function StructuredIdeaPanel({
                 </li>
               ))}
             </ul>
+            <p className="mt-3 text-xs italic text-navy/50">
+              You don&apos;t need to answer these now — they&apos;re exactly what
+              Nex helps you investigate, one conversation at a time.
+            </p>
           </div>
         </div>
       )}

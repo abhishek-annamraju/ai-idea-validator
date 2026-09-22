@@ -52,7 +52,7 @@ function systemFor(personaId: string, idea: IdeaSnapshot): string {
     .join("\n\n");
 }
 
-async function callClaude(system: string, messages: { role: "user" | "assistant"; content: string }[], maxTokens = 400): Promise<string | null> {
+async function callClaude(system: string, messages: { role: "user" | "assistant"; content: string }[], maxTokens = 800): Promise<string | null> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return null;
   try {
