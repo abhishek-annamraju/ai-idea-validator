@@ -10,7 +10,16 @@ import { useHydrated } from "@/lib/useHydrated";
 import { recommendNext } from "@/lib/recommend";
 import { computeConfidence, biggestUncertainty } from "@/lib/evidenceEngine";
 import { callName } from "@/lib/personas";
+import { buddySprite } from "@/lib/buddies";
 import type { Idea } from "@/lib/types";
+
+const JOURNEY: [string, string, string][] = [
+  ["💡", "I have an idea.", "You bring a thought, however rough."],
+  ["🧑‍🤝‍🧑", "Let me tell someone.", "You choose who to talk to."],
+  ["🔍", "I discovered something.", "Evidence, assumptions, unknowns surface."],
+  ["🧭", "Who should I talk to next?", "We follow the biggest uncertainty."],
+  ["🎯", "Now I know what to test.", "You leave with a real next action."],
+];
 
 export default function HomePage() {
   const router = useRouter();
@@ -19,7 +28,7 @@ export default function HomePage() {
 
   return (
     <main className="paper-grain min-h-dvh">
-      <div className="mx-auto max-w-6xl px-5 pb-24 pt-8 sm:px-8">
+      <div className="mx-auto max-w-6xl px-5 pb-16 pt-6 sm:px-8">
         <header className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Companion size={34} />
@@ -33,7 +42,7 @@ export default function HomePage() {
         </header>
 
         {/* Hero */}
-        <section className="mt-10 grid gap-10 lg:mt-16 lg:grid-cols-[1.15fr_1fr] lg:gap-16">
+        <section className="mt-8 grid gap-8 lg:mt-12 lg:grid-cols-[1.15fr_1fr] lg:items-center lg:gap-14">
           <div className="animate-risein">
             <div className="mb-6 flex items-start gap-4">
               <Companion size={72} state="idle" />
@@ -95,30 +104,47 @@ export default function HomePage() {
           {/* How it feels */}
           <div className="card animate-risein p-6 sm:p-7">
             <Eyebrow>The journey</Eyebrow>
-            <ol className="mt-4 space-y-3">
-              {[
-                ["💡", "I have an idea.", "You bring a thought, however rough."],
-                ["🧑‍🤝‍🧑", "Let me tell someone.", "You choose who to talk to."],
-                ["🔍", "I discovered something.", "Evidence, assumptions, unknowns surface."],
-                ["🧭", "Who should I talk to next?", "We follow the biggest uncertainty."],
-                ["🎯", "Now I know what to test.", "You leave with a real next action."],
-              ].map(([emoji, title, sub]) => (
-                <li key={title as string} className="flex gap-3">
-                  <span className="mt-0.5 text-lg" aria-hidden>
+            <ol className="relative mt-4 space-y-4">
+              {/* the thread connecting each step */}
+              <span aria-hidden className="absolute bottom-3 left-[15px] top-3 w-px bg-stone" />
+              {JOURNEY.map(([emoji, title, sub]) => (
+                <li key={title} className="relative flex gap-3">
+                  <span
+                    className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-warmbg text-base ring-4 ring-paper"
+                    aria-hidden
+                  >
                     {emoji}
                   </span>
-                  <div>
-                    <p className="font-medium text-ink">{title}</p>
+                  <div className="pt-0.5">
+                    <p className="font-medium leading-snug text-ink">{title}</p>
                     <p className="text-sm text-navy/65">{sub}</p>
                   </div>
                 </li>
               ))}
             </ol>
+            <div className="mt-5 flex items-center gap-3 rounded-2xl bg-indigo-soft/50 p-3">
+              <div className="flex shrink-0 -space-x-3" aria-hidden>
+                {["kai", "maya"].map((id, i) => (
+                  <div
+                    key={id}
+                    className="h-11 w-11 overflow-hidden rounded-full bg-paper ring-2 ring-paper"
+                    style={{ zIndex: 2 - i }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={buddySprite(id, "wave")} alt="" className="h-full w-full object-cover object-top" />
+                  </div>
+                ))}
+              </div>
+              <p className="text-sm text-ink/80">
+                <span className="font-medium text-ink">First up:</span> your buddies Kai (a chef) and Maya (an
+                analyst) come over to hear it. 🍕
+              </p>
+            </div>
           </div>
         </section>
 
         {/* Existing ideas / continue */}
-        <section id="ideas" className="mt-16 scroll-mt-8">
+        <section id="ideas" className="mt-14 scroll-mt-8">
           <div className="mb-5 flex items-end justify-between">
             <div>
               <Eyebrow>Your investigations</Eyebrow>

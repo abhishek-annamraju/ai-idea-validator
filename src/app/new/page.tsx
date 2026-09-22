@@ -18,6 +18,8 @@ const MODES: {
   blurb: string;
   feel: string;
   token: string;
+  /** What this mode actually changes about the investigation. */
+  changes: string[];
   early?: boolean;
 }[] = [
   {
@@ -27,6 +29,7 @@ const MODES: {
     blurb: "Something you're curious about.",
     feel: "Let's explore this idea together.",
     token: "#648C72",
+    changes: ["Lighter, quicker research", "Encouraging, curious tone", "Fun and doability over business models"],
   },
   {
     mode: "venture",
@@ -35,6 +38,7 @@ const MODES: {
     blurb: "Something you might build into a business.",
     feel: "Let's investigate this properly before I commit.",
     token: "#6257D9",
+    changes: ["Deep research with sources", "Buyers, pricing and competition", "Your assumptions get tested hard"],
   },
   {
     mode: "growth",
@@ -43,11 +47,19 @@ const MODES: {
     blurb: "Something you want to improve, expand, or transform.",
     feel: "Let's find the leverage worth pursuing.",
     token: "#E5A84B",
+    changes: ["For something that already exists", "Finds the leverage and constraints", "Rigorous, evidence-first questions"],
     early: true,
   },
 ];
 
 type Phase = "write" | "structuring" | "review";
+
+/** Half-formed starters you can edit into your own idea. */
+const SPARKS = [
+  { label: "😤 Something that annoys me…", text: "Something that keeps annoying me is " },
+  { label: "🔁 A thing I do by hand every week…", text: "Every week I end up doing this by hand: " },
+  { label: "🤔 What if there was a way to…", text: "What if there was a way to " },
+];
 
 export default function NewIdeaPage() {
   return (
@@ -124,13 +136,17 @@ function NewIdeaInner() {
 
   return (
     <main className="paper-grain min-h-dvh">
-      <div className="mx-auto max-w-6xl px-5 pb-24 pt-8 sm:px-8">
+      <div className="mx-auto max-w-6xl px-5 pb-12 pt-6 sm:px-8">
         <BackLink href="/">Home</BackLink>
 
         {!mode ? (
           <ModePicker onPick={(m) => setMode(m)} />
         ) : (
-          <section className="mt-8 grid gap-8 lg:grid-cols-[1fr_1fr]">
+          <section
+            className={`mt-6 grid gap-8 lg:grid-cols-[1fr_1fr] ${
+              phase === "review" ? "" : "lg:min-h-[calc(100dvh-8rem)] lg:items-center"
+            }`}
+          >
             {/* Capture */}
             <div>
               <div className="mb-5 flex items-start gap-4">
@@ -164,7 +180,7 @@ function NewIdeaInner() {
                   onChange={(e) => setText(e.target.value)}
                   readOnly={phase !== "write"}
                   placeholder="e.g. I keep noticing that small manufacturers spend days chasing suppliers by email. What if an assistant handled the back-and-forth and flagged the best quotes…"
-                  className="min-h-[220px] w-full resize-y bg-transparent p-2 text-ink outline-none placeholder:text-navy/35 read-only:opacity-70"
+                  className="min-h-[240px] w-full resize-y bg-transparent p-2 text-ink outline-none placeholder:text-navy/35 read-only:opacity-70"
                   aria-label="Describe your idea"
                 />
                 {interim && (
@@ -196,6 +212,26 @@ function NewIdeaInner() {
                   <span className="text-xs text-navy/45">{composed.length} chars</span>
                 </div>
               </div>
+
+              {phase === "write" && !composed && (
+                <div className="mt-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-navy/50">Stuck? Start from a spark</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {SPARKS.map((sp) => (
+                      <button
+                        key={sp.label}
+                        onClick={() => {
+                          setText(sp.text);
+                          taRef.current?.focus();
+                        }}
+                        className="chip border border-stone bg-paper !py-1.5 text-sm text-ink/80 transition-colors hover:border-indigo/40 hover:bg-indigo-soft/50"
+                      >
+                        {sp.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {pii.length > 0 && phase === "write" && (
                 <div className="mt-3 rounded-xl border border-amber/40 bg-amber-soft/60 p-3 text-sm text-ink/80">
@@ -248,7 +284,7 @@ function NewIdeaInner() {
             </div>
 
             {/* Right column: placeholder until Start, then the structured reading */}
-            <div className="lg:sticky lg:top-8 lg:self-start">
+            <div className={phase === "review" ? "lg:sticky lg:top-8 lg:self-start" : ""}>
               {phase === "write" ? (
                 <AwaitingPanel />
               ) : phase === "structuring" ? (
@@ -280,15 +316,13 @@ function NewIdeaInner() {
 
 function ModePicker({ onPick }: { onPick: (m: Mode) => void }) {
   return (
-    <section className="mx-auto mt-8 max-w-3xl">
-      <div className="mb-8 flex items-start gap-4">
-        <Companion size={64} />
-        <div className="pt-2">
-          <h1 className="font-display text-3xl font-semibold text-ink">
-            What kind of idea is this?
-          </h1>
+    <section className="mx-auto flex min-h-[calc(100dvh-7rem)] max-w-4xl flex-col justify-center py-6">
+      <div className="mb-7 flex items-center gap-4">
+        <Companion size={72} />
+        <div>
+          <h1 className="font-display text-3xl font-semibold text-ink sm:text-4xl">What kind of idea is this?</h1>
           <p className="mt-1 text-navy/70">
-            This just tunes how deep we go — the way we investigate is the same.
+            This just tunes how deep we go. The way we investigate is the same.
           </p>
         </div>
       </div>
@@ -298,7 +332,7 @@ function ModePicker({ onPick }: { onPick: (m: Mode) => void }) {
           <button
             key={m.mode}
             onClick={() => onPick(m.mode)}
-            className="card group flex flex-col gap-3 p-6 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-lift"
+            className="card group flex flex-col gap-3 p-6 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-lift focus-visible:-translate-y-1"
             style={{ borderTopWidth: 3, borderTopColor: m.token }}
           >
             <div className="flex items-center justify-between">
@@ -311,7 +345,20 @@ function ModePicker({ onPick }: { onPick: (m: Mode) => void }) {
               <h2 className="font-display text-xl font-semibold text-ink">{m.title}</h2>
               <p className="mt-1 text-sm text-navy/70">{m.blurb}</p>
             </div>
-            <p className="mt-auto text-sm italic text-ink/60">&ldquo;{m.feel}&rdquo;</p>
+            <ul className="space-y-1.5 border-t border-stone/70 pt-3 text-sm text-ink/75">
+              {m.changes.map((c) => (
+                <li key={c} className="flex gap-2">
+                  <span aria-hidden style={{ color: m.token }}>
+                    ✓
+                  </span>
+                  {c}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-auto pt-1 text-sm italic text-ink/60">&ldquo;{m.feel}&rdquo;</p>
+            <span className="text-sm font-medium text-indigo opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden>
+              Choose →
+            </span>
           </button>
         ))}
       </div>
@@ -319,27 +366,44 @@ function ModePicker({ onPick }: { onPick: (m: Mode) => void }) {
   );
 }
 
+const PREVIEW_SECTIONS = [
+  "💡 What we understand",
+  "🎯 The problem",
+  "👥 Who it might help",
+  "🧩 Assumptions you're making",
+  "❓ Unknowns worth investigating",
+];
+
 function AwaitingPanel() {
   return (
-    <div className="card flex min-h-[320px] flex-col items-center justify-center gap-4 p-8 text-center">
-      <Companion size={56} state="idle" />
-      <div>
-        <p className="font-display text-lg font-semibold text-ink">
-          I&apos;ll structure this once you hit Start.
-        </p>
-        <p className="mx-auto mt-1 max-w-xs text-sm text-navy/60">
-          Then I&apos;ll lay out what I understand, the problem, the assumptions
-          you&apos;re making, and the unknowns worth investigating — each honestly
-          labelled.
-        </p>
+    <div className="card flex flex-col p-6">
+      <div className="flex items-center gap-3">
+        <Companion size={48} state="idle" />
+        <div>
+          <p className="font-display text-lg font-semibold leading-tight text-ink">
+            I&apos;ll structure this once you hit Start.
+          </p>
+          <p className="text-sm text-navy/60">Each part honestly labelled: what you said vs. what I inferred.</p>
+        </div>
       </div>
+      <ul className="mt-5 flex flex-col gap-3" aria-label="What you'll get">
+        {PREVIEW_SECTIONS.map((label, i) => (
+          <li key={label} className="rounded-xl border border-dashed border-stone p-3">
+            <p className="text-sm font-medium text-navy/70">{label}</p>
+            <div aria-hidden className="mt-2 space-y-1.5">
+              <div className="h-2 rounded-full bg-stone/60" style={{ width: `${82 - i * 7}%` }} />
+              <div className="h-2 rounded-full bg-stone/40" style={{ width: `${56 - i * 4}%` }} />
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
 
 function StructuringPanel() {
   return (
-    <div className="card flex min-h-[320px] flex-col items-center justify-center gap-4 p-8 text-center">
+    <div className="card flex h-full min-h-[320px] flex-col items-center justify-center gap-4 p-8 text-center">
       <Nex size={72} emotion="search" />
       <div>
         <RotatingLine

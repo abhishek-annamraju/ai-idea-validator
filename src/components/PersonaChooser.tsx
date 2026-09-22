@@ -88,7 +88,7 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
         <div className="mb-3 flex items-center justify-between">
           <p className="label-eyebrow">…or talk to someone else. You choose.</p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
           {shown.map((p) => (
             <PersonaRow key={p.id} persona={p} ideaId={idea.id} visited={visited.has(p.id)} />
           ))}
@@ -158,7 +158,7 @@ function PersonaRow({
           )}
           {visited && <span className="chip bg-stone text-navy/60">visited</span>}
         </div>
-        <p className="truncate text-sm text-navy/65">{persona.role}</p>
+        <p className="line-clamp-2 text-sm text-navy/65">{persona.role}</p>
       </div>
       <span
         className="shrink-0 text-sm font-medium opacity-0 transition-opacity group-hover:opacity-100"

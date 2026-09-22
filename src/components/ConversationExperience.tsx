@@ -12,6 +12,7 @@ import { ideaToSnapshot } from "@/lib/conversation/contract";
 import { recommendNext } from "@/lib/recommend";
 import { BuddyFace, Inline, prefersReducedMotion } from "@/components/ChatBits";
 import { HangoutStage } from "@/components/HangoutStage";
+import { SceneBackdrop } from "@/components/SceneBackdrop";
 import { CAST_BY_ID } from "@/lib/buddies";
 import { beatAfter } from "@/lib/hangout";
 import { token } from "@/lib/palette";
@@ -334,7 +335,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   if (group) {
     return (
       <main className="relative min-h-dvh" style={{ background: env.gradient }}>
-        {env.backdropImage ? <Backdrop src={env.backdropImage} /> : null}
+        {env.backdropImage ? <SceneBackdrop src={env.backdropImage} /> : null}
         <div className="relative z-10 mx-auto max-w-5xl px-4 pb-16 pt-5 sm:px-8 sm:pt-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-block rounded-full bg-paper/85 pr-3 shadow-card backdrop-blur">
@@ -367,7 +368,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
 
   return (
     <main className="relative min-h-dvh transition-colors" style={{ background: env.gradient }}>
-      {env.backdropImage ? <Backdrop src={env.backdropImage} /> : null}
+      {env.backdropImage ? <SceneBackdrop src={env.backdropImage} /> : null}
       {/* floating environment props (only for rooms without a photo) */}
       <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
         {(env.backdropImage ? [] : env.props).map((p, i) => (
@@ -483,17 +484,6 @@ function Transcript({ messages, persona, dark }: { messages: ChatMessage[]; pers
         ))}
       </div>
     </details>
-  );
-}
-
-/** The room itself: a full-bleed photo, softened so the chat stays readable. */
-function Backdrop({ src }: { src: string }) {
-  return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="" className="h-full w-full object-cover" />
-      <div className="absolute inset-0 bg-gradient-to-b from-warmbg/10 via-warmbg/25 to-warmbg/60" />
-    </div>
   );
 }
 

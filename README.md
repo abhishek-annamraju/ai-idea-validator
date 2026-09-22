@@ -36,7 +36,9 @@ third **📈 Growth** mode is architected and selectable for future expansion.
 3. **The Idea Observatory** — your home base. A living node map, an
    **Evidence & Confidence map** (qualitative states, *not* a single viability
    score), open assumptions / unknowns / risks, an evidence ledger, a journey
-   trail, and metrics.
+   trail, and metrics. It sits over a heavily blurred photo of a study at night
+   (`public/scenes/study-blur.webp`), so it has some atmosphere without pulling
+   focus.
 4. **Conversations** — enter a persona's *environment* (a café, a lab, a dark
    investigation room) and talk. Each conversation ends with a **"That changed
    something"** Before / After reveal showing exactly what moved — never claiming

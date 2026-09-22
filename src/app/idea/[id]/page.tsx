@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Companion } from "@/components/Companion";
+import { SceneBackdrop } from "@/components/SceneBackdrop";
 import { BackLink, ModeBadge } from "@/components/atoms";
 import { ObservatoryGraph } from "@/components/ObservatoryGraph";
 import { ConfidenceMap } from "@/components/ConfidenceMap";
@@ -59,8 +60,13 @@ export default function ObservatoryPage() {
   ];
 
   return (
-    <main className="paper-grain min-h-dvh">
-      <div className="mx-auto max-w-6xl px-5 pb-24 pt-8 sm:px-8">
+    <main className="relative min-h-dvh">
+      {/* Your study at night, blurred right down: atmosphere, not a distraction */}
+      <SceneBackdrop
+        src="/scenes/study-blur.webp"
+        overlay="bg-gradient-to-b from-warmbg/60 via-warmbg/75 to-warmbg/90"
+      />
+      <div className="relative z-10 mx-auto max-w-6xl px-5 pb-16 pt-6 sm:px-8">
         <div className="flex items-center justify-between">
           <BackLink href="/">All ideas</BackLink>
           <div className="flex items-center gap-2">
@@ -69,11 +75,11 @@ export default function ObservatoryPage() {
         </div>
 
         {/* Header */}
-        <header className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start">
+        <header className="mt-4 flex items-start gap-3 sm:gap-4">
           <Companion size={64} />
           <div className="min-w-0 flex-1">
             <p className="label-eyebrow capitalize">{idea.status} · the observatory</p>
-            <h1 className="font-display text-3xl font-semibold leading-tight text-ink sm:text-4xl">
+            <h1 className="font-display text-2xl font-semibold leading-tight text-ink sm:text-4xl">
               {idea.structure.headline}
             </h1>
             <p className="mt-1 max-w-2xl text-navy/70">{idea.structure.understanding}</p>
@@ -89,10 +95,10 @@ export default function ObservatoryPage() {
           </div>
         )}
 
-        <div className="mt-8 grid gap-8 lg:grid-cols-[1.5fr_1fr]">
+        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-8">
           {/* Main column */}
           <div className="min-w-0">
-            <div className="mb-5 flex gap-1 rounded-full border border-stone bg-paper p-1">
+            <div className="mb-5 flex gap-1 rounded-full border border-stone bg-paper p-1 shadow-card">
               {tabs.map((t) => (
                 <button
                   key={t.id}
@@ -127,7 +133,7 @@ export default function ObservatoryPage() {
           </div>
 
           {/* Right rail */}
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <PersonaChooser idea={idea} />
             <MetricsPanel idea={idea} />
           </div>
