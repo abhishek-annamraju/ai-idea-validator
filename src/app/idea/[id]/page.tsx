@@ -16,6 +16,9 @@ import { JourneyTrail } from "@/components/JourneyTrail";
 import { EvidenceLedger, OpenQuestions } from "@/components/KnowledgePanels";
 import { MetricsPanel, ExperimentsPanel } from "@/components/IdeaMeta";
 import { useIdea } from "@/lib/store";
+import { observatoryUnlocked } from "@/lib/observatory";
+import { buddySprite } from "@/lib/buddies";
+import type { Idea } from "@/lib/types";
 import { useHydrated } from "@/lib/useHydrated";
 
 type Tab = "map" | "knowledge" | "journey";
@@ -56,6 +59,7 @@ export default function ObservatoryPage() {
     );
   }
 
+  const unlocked = observatoryUnlocked(idea);
   const tabs: { id: Tab; label: string }[] = [
     { id: "map", label: "Observatory" },
     { id: "journey", label: "Journey" },
@@ -101,8 +105,12 @@ export default function ObservatoryPage() {
         )}
 
         <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-8">
-          {/* Main column */}
+          {/* Main column: locked until you've talked it through with your buddies */}
           <div className="min-w-0">
+            {!unlocked ? (
+              <LockedArena idea={idea} />
+            ) : (
+            <>
             <div className="mb-5 flex gap-1 rounded-full border border-stone bg-paper p-1 shadow-card">
               {tabs.map((t) => (
                 <button
@@ -156,17 +164,59 @@ export default function ObservatoryPage() {
                 <ExperimentsPanel idea={idea} />
               </div>
             )}
+            </>
+            )}
           </div>
 
           {/* Right rail */}
           <div className="min-w-0 space-y-6">
             <PersonaChooser idea={idea} />
-            <MetricsPanel idea={idea} />
+            {unlocked && <MetricsPanel idea={idea} />}
           </div>
         </div>
       </div>
       {/* your phone, resting on the desk */}
       <ObservatoryPhone idea={idea} />
     </main>
+  );
+}
+
+/**
+ * Before the first conversation the arena stays shut: a hazy glimpse of the map
+ * behind a single, obvious next step, so your eyes go to one place.
+ */
+function LockedArena({ idea }: { idea: Idea }) {
+  return (
+    <div className="grid overflow-hidden rounded-3xl">
+      {/* the map, out of focus and out of reach (both layers share one grid cell) */}
+      <div
+        aria-hidden
+        ref={(el) => el?.setAttribute("inert", "")}
+        className="pointer-events-none select-none opacity-60 blur-[6px] saturate-50 [grid-area:1/1]"
+      >
+        <ObservatoryGraph idea={idea} />
+      </div>
+      <div className="flex items-start justify-center bg-gradient-to-b [grid-area:1/1] from-warmbg/30 via-warmbg/55 to-warmbg/80 p-4 pt-8 sm:p-8 sm:pt-12">
+        <div className="w-full max-w-md animate-risein rounded-3xl border border-stone/70 bg-paper/95 p-6 text-center shadow-lift backdrop-blur sm:p-7">
+          <div className="mx-auto flex w-fit -space-x-4" aria-hidden>
+            {(["kai", "maya"] as const).map((id, i) => (
+              <div key={id} className="h-16 w-16 overflow-hidden rounded-full bg-indigo-soft ring-4 ring-paper" style={{ zIndex: 2 - i }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={buddySprite(id, "wave")} alt="" className="h-full w-full object-cover object-top" />
+              </div>
+            ))}
+          </div>
+          <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-navy/55">🔒 Your Observatory opens soon</p>
+          <h2 className="mt-1 font-display text-2xl font-semibold leading-snug text-ink">First, talk it through with Kai &amp; Maya.</h2>
+          <p className="mt-2 text-sm text-navy/70">
+            They&apos;ve read your idea and they&apos;re on their way. Once you&apos;ve had that chat, this map starts
+            filling in with what you actually learned.
+          </p>
+          <Link href={`/idea/${idea.id}/talk/buddies`} className="btn-primary mt-5 !px-6 !py-3 text-base shadow-lift">
+            🛋️ Let them in →
+          </Link>
+        </div>
+      </div>
+    </div>
   );
 }

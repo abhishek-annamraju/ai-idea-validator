@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { NODE_INFO, nodeCaption, summarizeNode } from "./observatory";
+import { NODE_INFO, nodeCaption, observatoryUnlocked, summarizeNode } from "./observatory";
 import { makeEmptyDimensions, type Idea } from "./types";
 
 function freshIdea(): Idea {
@@ -83,5 +83,28 @@ describe("observatory graph before any evidence", () => {
     const idea = freshIdea();
     idea.structure.users = "Not yet clear";
     expect(summarizeNode(idea, "users").take).toBeUndefined();
+  });
+});
+
+describe("observatory lock", () => {
+  const conv = (over: Partial<Idea["conversations"][number]> = {}) => ({
+    id: "c1",
+    personaId: "buddies",
+    startedAt: 1,
+    messages: [],
+    ...over,
+  });
+  it("stays locked until you've said something to someone", () => {
+    expect(observatoryUnlocked({ conversations: [] })).toBe(false);
+    // they came over and said hi, but you haven't spoken yet
+    expect(
+      observatoryUnlocked({ conversations: [conv({ messages: [{ id: "m", role: "persona", content: "hey", createdAt: 1 }] })] }),
+    ).toBe(false);
+  });
+  it("opens once you've talked, or a conversation has ended", () => {
+    expect(
+      observatoryUnlocked({ conversations: [conv({ messages: [{ id: "m", role: "user", content: "so…", createdAt: 1 }] })] }),
+    ).toBe(true);
+    expect(observatoryUnlocked({ conversations: [conv({ endedAt: 2 })] })).toBe(true);
   });
 });

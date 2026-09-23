@@ -120,3 +120,12 @@ export function nodeCaption(s: NodeSummary, idea: Idea): string {
   if (s.kind === "questions") return `${s.questions.length} question${s.questions.length > 1 ? "s" : ""}`;
   return "not explored";
 }
+
+/**
+ * The Observatory stays locked until you've actually talked to someone (in
+ * practice, Kai & Maya), so a brand-new idea starts with one clear next step
+ * instead of a wall of empty panels.
+ */
+export function observatoryUnlocked(idea: Pick<Idea, "conversations">): boolean {
+  return idea.conversations.some((c) => Boolean(c.endedAt) || c.messages.some((m) => m.role === "user"));
+}
