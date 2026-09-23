@@ -257,7 +257,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
           }
         }}
         placeholder={group ? "Say something to Kai & Maya…" : `Talk to ${persona.name}…`}
-        rows={2}
+        rows={group ? 1 : 2}
         className={`w-full resize-none bg-transparent p-2 outline-none ${
           dark ? "text-paper placeholder:text-paper/40" : "text-ink placeholder:text-navy/35"
         }`}
@@ -280,7 +280,8 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
             disabled={!canWrapUp || awaiting}
             className={`btn !py-2 ${dark ? "text-paper/80 hover:bg-white/10" : "text-navy/70 hover:bg-stone/60"}`}
           >
-            Wrap up &amp; see what changed
+            <span className="sm:hidden">Wrap up</span>
+            <span className="hidden sm:inline">Wrap up &amp; see what changed</span>
           </button>
         </div>
         <button onClick={() => void send()} disabled={!input.trim() || awaiting} className="btn-primary !py-2">
@@ -336,7 +337,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     return (
       <main className="relative min-h-dvh" style={{ background: env.gradient }}>
         {env.backdropImage ? <SceneBackdrop src={env.backdropImage} /> : null}
-        <div className="relative z-10 mx-auto max-w-5xl px-4 pb-16 pt-5 sm:px-8 sm:pt-7">
+        <div className="relative z-10 mx-auto max-w-5xl px-4 pb-10 pt-4 sm:px-8 sm:pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-block rounded-full bg-paper/85 pr-3 shadow-card backdrop-blur">
               <BackLink href={`/idea/${idea.id}`}>Observatory</BackLink>
@@ -349,7 +350,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
             {persona.name}: {persona.role}
           </h1>
 
-          <div className="mt-4">{noticeBox}</div>
+          <div className="mt-3">{noticeBox}</div>
           <HangoutStage
             castIds={cast.map((c) => c.id)}
             visible={visible}
@@ -357,7 +358,8 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
             userTyping={userTyping}
           />
 
-          {composer}
+          {/* Always within reach, however tall the conversation gets */}
+          <div className="sticky bottom-0 z-30 -mx-4 px-4 pb-3 sm:-mx-8 sm:px-8 [&>div]:mt-3">{composer}</div>
           {completion}
           <Transcript messages={visible} persona={persona} dark={dark} />
         </div>

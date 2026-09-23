@@ -58,6 +58,11 @@ export function HangoutStage({
 
       {/* Phones: one bubble strip above both of them, tail pointing at whoever spoke */}
       <div className="flex min-h-[132px] flex-col justify-end gap-2 pt-12 sm:hidden" aria-hidden>
+        {stage.lastUser && (
+          <div className="flex justify-end">
+            <YouBubble text={stage.lastUser.content} dim={latestLines.length > 0} />
+          </div>
+        )}
         {latestLines.map((m) => (
           <SpeechBubble
             key={m.id}
@@ -69,7 +74,7 @@ export function HangoutStage({
         ))}
       </div>
 
-      <div className="grid grid-cols-2 items-end gap-3 sm:min-h-[500px] sm:gap-10 sm:pt-14">
+      <div className="relative grid grid-cols-2 items-end gap-3 sm:gap-10 sm:pt-12">
         {stage.cast.map((c) => (
           <div key={c.id} className="flex min-w-0 flex-col items-center justify-end">
             {/* Wider screens: a bubble over each head */}
@@ -95,20 +100,26 @@ export function HangoutStage({
         </p>
       )}
 
-      {/* What you said — they're answering you, so it stays in view */}
+      {/* What you said — they're answering you, so it stays in view (between them, on wider screens) */}
       {stage.lastUser && (
-        <div className="mt-4 flex justify-end">
-          <div
-            className={`relative max-w-[85%] animate-pop whitespace-pre-wrap rounded-2xl bg-indigo px-4 py-2.5 text-paper shadow-card transition-opacity sm:max-w-[60%] ${
-              latestLines.length ? "opacity-80" : ""
-            }`}
-          >
-            <span className="mb-0.5 block text-[11px] font-semibold uppercase tracking-wide text-paper/70">You</span>
-            {stage.lastUser.content}
-          </div>
+        <div className="pointer-events-none absolute bottom-16 left-1/2 hidden w-[30%] -translate-x-1/2 justify-center sm:flex">
+          <YouBubble text={stage.lastUser.content} dim={latestLines.length > 0} />
         </div>
       )}
     </section>
+  );
+}
+
+function YouBubble({ text, dim }: { text: string; dim: boolean }) {
+  return (
+    <div
+      className={`relative max-w-[85%] animate-pop whitespace-pre-wrap rounded-2xl bg-indigo px-4 py-2.5 text-paper shadow-lift transition-opacity sm:max-w-full ${
+        dim ? "opacity-85" : ""
+      }`}
+    >
+      <span className="mb-0.5 block text-[11px] font-semibold uppercase tracking-wide text-paper/70">You</span>
+      <span className="line-clamp-4">{text}</span>
+    </div>
   );
 }
 
@@ -129,7 +140,7 @@ function Figure({ member }: { member: CastOnStage }) {
           src={buddySprite(member.id, member.face)}
           alt={`${c?.name ?? "Buddy"} looking ${member.face}`}
           draggable={false}
-          className="relative z-10 h-[150px] w-auto max-w-full animate-pop object-contain drop-shadow-[0_10px_18px_rgba(23,32,42,0.25)] sm:h-[240px]"
+          className="relative z-10 h-[150px] w-auto max-w-full animate-pop object-contain drop-shadow-[0_10px_18px_rgba(23,32,42,0.25)] sm:h-[clamp(140px,24vh,240px)]"
         />
         {member.thinking && <ThoughtCloud />}
       </div>
@@ -193,7 +204,13 @@ function SpeechBubble({
           {c?.name}
         </span>
       )}
-      {faded ? <Inline text={message.content} /> : <SpokenText text={message.content} />}
+      {faded ? (
+        <span className="line-clamp-2">
+          <Inline text={message.content} />
+        </span>
+      ) : (
+        <SpokenText text={message.content} />
+      )}
       {!faded && (
         <span
           aria-hidden

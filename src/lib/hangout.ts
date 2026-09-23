@@ -31,6 +31,16 @@ const REACTIONS: Record<string, Partial<Record<Expression, Expression>>> = {
     chill: "chill",
     sip: "chill",
     sleepy: "laugh",
+    annoyed: "smug",
+    nervous: "hmm",
+    hmm: "sip",
+    study: "snore",
+    hug: "awkward",
+    love: "sideeye",
+    blush: "smug",
+    amazed: "surprised",
+    hype: "annoyed",
+    snore: "annoyed",
   },
   maya: {
     wave: "wave",
@@ -53,10 +63,22 @@ const REACTIONS: Record<string, Partial<Record<Expression, Expression>>> = {
     chill: "chill",
     sip: "laptop",
     sleepy: "sideeye",
+    annoyed: "laugh",
+    nervous: "nervous",
+    hmm: "hmm",
+    study: "study",
+    hug: "hug",
+    love: "blush",
+    blush: "grin",
+    amazed: "amazed",
+    hype: "hype",
+    snore: "annoyed",
   },
 };
 
 const RESTING: Record<string, Expression> = { kai: "chill", maya: "dreamy" };
+/** Faces while they mull over what you said. */
+const PONDERING: Record<string, Expression> = { kai: "hmm", maya: "think" };
 /** Faces while you're mid-sentence: they're listening, not waiting to talk. */
 const LISTENING: Record<string, Expression> = { kai: "sip", maya: "dreamy" };
 
@@ -106,7 +128,7 @@ export function stageState(
     const lines = spoken.filter((m) => m.speaker === id).slice(-2);
     const speaking = Boolean(latest && latest.speaker === id);
     let face: Expression;
-    if (opts.awaiting) face = "think";
+    if (opts.awaiting) face = PONDERING[id] ?? "think";
     else if (opts.userTyping) face = LISTENING[id] ?? "sip";
     else if (lastLine?.speaker === id) face = isExpression(lastLine.emotion) ? lastLine.emotion : "grin";
     else if (lastLine) face = reactionFace(id, lastLine.emotion);
@@ -118,12 +140,15 @@ export function stageState(
   return { cast, lastUser: lastUserIdx >= 0 ? visible[lastUserIdx] : undefined, note };
 }
 
-/** How long it takes to *say* a line (the words appear at this pace). */
+/**
+ * How long it takes to *say* a line — the words appear at this pace. Roughly
+ * speaking speed (~40ms a character), so you can read along as they talk.
+ */
 export function speakDuration(text: string): number {
-  return Math.min(2200, Math.max(500, text.length * 18));
+  return Math.min(5000, Math.max(900, text.length * 40));
 }
 
-/** Gap from one line starting to the next starting: say it, then let it land. */
+/** Gap from one line starting to the next starting: say it, then give you time to take it in. */
 export function beatAfter(text: string): number {
-  return speakDuration(text) + Math.min(1800, Math.max(600, text.length * 12));
+  return speakDuration(text) + Math.min(3500, Math.max(1200, text.length * 18));
 }

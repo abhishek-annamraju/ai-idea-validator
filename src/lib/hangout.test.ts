@@ -41,7 +41,8 @@ describe("hangout stage", () => {
 
   it("everyone thinks while waiting and listens while you type — never 'typing'", () => {
     const msgs = [line("kai", "Go on then 🍳", "grin")];
-    expect(stageState(cast, msgs, { awaiting: true, userTyping: false }).cast.every((c) => c.face === "think" && c.thinking)).toBe(true);
+    const pondering = stageState(cast, msgs, { awaiting: true, userTyping: false }).cast;
+    expect(pondering.every((c) => c.thinking && ["think", "hmm"].includes(c.face))).toBe(true);
     const typing = stageState(cast, msgs, { awaiting: false, userTyping: true }).cast;
     expect(typing.every((c) => !c.thinking && c.face !== "think")).toBe(true);
   });
@@ -56,11 +57,15 @@ describe("hangout stage", () => {
       for (const e of EXPRESSION_NAMES) expect(EXPRESSION_NAMES).toContain(reactionFace(who, e));
   });
 
-  it("paces lines like speech: longer lines take longer, within sane bounds", () => {
-    expect(speakDuration("Huh.")).toBeGreaterThanOrEqual(500);
-    expect(speakDuration("x".repeat(1000))).toBeLessThanOrEqual(2200);
+  it("paces lines slowly enough to read along: longer lines take longer, within sane bounds", () => {
+    const line = "Like, is it a smarter questionnaire, an AI model, an actual clinician in the loop?"; // 84 chars
+    // words appear no faster than ~25 characters a second…
+    expect(speakDuration(line)).toBeGreaterThanOrEqual(line.length * 35);
+    // …and there's at least a second to take it in before anyone else speaks
+    expect(beatAfter(line) - speakDuration(line)).toBeGreaterThanOrEqual(1200);
+    expect(speakDuration("Huh.")).toBeGreaterThanOrEqual(900);
     expect(beatAfter("x".repeat(120))).toBeGreaterThan(beatAfter("Okay."));
-    expect(beatAfter("x".repeat(1000))).toBeLessThanOrEqual(4000);
+    expect(beatAfter("x".repeat(1000))).toBeLessThanOrEqual(8500);
   });
 
   it("has a Nex sprite on disk for every emotion", () => {

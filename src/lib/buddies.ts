@@ -88,6 +88,16 @@ export const EXPRESSIONS = {
   chill: "relaxed, vibing, low-stakes",
   sip: "calmly listening, letting you talk",
   sleepy: "mock-bored, 'wake me when it gets interesting' (sarcasm only)",
+  annoyed: "unimpressed, grumpy, 'no.' (Kai's favourite)",
+  nervous: "worried, 'uh-oh', that sounds risky",
+  hmm: "quietly weighing it up, not convinced yet",
+  study: "getting serious, reading up, 'okay, let's look at this properly'",
+  hug: "aww, wholesome, 'that's actually sweet'",
+  love: "genuinely loves it, 'okay I'm obsessed'",
+  blush: "flattered or sheepish, 'stoppp'",
+  amazed: "'wait, WHAT' — properly impressed or shocked",
+  hype: "pumped, fist in the air, 'let's GO'",
+  snore: "fake-asleep, 'this is boring' (heavy sarcasm only)",
 } as const;
 
 export type Expression = keyof typeof EXPRESSIONS;
@@ -114,6 +124,9 @@ export function inferExpression(text: string): Expression {
   if (/(let'?s go|love it|yes!|🔥|🚀|🙌)/.test(t)) return "cheer";
   if (/(told you|obviously|😏)/.test(t)) return "smug";
   if (/(fair|okay okay|my bad|oops)/.test(t)) return "awkward";
+  if (/(uh-oh|yikes|risky|scary|terrifying|😬)/.test(t)) return "nervous";
+  if (/(^no\.|nope|not buying|🙄|😒)/.test(t)) return "annoyed";
+  if (/(obsessed|❤️|😍|🥰)/.test(t)) return "love";
   if (/(actually|technically|data|numbers)/.test(t)) return "nerd";
   if (/(yeah|agree|nice|👍|good point)/.test(t)) return "thumbsup";
   if (/\?\s*$/.test(t.trim())) return "think";

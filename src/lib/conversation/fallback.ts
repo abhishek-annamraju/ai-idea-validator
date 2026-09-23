@@ -262,36 +262,36 @@ function buddyReply(idea: IdeaSnapshot, messages: ChatMessage[]): ChatMessage[] 
   const beats: Line[][] = [
     // Kai alone — the gut check
     [
-      { speaker: "kai", emotion: "sideeye", text: "Okay… but who's actually paying for this? Because \"people will love it\" isn't a business model. 😏" },
+      { speaker: "kai", emotion: "annoyed", text: "Okay… but who's actually paying for this? Because \"people will love it\" isn't a business model. 😏" },
     ],
     // Maya flags an assumption, Kai gloats, Maya corrects him
     [
       assumption
-        ? { speaker: "maya", emotion: "think", text: `Wait, let's slow down. You're taking for granted that ${lowerNoPunct(assumption)}. Let's not accidentally turn that into a fact.` }
+        ? { speaker: "maya", emotion: "hmm", text: `Wait, let's slow down. You're taking for granted that ${lowerNoPunct(assumption)}. Let's not accidentally turn that into a fact.` }
         : { speaker: "maya", emotion: "think", text: "Wait, let's slow down — what's that based on? Something you've seen, or a hunch?" },
       { speaker: "kai", emotion: "smug", text: "Thank you. Finally, someone else doing my job." },
       { speaker: "maya", emotion: "sideeye", text: "I said *one* useful point, Kai." },
     ],
     // Maya alone — warm but sharp
     [
-      { speaker: "maya", emotion: "dreamy", text: "Okay, there's something interesting here. I get the product — I'm just not sure yet who *desperately* needs it." },
+      { speaker: "maya", emotion: "study", text: "Okay, there's something interesting here. I get the product — I'm just not sure yet who *desperately* needs it." },
     ],
     // Kai is reluctantly won over, Maya enjoys it
     [
-      { speaker: "kai", emotion: "awkward", text: "Huh. That's actually… not stupid." },
-      { speaker: "maya", emotion: "laugh", text: "High praise. I'm framing that. 😂" },
-      { speaker: "kai", emotion: "grin", text: "Fine. I hate that I like this." },
+      { speaker: "kai", emotion: "amazed", text: "Huh. That's actually… not stupid." },
+      { speaker: "maya", emotion: "blush", text: "High praise. I'm framing that. 😂" },
+      { speaker: "kai", emotion: "awkward", text: "Fine. I hate that I like this." },
     ],
     // Kai overcomplication check, Maya names the real unknown (and admits it's unknown)
     [
-      { speaker: "kai", emotion: "sideeye", text: "Be honest — are we building a spaceship to solve a bicycle problem here? 🚀🚲" },
+      { speaker: "kai", emotion: "nervous", text: "Be honest — are we building a spaceship to solve a bicycle problem here? 🚀🚲" },
       unknown
         ? { speaker: "maya", emotion: "nerd", text: `He's being dramatic. But we genuinely don't know ${lowerNoPunct(unknown)} — I don't either. That's one we should actually check.` }
         : { speaker: "maya", emotion: "nerd", text: "He's being dramatic. But honestly? I don't know if anyone would switch to this. That's one we should check." },
     ],
     // Maya encourages after a hole is found
     [
-      { speaker: "maya", emotion: "cheer", text: "Hey — finding a hole in the idea isn't failing. That's literally why we're talking." },
+      { speaker: "maya", emotion: "hug", text: "Hey — finding a hole in the idea isn't failing. That's literally why we're talking." },
       { speaker: "kai", emotion: "thumbsup", text: "Yeah. Better we poke it on the sofa than customers poke it later." },
     ],
   ];

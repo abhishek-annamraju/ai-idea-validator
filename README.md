@@ -126,12 +126,15 @@ in a row. They already know your pitch, so they open by reacting to it.
 
 It's a **hangout, not a chat log** (`components/HangoutStage.tsx`). Kai and Maya
 are big on screen, each with a speech bubble over their head that fills in at
-speaking pace. Whoever talks wears the face for that line. The other one
+speaking pace (about 40ms a character), followed by a pause of up to 3.5s so you
+can take the line in before anyone else speaks. Whoever talks wears the face for
+that line. The other one
 *reacts* (Kai side-eyes Maya's enthusiasm, Maya laughs at Kai's side-eye; see
 `lib/hangout.ts`). While they're mulling over what you said they get a "hmm… 💭"
 thought cloud, never "typing…". What you said stays in view, and the full
-back-and-forth is in a "Conversation so far" drawer. On phones, one bubble strip
-sits above both of them.
+back-and-forth is in a "Conversation so far" drawer. The characters scale with the
+window height, and the message box is pinned to the bottom so it's always on
+screen. On phones, one bubble strip sits above both of them.
 
 - **Kai — the chef, your gut check.** Sarcastic, practical, a little
   pessimistic, allergic to hype. *"Okay… but who is paying for this?"* — and,
@@ -143,7 +146,7 @@ sits above both of them.
 They disagree with each other, they're allowed to be wrong, and they don't know
 market facts — when they don't know, they say "we should check". **Nex** stays
 the investigator, quietly taking notes in the corner. Every line carries one of
-20 facial expressions (`lib/buddies.ts`, sprites in `public/buddies/`).
+30 facial expressions (`lib/buddies.ts`, sprites in `public/buddies/`).
 
 It's all configuration: the cast and their voices live in `lib/buddies.ts`; any
 persona can get an arrival scene and a photo backdrop via
