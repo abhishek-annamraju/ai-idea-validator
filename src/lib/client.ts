@@ -67,6 +67,37 @@ export async function nexSuggest(req: {
   return (await res.json()) as { text: string; live: boolean };
 }
 
+/** Ask for the next texts on the Observatory phone (falls back to short generic texts server-side). */
+export async function generateMessages(req: {
+  trigger: import("./types").MessageTrigger;
+  senderIds: string[];
+  idea: { mode: string; headline: string; pitch: string; understanding: string; openQuestions: string[]; openAssumptions: string[] };
+  lastConversation?: { with: string; before: string; after: string; changes: string[] };
+  reason?: string;
+  thread: { from: string; content: string }[];
+  localHour: number;
+  localTime: string;
+}): Promise<{ messages: { senderId: string; message: string; tone: string; purpose: string }[]; live: boolean }> {
+  const r = (t: string) => redactPii(t).redacted;
+  const res = await fetch("/api/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      ...req,
+      idea: { ...req.idea, pitch: r(req.idea.pitch) },
+      lastConversation: req.lastConversation && {
+        ...req.lastConversation,
+        before: r(req.lastConversation.before),
+        after: r(req.lastConversation.after),
+        changes: req.lastConversation.changes.map(r),
+      },
+      thread: req.thread.map((m) => ({ ...m, content: r(m.content) })),
+    }),
+  });
+  if (!res.ok) throw new Error(`messages failed: ${res.status}`);
+  return (await res.json()) as Awaited<ReturnType<typeof generateMessages>>;
+}
+
 export interface ResearchResponse {
   available: boolean;
   query: string;

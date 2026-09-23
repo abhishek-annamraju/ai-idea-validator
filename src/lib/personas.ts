@@ -59,6 +59,15 @@ export interface PersonaDefinition {
   aliases?: string[];
   /** How buttons refer to them ("Talk to …"). Defaults to the name without its article. */
   callName?: string;
+  /** How they show up on your phone, if they ever text you. */
+  contact?: {
+    /** Contact name, as saved in your phone. */
+    name: string;
+    /** Who they are to you, for writing their texts in character. */
+    relationship: string;
+    /** How they write texts. */
+    texting: string;
+  };
   /** Opening lines the persona might greet with (deterministic fallback). */
   openers: string[];
   /** Guidance appended to the model system prompt for this role. */
@@ -129,6 +138,13 @@ export const PERSONAS: PersonaDefinition[] = [
     focusDimensions: ["market_opportunity", "differentiation"],
     research: false,
     modes: ["hobby", "venture", "growth"],
+    contact: {
+      name: "Mentor",
+      relationship:
+        "An experienced mentor you know. They've advised a lot of founders and makers, and you shared your notes on this idea with them.",
+      texting:
+        "Warm, calm and brief. Plain words, no jargon. Proper sentences but relaxed. Rarely uses emoji (maybe one 🙂). Suggests meeting in person, usually over coffee.",
+    },
     openers: [
       "I've watched a lot of ideas like this. The ones that worked usually had one sharp wedge. What's yours?",
       "Let's be practical. What's the first thing that has to be true for this to matter?",

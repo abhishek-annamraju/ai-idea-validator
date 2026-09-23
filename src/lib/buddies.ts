@@ -21,6 +21,8 @@ export interface CastMember {
   token: string;
   /** Little badge next to their name. */
   emoji: string;
+  /** How they write texts (for messages on your phone). */
+  texting: string;
 }
 
 export const BUDDY_CAST: CastMember[] = [
@@ -41,6 +43,8 @@ export const BUDDY_CAST: CastMember[] = [
     ],
     token: "indigo",
     emoji: "🍳",
+    texting:
+      "Casual and dry. Short lines, mostly lowercase is fine. Teasing, a bit skeptical, clearly fond of you. Occasional 😄 🙄 👀. Never gushes.",
   },
   {
     id: "maya",
@@ -59,6 +63,8 @@ export const BUDDY_CAST: CastMember[] = [
     ],
     token: "terracotta",
     emoji: "📊",
+    texting:
+      "Warm, encouraging and perceptive. Picks up on the one thing worth talking about. Friendly punctuation, the odd 😊 or ✨. Never over the top.",
   },
 ];
 

@@ -76,6 +76,15 @@ const config: Config = {
           "0%": { opacity: "0", transform: "translateY(10px) scale(0.94)" },
           "100%": { opacity: "1", transform: "translateY(0) scale(1)" },
         },
+        buzz: {
+          "0%, 100%": { transform: "translateX(0) rotate(0)" },
+          "15%, 45%, 75%": { transform: "translateX(-2px) rotate(-1.2deg)" },
+          "30%, 60%, 90%": { transform: "translateX(2px) rotate(1.2deg)" },
+        },
+        phoneup: {
+          "0%": { opacity: "0", transform: "translateY(28%) rotate(-7deg) scale(0.7)" },
+          "100%": { opacity: "1", transform: "translateY(0) rotate(0) scale(1)" },
+        },
         kenburns: {
           "0%": { transform: "scale(1.02)" },
           "100%": { transform: "scale(1.09)" },
@@ -91,6 +100,8 @@ const config: Config = {
         kenburns: "kenburns 14s ease-out both",
         pop: "pop 0.35s ease-out backwards",
         bubblein: "bubblein 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards",
+        buzz: "buzz 0.6s ease-in-out 2",
+        phoneup: "phoneup 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards",
       },
     },
   },

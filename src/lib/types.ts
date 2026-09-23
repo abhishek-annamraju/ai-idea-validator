@@ -300,8 +300,43 @@ export interface Idea {
   nextAction?: string;
   /** Nex's latest nudge, cached for the situation (key) it was written for. */
   nexNote?: { key: string; text: string };
+  /** Texts from the people in your investigation, shown on the Observatory phone. */
+  messages?: InvestigationMessage[];
   createdAt: number;
   updatedAt: number;
+}
+
+/**
+ * Why a message was sent. Each trigger fires at most once per idea (per thread
+ * for replies), when the journey reaches that point.
+ */
+export type MessageTrigger =
+  | "buddies_arrival" // new idea: your friends read it and are coming over
+  | "mentor_followup" // after the buddies' visit: the mentor offers to meet
+  | "mentor_confirm" // you said yes: the mentor proposes a time
+  | "user_reply"; // your own quick reply
+
+export type MessageSenderType = "you" | "friend" | "mentor" | "contact";
+
+/** A text from someone in your investigation (not a system notification). */
+export interface InvestigationMessage {
+  id: string;
+  ideaId: string;
+  /** The conversation this belongs to: a persona id (e.g. "buddies", "mentor"). */
+  threadId: string;
+  senderId: string;
+  senderName: string;
+  senderType: MessageSenderType;
+  content: string;
+  timestamp: number;
+  read: boolean;
+  context: {
+    trigger: MessageTrigger;
+    tone?: string;
+    purpose?: string;
+    /** Written by the model (true) or the short built-in fallback (false). */
+    live: boolean;
+  };
 }
 
 export function makeEmptyDimensions(): Record<

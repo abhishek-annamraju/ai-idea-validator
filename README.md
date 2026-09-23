@@ -119,6 +119,28 @@ End User*, Economic Buyer*, Researcher, Tech Expert, Business Expert, Competitor
 Skeptic, Experiment Designer, and a domain-adaptive Domain Expert.
 (*simulated perspectives.)
 
+### Your phone: texts from the people in your investigation
+
+The Observatory has **your phone resting on the desk** (`components/ObservatoryPhone.tsx`),
+peeking up from the bottom edge. People in your investigation text you there, at
+the moment the journey calls for it, never all at once:
+
+1. **New idea**: Kai and Maya text, a few seconds apart, that they've read it and are
+   coming over (in character: Kai skeptical and teasing, Maya warm and perceptive).
+2. **After their visit**: the mentor offers to meet, pointing at one open thread.
+3. **You reply** ("Tomorrow works 👍"): the mentor proposes a time, and the thread
+   gets a "Head to a quiet café corner →" link into that conversation.
+
+The phone buzzes gently and shows "New message from …". Tap it to pick it up
+(inbox, threads, avatars, timestamps, quick replies). Every text is written by
+Claude from your actual idea and what changed in your last conversation
+(`/api/messages`, structured `{message, tone, purpose}`), then sanitised: max 3
+short bubbles, no links or private details, and nothing that breaks the illusion
+("AI agent", "persona", …). Anything that fails gets a very short generic text.
+Messages are stored on the idea as `InvestigationMessage` (`lib/types.ts`).
+Senders come from configuration (the buddy cast, plus any persona with a
+`contact` entry), and trigger logic lives in `lib/messages.ts`.
+
 ### Your close buddies
 
 The first conversation is a visit: **Kai and Maya ring your doorbell** (an

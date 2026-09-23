@@ -9,6 +9,7 @@ import {
   type Experiment,
   type Idea,
   type IdeaStructure,
+  type InvestigationMessage,
   type InvestigationResult,
   type JourneyEvent,
   type JourneyKind,
@@ -48,6 +49,8 @@ interface IdeaState {
   updateExperiment: (ideaId: string, expId: string, patch: Partial<Experiment>) => void;
   setNextAction: (ideaId: string, action: string) => void;
   setNexNote: (ideaId: string, note: { key: string; text: string }) => void;
+  addMessages: (ideaId: string, messages: InvestigationMessage[]) => void;
+  markThreadRead: (ideaId: string, threadId: string) => void;
 }
 
 function pushJourney(idea: Idea, kind: JourneyKind, title: string, detail?: string, personaId?: string) {
@@ -234,6 +237,24 @@ export const useIdeaStore = create<IdeaState>()(
           const idea = s.ideas[ideaId];
           if (!idea) return s;
           return { ideas: { ...s.ideas, [ideaId]: { ...idea, nexNote: note } } };
+        }),
+
+      // Texts on the Observatory phone. Cosmetic too: no updatedAt bump.
+      addMessages: (ideaId, messages) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea || !messages.length) return s;
+          const known = new Set((idea.messages ?? []).map((m) => m.id));
+          const fresh = messages.filter((m) => !known.has(m.id));
+          return { ideas: { ...s.ideas, [ideaId]: { ...idea, messages: [...(idea.messages ?? []), ...fresh] } } };
+        }),
+
+      markThreadRead: (ideaId, threadId) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea?.messages?.some((m) => m.threadId === threadId && !m.read)) return s;
+          const messages = idea.messages.map((m) => (m.threadId === threadId ? { ...m, read: true } : m));
+          return { ideas: { ...s.ideas, [ideaId]: { ...idea, messages } } };
         }),
 
       setNextAction: (ideaId, action) =>
