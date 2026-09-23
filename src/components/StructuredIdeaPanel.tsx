@@ -81,9 +81,9 @@ export function StructuredIdeaPanel({
       </div>
 
       <div className="space-y-3 p-4">
-        <Block label="What we understand" emoji="💡" tone="indigo" provenance="ai_inference" value={structure.understanding} empty="Still listening…" />
+        <Block label="What I understand" emoji="💡" tone="indigo" provenance="ai_inference" value={structure.understanding} empty="Still listening…" />
         <Block
-          label="Problem we think you're addressing"
+          label="Problem I think you're solving"
           emoji="🎯"
           tone="coral"
           provenance="ai_inference"
@@ -117,7 +117,7 @@ export function StructuredIdeaPanel({
       {(assumptions.length > 0 || unknowns.length > 0) && (
         <div className="grid gap-3 px-4 pb-4 sm:grid-cols-2">
           <ListCard
-            title="Assumptions detected"
+            title="Maybe you assumed these"
             emoji="⚠️"
             tone="amber"
             tag="assumption"

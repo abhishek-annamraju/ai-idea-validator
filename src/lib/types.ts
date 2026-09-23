@@ -22,7 +22,7 @@ export const PROVENANCE_LABELS: Record<Provenance, string> = {
   fact: "Fact",
   source: "Source",
   user_statement: "You said",
-  ai_inference: "AI inference",
+  ai_inference: "What I think",
   assumption: "Assumption",
   simulated: "Simulated perspective",
   unknown: "Unknown",
@@ -125,7 +125,7 @@ export const DIMENSIONS: DimensionMeta[] = [
   {
     key: "evidence_quality",
     label: "Evidence quality",
-    question: "How good is what we actually know?",
+    question: "How good is the evidence, really?",
     token: "teal",
   },
 ];

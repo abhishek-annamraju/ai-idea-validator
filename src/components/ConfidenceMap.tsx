@@ -17,7 +17,7 @@ export function ConfidenceMap({ idea }: { idea: Idea }) {
         <div>
           <p className="label-eyebrow">Evidence &amp; confidence map</p>
           <h2 className="mt-1 font-display text-2xl font-semibold text-ink">
-            What we actually know
+            What I actually know so far
           </h2>
         </div>
         <div className="text-right">

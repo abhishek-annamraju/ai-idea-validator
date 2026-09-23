@@ -62,6 +62,35 @@ const MODES: {
 
 type Phase = "write" | "structuring" | "review";
 
+interface Draft {
+  mode: Mode | null;
+  text: string;
+  result: StructureResponse | null;
+  savedAt: number;
+}
+const DRAFT_KEY = "ei-new-idea-draft-v1";
+const DRAFT_TTL = 7 * 24 * 60 * 60 * 1000;
+
+function loadDraft(): Draft | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as Draft;
+    return Date.now() - (d.savedAt || 0) < DRAFT_TTL ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveDraft(d: Draft | null) {
+  try {
+    if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+    else localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* private mode etc.: the draft just won't survive a refresh */
+  }
+}
+
 /** Half-formed starters you can edit into your own idea. */
 const SPARKS = [
   { label: "😤 Something that annoys me…", text: "Something that keeps annoying me is " },
@@ -90,6 +119,36 @@ function NewIdeaInner() {
   const [result, setResult] = useState<StructureResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const taRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Your draft survives a refresh: the idea type, what you wrote and the reading so far.
+  const [draftLoaded, setDraftLoaded] = useState(false);
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    const d = loadDraft();
+    if (d && (d.text || d.mode)) {
+      setMode(d.mode);
+      setText(d.text);
+      if (d.result) {
+        setResult(d.result);
+        setPhase("review");
+      }
+      setRestored(true);
+    }
+    setDraftLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!draftLoaded) return;
+    saveDraft(mode || text ? { mode, text, result: phase === "review" ? result : null, savedAt: Date.now() } : null);
+  }, [draftLoaded, mode, text, result, phase]);
+
+  function startFresh() {
+    saveDraft(null);
+    setRestored(false);
+    setMode(null);
+    setText("");
+    setResult(null);
+    setPhase("write");
+  }
 
   const speech = useSpeech((t, isFinal) => {
     if (isFinal) {
@@ -134,6 +193,7 @@ function NewIdeaInner() {
       assumptions: result.assumptions,
       unknowns: result.unknowns,
     });
+    saveDraft(null); // it's a real idea now
     router.push(`/idea/${id}`);
   }
 
@@ -149,7 +209,17 @@ function NewIdeaInner() {
         overlay="bg-gradient-to-b from-warmbg/70 via-warmbg/85 to-warmbg"
       />
       <div className={`relative z-10 mx-auto max-w-7xl px-5 pt-6 sm:px-8 lg:px-12 ${phase === "review" ? "pb-28 lg:pb-12" : "pb-12"}`}>
-        <BackLink href="/">Home</BackLink>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <BackLink href="/">Home</BackLink>
+          {restored && (
+            <p className="flex items-center gap-2 rounded-full bg-paper/85 px-3 py-1 text-xs text-navy/70 shadow-card backdrop-blur">
+              <span aria-hidden>📝</span> Picked up where you left off
+              <button onClick={startFresh} className="font-medium text-indigo hover:underline">
+                Start fresh
+              </button>
+            </p>
+          )}
+        </div>
 
         {!mode ? (
           <ModePicker onPick={(m) => setMode(m)} />
@@ -162,7 +232,11 @@ function NewIdeaInner() {
             }`}
           >
             {/* Capture (pinned beside the long reading once it's ready) */}
-            <div className={phase === "review" ? "lg:sticky lg:top-6 lg:self-start" : ""}>
+            <div
+              className={
+                phase === "review" ? "scroll-slim lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:self-start lg:overflow-y-auto lg:pr-1" : ""
+              }
+            >
               <div className="mb-5 flex items-start gap-4">
                 <Companion
                   size={60}
@@ -326,6 +400,8 @@ function NewIdeaInner() {
                   </div>
                 )}
               </div>
+              {phase === "review" && result && <ReviewSidekick result={result} />}
+
               {phase === "write" && !ready && composed.length > 0 && (
                 <p className="mt-2 text-xs text-navy/50">
                   A couple more sentences and you can hit Start.
@@ -379,7 +455,7 @@ function ModePicker({ onPick }: { onPick: (m: Mode) => void }) {
         <div>
           <h1 className="font-display text-3xl font-semibold text-ink sm:text-5xl">What kind of idea is this?</h1>
           <p className="mt-1 text-lg text-navy/70">
-            This just tunes how deep we go. The way we investigate is the same.
+            This just tunes how deep I go. The way I investigate is the same.
           </p>
         </div>
       </div>
@@ -439,11 +515,59 @@ function ModePicker({ onPick }: { onPick: (m: Mode) => void }) {
   );
 }
 
+/** Beside the reading: the idea at a glance, and what's about to happen. */
+function ReviewSidekick({ result }: { result: StructureResponse }) {
+  const stats = [
+    { emoji: "🧩", n: result.assumptions.length, label: "assumptions to test", tone: "#E5A84B" },
+    { emoji: "❓", n: result.unknowns.length, label: "open questions", tone: "#3FA7A3" },
+    { emoji: "📊", n: result.structure.potentialMetrics.length, label: "ways to measure it", tone: "#6257D9" },
+  ];
+  const next = [
+    { emoji: "📱", title: "Kai & Maya text you", sub: "They've read it. Expect opinions." },
+    { emoji: "🛋️", title: "They come over this evening", sub: "Kai pokes holes, Maya asks why." },
+    { emoji: "☕", title: "Then, your mentor", sub: "Coffee and the hard questions." },
+  ];
+  return (
+    <div className="mt-5 space-y-4">
+      <div className="grid grid-cols-3 gap-3">
+        {stats.map((st) => (
+          <div key={st.label} className="rounded-2xl border border-stone/70 bg-paper/85 p-3 text-center shadow-card backdrop-blur">
+            <p className="text-2xl font-semibold" style={{ color: st.tone }}>
+              <span aria-hidden className="mr-1 text-lg">
+                {st.emoji}
+              </span>
+              {st.n}
+            </p>
+            <p className="text-xs leading-tight text-navy/65">{st.label}</p>
+          </div>
+        ))}
+      </div>
+      <div className="rounded-2xl border border-stone/70 bg-paper/85 p-4 shadow-card backdrop-blur">
+        <p className="label-eyebrow">What happens next</p>
+        <ol className="relative mt-3 space-y-3">
+          <span aria-hidden className="absolute bottom-3 left-[17px] top-3 w-px bg-stone" />
+          {next.map((st) => (
+            <li key={st.title} className="relative flex items-start gap-3">
+              <span className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-warmbg text-lg ring-4 ring-paper" aria-hidden>
+                {st.emoji}
+              </span>
+              <span>
+                <span className="block font-medium leading-snug text-ink">{st.title}</span>
+                <span className="block text-sm text-navy/60">{st.sub}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
+  );
+}
+
 const PREVIEW_SECTIONS: [string, string][] = [
-  ["💡 What we understand", "#6257D9"],
+  ["💡 What I understand", "#6257D9"],
   ["🎯 The problem", "#D96C5F"],
   ["👥 Who it might help", "#C9785D"],
-  ["🧩 Assumptions you're making", "#E5A84B"],
+  ["🧩 Maybe you assumed these", "#E5A84B"],
   ["❓ Unknowns worth investigating", "#3FA7A3"],
 ];
 

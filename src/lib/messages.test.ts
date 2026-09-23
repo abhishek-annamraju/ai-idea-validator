@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   MENTOR_AFTER_TURNS,
+  shortenText,
   dueTrigger,
   ensureEmoji,
   fallbackTexts,
@@ -177,3 +178,23 @@ describe("the mentor texts while your buddies are still over", () => {
     expect(dueTrigger(idea({ ...base, conversations: [talking(MENTOR_AFTER_TURNS)] }))?.trigger).toBe("mentor_followup");
   });
 });
+
+describe("texts stay text-length", () => {
+  it("keeps short texts as they are", () => {
+    expect(shortenText("coming over tonight 🙌", 14)).toBe("coming over tonight 🙌");
+  });
+  it("cuts a long one back to whole sentences that fit", () => {
+    const long = "Read it 👀 Bold. I have so many questions about who pays for this and how on earth it scales to real kitchens.";
+    const out = shortenText(long, 14);
+    expect(out.split(/\s+/).length).toBeLessThanOrEqual(14);
+    expect(out.startsWith("Read it 👀 Bold.")).toBe(true);
+  });
+  it("cuts a single very long sentence at the limit", () => {
+    const out = shortenText("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen", 10);
+    expect(out).toBe("one two three four five six seven eight nine ten…");
+  });
+  it("all fallbacks are within the limits", () => {
+    for (const t of fallbackTexts("buddies_arrival", ["kai", "maya"], 12)) expect(t.message.split(/\s+/).length).toBeLessThanOrEqual(14);
+  });
+});
+

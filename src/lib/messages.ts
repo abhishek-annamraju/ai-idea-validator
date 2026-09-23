@@ -218,6 +218,29 @@ export function laterPhrase(hour: number): string {
   return "tomorrow evening";
 }
 
+/** Real texts are short: friends say "coming over tonight 🙌", not paragraphs. */
+export const MAX_TEXT_WORDS: Record<string, number> = { friend: 14, mentor: 24, contact: 24 };
+
+const wordCount = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
+
+/**
+ * Trim a text down to a texting length: keep whole sentences from the start
+ * while they fit; if even the first is too long, cut it at the limit.
+ */
+export function shortenText(text: string, maxWords: number): string {
+  const flat = text.replace(/\s*\n+\s*/g, " ").trim();
+  if (wordCount(flat) <= maxWords) return text.trim();
+  const sentences = flat.match(/[^.!?…]+[.!?…]*[\s\p{Extended_Pictographic}\uFE0F\u200D]*/gu) ?? [flat];
+  let out = "";
+  for (const sen of sentences) {
+    const next = `${out} ${sen}`.trim();
+    if (wordCount(next) > maxWords) break;
+    out = next;
+  }
+  if (!out) out = `${flat.split(/\s+/).slice(0, maxWords).join(" ").replace(/[,;:]$/, "")}…`;
+  return out.trim();
+}
+
 /** Anything pictographic counts as an emoji. */
 export function hasEmoji(text: string): boolean {
   return /\p{Extended_Pictographic}/u.test(text);

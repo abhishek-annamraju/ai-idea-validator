@@ -198,7 +198,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
         commit([sysMsg(`${res.summary || "Here's what I could actually source:"}\n\n${list}\n\nThese are real sources — staged as evidence for when you wrap up.`)]);
       }
     } catch {
-      commit([sysMsg("The search didn't complete, so I won't guess. We'll leave this as Unknown.")]);
+      commit([sysMsg("The search didn't complete, so I won't guess. I'll leave this as Unknown.")]);
     } finally {
       setResearching(false);
     }

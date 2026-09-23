@@ -14,12 +14,17 @@ function history(turns: number, lastSpeaker = "kai", userText = "hmm") {
 }
 
 describe("who talks this turn", () => {
-  it("mostly one voice: across a conversation, most turns are solo or solo + a tiny reaction", () => {
+  it("both of them talk often, with a mix of one-voice turns", () => {
     const kinds = Array.from({ length: 12 }, (_, i) => pickTurnShape(history(i + 1), cast).kind);
-    const oneVoice = kinds.filter((k) => k !== "both").length;
-    expect(oneVoice).toBeGreaterThanOrEqual(8);
-    expect(kinds).toContain("both"); // …but they do both weigh in now and then
+    expect(kinds.filter((k) => k === "both").length).toBeGreaterThanOrEqual(5);
     expect(kinds).toContain("solo_react");
+    expect(kinds).toContain("solo");
+  });
+
+  it("asks for a balanced mood, whoever's talking", () => {
+    const name = (id: string) => id;
+    expect(turnDirection({ kind: "both" }, name)).toMatch(/Balance the mood/);
+    expect(turnDirection({ kind: "solo", lead: "kai", quiet: "maya" }, name)).toMatch(/balanced/);
   });
 
   it("whoever you address by name answers; otherwise whoever didn't just speak", () => {

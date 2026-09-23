@@ -20,7 +20,7 @@ const JOURNEY: [string, string, string][] = [
   ["💡", "I have an idea.", "You bring a thought, however rough."],
   ["🧑‍🤝‍🧑", "Let me tell someone.", "You choose who to talk to."],
   ["🔍", "I discovered something.", "Evidence, assumptions, unknowns surface."],
-  ["🧭", "Who should I talk to next?", "We follow the biggest uncertainty."],
+  ["🧭", "Who should I talk to next?", "I follow the biggest uncertainty."],
   ["🎯", "Now I know what to test.", "You leave with a real next action."],
 ];
 
@@ -57,7 +57,7 @@ export default function HomePage() {
                   <CompanionSay
                     lines={[
                       "Tell me what's on your mind. It doesn't have to be well formed.",
-                      "We're not here to grade it. We're here to investigate it.",
+                      "I'm not here to grade it. I'm here to investigate it.",
                       "Say it out loud, or type it. I'll start making sense of it.",
                     ]}
                   />

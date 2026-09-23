@@ -12,8 +12,11 @@ export type TurnShape =
   | { kind: "solo_react"; lead: string; reactor: string }
   | { kind: "both" };
 
-/** Mostly one voice; a quick reaction now and then; both, occasionally. */
-const CYCLE: TurnShape["kind"][] = ["solo", "solo_react", "solo", "both", "solo_react", "solo"];
+/**
+ * Both of them, often (one pokes, the other encourages, so the mood stays
+ * balanced); one voice plus a quick reaction; now and then just one.
+ */
+const CYCLE: TurnShape["kind"][] = ["both", "solo_react", "both", "solo", "both", "solo_react"];
 
 /** A reaction is a reaction: a few words, not a new point. */
 export const REACTION_MAX_WORDS = 6;
@@ -37,10 +40,10 @@ export function pickTurnShape(messages: ChatMessage[], castIds: string[]): TurnS
 /** The line for the model, spelling out this turn's shape. */
 export function turnDirection(shape: TurnShape, nameOf: (id: string) => string): string {
   if (shape.kind === "solo")
-    return `[This turn: ONLY ${nameOf(shape.lead)} speaks (1–2 short texts). ${nameOf(shape.quiet)} stays quiet and just listens this time.]`;
+    return `[This turn: ONLY ${nameOf(shape.lead)} speaks (1–2 short texts). ${nameOf(shape.quiet)} stays quiet and just listens this time. Keep it balanced: pair an honest poke with something genuinely good about the idea (or the other way round), never all doom or all cheerleading.]`;
   if (shape.kind === "solo_react")
-    return `[This turn: ${nameOf(shape.lead)} responds (1–2 short texts). ${nameOf(shape.reactor)} may add at most ONE tiny reaction of 1–${REACTION_MAX_WORDS} words (like "fair 😂", "exactly 👆", "🙄", "ok true"), not a new point.]`;
-  return `[This turn: both can speak, in any order, 2–4 short texts in total.]`;
+    return `[This turn: ${nameOf(shape.lead)} responds (1–2 short texts). ${nameOf(shape.reactor)} adds ONE tiny reaction of 1–${REACTION_MAX_WORDS} words that balances the mood (e.g. "harsh, but fair 😂" after a poke, "don't get cocky 🙄" after praise), not a new point.]`;
+  return `[This turn: BOTH speak, in any order, 2–4 short texts in total. Balance the mood: one pokes a hole or doubts something, the other finds what's genuinely promising. They can bounce off each other.]`;
 }
 
 const words = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod/v4";
 import { claudeAvailable, completeJSON } from "@/lib/ai/claude";
 import { sanitizeForExternal } from "@/lib/pii";
-import { ensureEmoji, fallbackTexts, getSender, laterPhrase, sanitizeMessage, type MessageSender } from "@/lib/messages";
+import { MAX_TEXT_WORDS, ensureEmoji, fallbackTexts, shortenText, getSender, laterPhrase, sanitizeMessage, type MessageSender } from "@/lib/messages";
 import type { MessageTrigger } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -61,7 +61,7 @@ const Output = z.object({
 
 const TRIGGER_BRIEF: Record<MessageTrigger, (req: MessagesRequest) => string> = {
   buddies_arrival: (r) =>
-    `The user just sent their idea to their two closest friends, who have both read it. Write their GROUP CHAT, turn by turn: 3 or 4 short texts, alternating between them (either can go first). Across the exchange they (a) react in character to THIS idea (the skeptic teases or doubts one specific thing; the warm one notices the thing most worth talking about), and (b) say clearly that they're coming over ${laterPhrase(r.localHour)} to talk it through (say those words, e.g. "coming over ${laterPhrase(r.localHour)}"). They can riff off each other's texts. Don't debate the idea by text; save that for in person.`,
+    `The user just sent their idea to their two closest friends, who have both read it. Write their GROUP CHAT, turn by turn: 3 or 4 tiny texts (each under 10 words), alternating between them (either can go first). Across the exchange they (a) react in character to THIS idea (the skeptic teases or doubts one specific thing; the warm one notices the thing most worth talking about), and (b) say clearly that they're coming over ${laterPhrase(r.localHour)} to talk it through (say those words, e.g. "coming over ${laterPhrase(r.localHour)}"). They can riff off each other's texts. Don't debate the idea by text; save that for in person.`,
   mentor_followup: (r) =>
     `The user shared their notes with their mentor${r.ongoing ? ` (right now they're hanging out with ${r.ongoing.with}, talking the idea through)` : ""}. The mentor texts ONE message suggesting they meet, later today if they're free or else tomorrow, because there's enough here for a useful conversation. Mention ONE specific open thread worth digging into (a question, not a verdict)${r.reason ? `. Why a mentor is useful now: ${r.reason}` : ""}.`,
   mentor_confirm: () =>
@@ -72,7 +72,7 @@ const TRIGGER_BRIEF: Record<MessageTrigger, (req: MessagesRequest) => string> = 
 const SYSTEM = `You write the text messages (iMessage/WhatsApp style) that real people in the user's life send them about an idea the user is exploring. It must feel like "your friend actually texted you", not a notification.
 
 Rules:
-- Short and human, like a real text: one or two short lines, never more than 3 bubbles in one text (separate bubbles with a blank line). Under 40 words per text.
+- SHORT, like real texts between friends: usually 3–10 words, one line, no paragraphs. Friends: never more than 12 words per text. Mentor: one short line, under 22 words. Examples of the right length: "read it 👀 bold.", "coming over tonight 🙌", "bringing food, obviously 🍲", "ok I like this one ✨", "free for a coffee later? ☕".
 - EVERY text contains at least one emoji that fits the moment and the person (friends: 1–3 expressive ones like 👀 😏 🙄 😂 🍲 😊 ✨ 💡; mentor: one calm one like 🙂 ☕ 👋).
 - Write to the user as "you". Sound like the sender: follow their personality and texting style exactly.
 - Reference the actual idea naturally (in your own casual words, not the user's full pitch).
@@ -153,7 +153,7 @@ export async function POST(req: NextRequest) {
     if (!sender || !clean) continue;
     texts.push({
       senderId: sender.id,
-      message: ensureEmoji(clean, sender),
+      message: ensureEmoji(shortenText(clean, MAX_TEXT_WORDS[sender.type] ?? 20), sender),
       tone: (m.tone || "casual").slice(0, 40),
       purpose: (m.purpose || body.trigger).slice(0, 80),
     });

@@ -270,9 +270,10 @@ function buddyReply(idea: IdeaSnapshot, messages: ChatMessage[]): ChatMessage[] 
   // Three friends talking: sometimes one of them answers, sometimes both, in any
   // order. Kai is the gut check; Maya is the bullshit detector.
   const beats: Line[][] = [
-    // Kai alone — the gut check
+    // Kai's gut check, Maya balances it
     [
       { speaker: "kai", emotion: "annoyed", text: "Okay… but who's actually paying for this? Because \"people will love it\" isn't a business model. 😏" },
+      { speaker: "maya", emotion: "grin", text: "Rude. But fair. The problem's real though, and that's the hard part ✨" },
     ],
     // Maya flags an assumption, Kai gloats, Maya corrects him
     [
@@ -281,9 +282,10 @@ function buddyReply(idea: IdeaSnapshot, messages: ChatMessage[]): ChatMessage[] 
         : { speaker: "maya", emotion: "think", text: "Wait, let's slow down — what's that based on? Something you've seen, or a hunch?" },
       { speaker: "kai", emotion: "smug", text: "Thank you. 👆" },
     ],
-    // Maya alone — warm but sharp
+    // Maya warm but sharp, Kai grudgingly agrees
     [
-      { speaker: "maya", emotion: "study", text: "Okay, there's something interesting here. I get the product — I'm just not sure yet who *desperately* needs it." },
+      { speaker: "maya", emotion: "study", text: "Okay, there's something interesting here. I get the product — I'm just not sure yet who *desperately* needs it. 🤔" },
+      { speaker: "kai", emotion: "sip", text: "Same. Interesting isn't the same as needed. ☕" },
     ],
     // Kai is reluctantly won over, Maya enjoys it
     [
