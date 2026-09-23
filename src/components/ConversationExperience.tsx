@@ -9,14 +9,14 @@ import { useIdeaStore } from "@/lib/store";
 import { useVoiceInput } from "@/lib/useVoiceInput";
 import { VoiceButton, VoiceNote } from "@/components/VoiceButton";
 import { converse, research } from "@/lib/client";
-import { ideaToSnapshot } from "@/lib/conversation/contract";
+import { ideaToSnapshot, type ConversationSuggestion } from "@/lib/conversation/contract";
 import { recommendNext } from "@/lib/recommend";
 import { BuddyFace, Inline, prefersReducedMotion } from "@/components/ChatBits";
 import { HangoutStage } from "@/components/HangoutStage";
 import { SceneBackdrop } from "@/components/SceneBackdrop";
 import { ObservatoryPhone } from "@/components/ObservatoryPhone";
 import { CAST_BY_ID } from "@/lib/buddies";
-import { FIRST_LINE_PAUSE, beatAfter } from "@/lib/hangout";
+import { FIRST_LINE_PAUSE, beatAfter, speakDuration } from "@/lib/hangout";
 import { token } from "@/lib/palette";
 import { uid, now } from "@/lib/id";
 import { callName, getPersona, type PersonaDefinition, type PersonaEnvironment } from "@/lib/personas";
@@ -24,10 +24,11 @@ import type { ChatMessage, Idea, InvestigationResult, Source } from "@/lib/types
 
 /**
  * A conversation that feels human, not like a form. One-on-one personas text:
- * replies arrive one message at a time behind a typing indicator. Your buddies
- * are *in the room*: they talk in speech bubbles at speaking pace, their faces
- * change with every line, and whoever isn't talking reacts. Either way you can
- * cut in whenever you like.
+ * replies arrive one message at a time behind a typing indicator. The people
+ * you meet in person (your buddies at your place, Remy at the café) are *in the
+ * room*: they talk in speech bubbles at speaking pace, their faces change with
+ * every line, and whoever isn't talking reacts. Either way you can cut in
+ * whenever you like.
  */
 
 /** How long a line "takes to type" — enough to feel human, never sluggish. */
@@ -46,6 +47,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   const startConversation = useIdeaStore((s) => s.startConversation);
   const appendMessages = useIdeaStore((s) => s.appendMessages);
   const concludeConversation = useIdeaStore((s) => s.concludeConversation);
+  const markThreadRead = useIdeaStore((s) => s.markThreadRead);
 
   const group = Boolean(persona.cast?.length);
   const cast = (persona.cast ?? []).map((id) => CAST_BY_ID[id]).filter(Boolean);
@@ -58,11 +60,18 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   const env = persona.environment;
   // A fresh visit starts at the front door; resuming drops you straight back in.
   const [arrived, setArrived] = useState(() => !env.arrival || Boolean(findOpenConversation(idea, persona)));
+  // You're with them now: their earlier texts don't need reading.
+  useEffect(() => {
+    if (arrived) markThreadRead(idea.id, persona.id);
+  }, [arrived, idea.id, persona.id, markThreadRead]);
   const [notices, setNotices] = useState<string[]>([]);
   const [input, setInput] = useState("");
   const [result, setResult] = useState<InvestigationResult | null>(null);
   const [applied, setApplied] = useState(false);
   const [researching, setResearching] = useState(false);
+  /** A natural stopping point they raised (someone else could help, or we're circling). Only ever an offer. */
+  const [suggestion, setSuggestion] = useState<ConversationSuggestion | null>(null);
+  const [offerReady, setOfferReady] = useState(false);
   const stagedEvidence = useRef<Source[]>([]);
 
   const started = useRef(false);
@@ -122,6 +131,17 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   const typingLine = revealing && pending?.role === "persona" ? pending : null;
 
   useEffect(() => {
+    setOfferReady(false);
+    if (!suggestion || revealing) return;
+    const lastLine = messages[messages.length - 1];
+    const t = setTimeout(
+      () => setOfferReady(true),
+      prefersReducedMotion() ? 0 : speakDuration(lastLine?.content ?? "") + 900,
+    );
+    return () => clearTimeout(t);
+  }, [suggestion, revealing, messages]);
+
+  useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [shown, awaiting]);
 
@@ -136,6 +156,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
       const res = await converse({ action, personaId: persona.id, idea: snapshot, messages: history });
       if (res.notices?.length) setNotices((n) => [...new Set([...n, ...res.notices!])]);
       commit(res.messages ?? [], id);
+      setSuggestion(res.suggestion ?? null);
     } catch {
       commit([sysMsg("Hmm, the connection dropped for a sec — say that again?")], id);
     } finally {
@@ -147,6 +168,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     const text = (said ?? input).trim();
     if (!text || awaiting) return;
     speech.cancel();
+    setSuggestion(null);
     // Cutting in mid-reply is fine: finish showing what was already said, then you speak.
     const history = [...messages];
     const userMsg: ChatMessage = { id: uid("m"), role: "user", content: text, createdAt: now() };
@@ -295,7 +317,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
             void send();
           }
         }}
-        placeholder={group ? "Say something to Kai & Maya…" : `Talk to ${persona.name}…`}
+        placeholder={group ? `Say something to ${cast.map((c) => c.name).join(" & ")}…` : `Talk to ${persona.name}…`}
         rows={group ? 1 : 2}
         className={`w-full resize-none bg-transparent p-2 outline-none ${
           dark ? "text-paper placeholder:text-paper/40" : "text-ink placeholder:text-navy/35"
@@ -357,7 +379,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
         <div className="mt-4 flex flex-wrap gap-3">
           {nextUp ? (
             <Link href={`/idea/${idea.id}/talk/${nextUp.id}`} className="btn-primary">
-              {nextUp.emoji} Go meet the {callName(nextUp).toLowerCase()}
+              {nextUp.emoji} Go meet {callName(nextUp)}
             </Link>
           ) : (
             <Link href={`/idea/${idea.id}/talk/${rec.primary.id}`} className="btn-primary">
@@ -367,6 +389,56 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
           <Link href={`/idea/${idea.id}`} className="btn-ghost">
             Back to the Observatory
           </Link>
+        </div>
+      </div>
+    ) : null;
+
+  // They noticed a natural stopping point. You decide: keep going, see what changed, or go elsewhere.
+  // (Offered once they've finished saying it, not mid-sentence.)
+  const elsewhere = (() => {
+    if (!suggestion) return undefined;
+    if (suggestion.kind === "refer" && suggestion.personaId) return getPersona(suggestion.personaId);
+    const r = recommendNext(idea);
+    return r.primary.id !== persona.id ? r.primary : r.alternates.find((p) => p.id !== persona.id);
+  })();
+  const speakerName = group ? cast.map((c) => c.name).join(" & ") : persona.name;
+  const offer =
+    suggestion && offerReady && !revealing && !awaiting && !applied && leaving === "no" ? (
+      <div
+        role="group"
+        aria-label="A good place to pause"
+        className="animate-risein rounded-2xl border border-amber/40 bg-amber-soft/95 p-3 shadow-card backdrop-blur"
+      >
+        <p className="px-1 text-sm text-ink/85">
+          {suggestion.kind === "refer" && elsewhere ? (
+            <>
+              <span aria-hidden>🧭 </span>
+              {speakerName} thinks <span className="font-semibold">{personaLabel(elsewhere)}</span> could help more with:{" "}
+              <span className="italic">&ldquo;{suggestion.reason}&rdquo;</span>
+            </>
+          ) : (
+            <>
+              <span aria-hidden>⏸️ </span>
+              {suggestion.reason} A good moment to pause, if you like.
+            </>
+          )}
+        </p>
+        <div className="mt-2 flex flex-wrap justify-end gap-2">
+          <button onClick={() => setSuggestion(null)} className="btn-ghost !py-1.5 text-sm">
+            Keep talking
+          </button>
+          <button onClick={() => void wrapUp()} className="btn-ghost !py-1.5 text-sm">
+            See what changed
+          </button>
+          {elsewhere ? (
+            <Link href={`/idea/${idea.id}/talk/${elsewhere.id}`} className="btn-primary !py-1.5 text-sm">
+              Talk to {personaLabel(elsewhere)} →
+            </Link>
+          ) : (
+            <Link href={`/idea/${idea.id}`} className="btn-primary !py-1.5 text-sm">
+              Talk to someone else →
+            </Link>
+          )}
         </div>
       </div>
     ) : null;
@@ -405,7 +477,8 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
               <BackLink href={`/idea/${idea.id}`}>Observatory</BackLink>
             </div>
             <p className="hidden rounded-full bg-paper/80 px-3 py-1 text-xs text-navy/70 shadow-card backdrop-blur sm:block">
-              <span aria-hidden>🛋️</span> {env.name} · <span className="italic">{env.description}</span>
+              {env.icon && <span aria-hidden>{env.icon} </span>}
+              {env.name} · <span className="italic">{env.description}</span>
             </p>
           </div>
           <h1 className="sr-only">
@@ -418,10 +491,14 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
             visible={visible}
             awaiting={awaiting && !result}
             userTyping={userTyping}
+            place={env.name.toLowerCase()}
           />
 
           {/* Always within reach, however tall the conversation gets */}
-          <div className="sticky bottom-0 z-30 -mx-4 px-4 pb-3 sm:-mx-8 sm:px-8 [&>div]:mt-3">{composer}</div>
+          <div className="sticky bottom-0 z-30 -mx-4 px-4 pb-3 sm:-mx-8 sm:px-8 [&>div]:mt-3">
+            {offer}
+            {composer}
+          </div>
           {completion}
           <Transcript messages={visible} persona={persona} dark={dark} />
         </div>
@@ -612,7 +689,7 @@ function FarewellScene({
   );
 }
 
-/** "Ding-dong" — your friends at the door. Let them in to start. */
+/** Arriving: "Ding-dong", your friends at the door; or Remy, already at his café table. */
 function ArrivalScene({
   arrival,
   onEnter,
@@ -649,7 +726,12 @@ function ArrivalScene({
       }`}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={arrival.image} alt={arrival.alt} className="absolute inset-0 h-full w-full animate-kenburns object-cover object-[45%_center]" />
+      <img
+        src={arrival.image}
+        alt={arrival.alt}
+        className="absolute inset-0 h-full w-full animate-kenburns object-cover"
+        style={{ objectPosition: arrival.focus ?? "45% center" }}
+      />
       <div className="absolute inset-0 bg-gradient-to-t from-charcoal/85 via-charcoal/25 to-transparent" />
       <div className="absolute inset-x-0 bottom-0 mx-auto max-w-2xl px-6 pb-10 text-center text-paper sm:pb-16">
         <p id="arrival-title" className="animate-risein font-display text-4xl font-semibold sm:text-5xl">
@@ -664,7 +746,7 @@ function ArrivalScene({
           className="btn-primary mt-7 animate-risein !px-7 !py-3 text-base"
           style={{ animationDelay: "0.3s" }}
         >
-          <span aria-hidden>🚪</span> {arrival.action}
+          <span aria-hidden>{arrival.icon ?? "🚪"}</span> {arrival.action}
         </button>
       </div>
     </div>
@@ -763,6 +845,11 @@ function MessageBubble({
       </div>
     </div>
   );
+}
+
+/** "the Economic Buyer", "Remy", "your buddies": how you'd say who someone is mid-sentence. */
+function personaLabel(p: PersonaDefinition): string {
+  return p.callName ?? p.name.replace(/^The /, "the ");
 }
 
 function sysMsg(content: string): ChatMessage {

@@ -36,7 +36,8 @@ export interface MessageSender {
 }
 
 export function getSender(id: string): MessageSender | undefined {
-  const cast = CAST_BY_ID[id];
+  // Kai and Maya text as your friends; anyone else texts as their persona.
+  const cast = BUDDY_CAST.find((c) => c.id === id);
   if (cast) {
     const other = BUDDY_CAST.filter((c) => c.id !== id).map((c) => c.name);
     return {
@@ -56,7 +57,11 @@ export function getSender(id: string): MessageSender | undefined {
       id: persona.id,
       name: persona.contact.name,
       type: persona.id === "mentor" ? "mentor" : "contact",
-      avatar: { kind: "emoji", emoji: persona.emoji, token: persona.token },
+      // Someone you meet in person shows up with their face; others with an emoji.
+      avatar:
+        persona.cast?.length === 1 && CAST_BY_ID[persona.cast[0]]
+          ? { kind: "image", src: buddySprite(persona.cast[0], CAST_BY_ID[persona.cast[0]].moods.greeting) }
+          : { kind: "emoji", emoji: persona.emoji, token: persona.token },
       relationship: persona.contact.relationship,
       personality: `${persona.tone}. ${persona.lens}`,
       texting: persona.contact.texting,

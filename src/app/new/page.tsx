@@ -524,7 +524,7 @@ function ReviewSidekick() {
   const next = [
     { emoji: "📱", title: "Kai & Maya text you", sub: "They've read it. Expect opinions." },
     { emoji: "🛋️", title: "They come over this evening", sub: "Kai pokes holes, Maya asks why." },
-    { emoji: "☕", title: "Then, your mentor", sub: "Coffee and the hard questions." },
+    { emoji: "☕", title: "Then, Remy, your mentor", sub: "Coffee, and the questions underneath the questions." },
   ];
   return (
     <div className="mt-5 space-y-4">

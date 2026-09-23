@@ -43,6 +43,20 @@ export interface ConverseResponse {
   researched: boolean;
   /** Any non-fatal notices (e.g., "research unavailable", "PII redacted"). */
   notices?: string[];
+  /**
+   * A natural stopping point the persona noticed: someone else would help more
+   * ("refer"), or you're going round in circles ("pause"). Only ever an offer:
+   * you can always keep talking.
+   */
+  suggestion?: ConversationSuggestion;
+}
+
+export interface ConversationSuggestion {
+  kind: "refer" | "pause";
+  /** Who they'd send you to (a persona id), for "refer". */
+  personaId?: string;
+  /** Why, in a few words (shown on the offer). */
+  reason: string;
 }
 
 export function ideaToSnapshot(idea: Idea): IdeaSnapshot {

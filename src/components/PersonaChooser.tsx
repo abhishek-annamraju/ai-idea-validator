@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { canonicalPersonaId, personasForMode, type PersonaDefinition } from "@/lib/personas";
-import { buddySprite } from "@/lib/buddies";
+import { CAST_BY_ID, buddySprite } from "@/lib/buddies";
 import { recommendNext } from "@/lib/recommend";
 import { useIdeaStore } from "@/lib/store";
 import { nexSuggest } from "@/lib/client";
@@ -147,7 +147,7 @@ function PersonaRow({
               style={{ backgroundColor: t.soft, zIndex: persona.cast!.length - i }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={buddySprite(id, "wave")} alt="" className="h-full w-full object-cover object-top" />
+              <img src={buddySprite(id, CAST_BY_ID[id]?.moods.greeting)} alt="" className="h-full w-full object-cover object-top" />
             </div>
           ))}
         </div>

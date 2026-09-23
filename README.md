@@ -114,7 +114,7 @@ search when needed, stay in role, never decide for the user, protect PII, stay
 confidential, be transparent). Adding a new persona is a single array entry — no
 page or engine changes.
 
-Included cast: **Your Close Buddies** (Kai & Maya, in person), Mentor,
+Included cast: **Your Close Buddies** (Kai & Maya, in person), **Remy** (your mentor, in person),
 End User*, Economic Buyer*, Researcher, Tech Expert, Business Expert, Competitor,
 Skeptic, Experiment Designer, and a domain-adaptive Domain Expert.
 (*simulated perspectives.)
@@ -130,10 +130,10 @@ the journey calls for it:
 1. **New idea**: the phone picks itself up and Kai & Maya's group chat plays out
    **turn by turn**, with typing dots between texts: they've read it, react in
    character, and say they're coming over this evening.
-2. **While they're over** (after you've said a couple of things), the mentor texts
-   offering to meet, pointing at one open thread. That's the banner mid-hangout.
-3. **You reply** ("On my way soon 🏃" / "Tomorrow works 👍"): the mentor answers, and
-   the thread gets a "Head to a quiet café corner →" link.
+2. **While they're over** (after you've said a couple of things), Remy, your mentor,
+   texts offering to meet, pointing at one open thread. That's the banner mid-hangout.
+3. **You reply** ("On my way soon 🏃" / "Tomorrow works 👍"): Remy answers, and
+   the thread gets a "Head to the café →" link.
 
 Every text is written by Claude from your actual idea, the open questions, what
 you've said in the ongoing conversation and what changed in your last one
@@ -146,10 +146,10 @@ persona with a `contact` entry), and trigger logic lives in `lib/messages.ts`.
 
 ### Saying goodbye
 
-When you're done with Kai & Maya, press **"👋 Gotta go meet the mentor"**. You say
+When you're done with Kai & Maya, press **"👋 Gotta go meet Remy"**. You say
 so, they each say a quick goodbye with a parting nudge, then the doorstep
 **"Bye-bye! 👋"** scene plays (`public/scenes/farewell.webp`), then the Before/After
-of what changed, and finally a "Go meet the mentor" button. Any persona can have
+of what changed, and finally a "Go meet Remy" button. Any persona can have
 this: `environment.farewell` in `lib/personas.ts` (conversation action `farewell`).
 
 ### Your close buddies
@@ -191,6 +191,46 @@ It's all configuration: the cast and their voices live in `lib/buddies.ts`; any
 persona can get an arrival scene and a photo backdrop via
 `environment.arrival` / `environment.backdropImage` in `lib/personas.ts`
 (images in `public/scenes/`).
+
+### Remy, your mentor (at the café)
+
+**Remy** is a worldly generalist in his early sixties: he's been an entrepreneur,
+worked in government and across all kinds of organisations, and follows
+technology, AI, economics and world events closely. Not an industry specialist:
+his strength is breadth, pattern recognition, good questions and second-order
+thinking. You meet him the same way you meet your buddies, **in person**: an
+arrival scene ("Remy's already here ☕" — `public/scenes/cafe-arrival.webp`), then
+the same stage (no chat log, no "typing…") over the café backdrop
+(`public/scenes/cafe.webp`), with 15 expressions of his own (`REMY_FACES` in
+`lib/buddies.ts`, sprites in `public/buddies/remy/`).
+
+- **How he talks:** starts like a person, not a questionnaire ("Alright. Tell me
+  how you're seeing it."); listens, reflects, notices one thing, then asks one
+  good question or reframes ("Perhaps you're not really selling automation.
+  Perhaps you're selling capacity."). Short turns, often no question at all.
+- **The question underneath the question:** vague words ("every", "exactly",
+  "simple"), hidden assumptions, and jumps from problem to solution that skip
+  behaviour, incentives, adoption, economics and consequences. *"And then what
+  happens?"*
+- **Never the idea-killer, never an oracle:** he challenges by asking, admits "I
+  don't know" / "I might be wrong", and never states current facts from memory
+  ("That's a research question, not a memory question.").
+- **Knows when someone else would help more** and says so, without pushing:
+  the persona's `referrals` map questions to the End User, Economic Buyer, Tech
+  Expert, Researcher, Domain Expert, Business Expert or Skeptic.
+
+**Natural stopping points** (any persona): a reply can carry a `suggestion`
+(`refer` someone else, or `pause` when you're circling). Once they've finished
+saying it, an offer appears: **Keep talking · See what changed · Talk to …**.
+There's no timer and no forced ending; the offer is only ever an offer.
+
+Remy is configuration, not special UI: the persona (`id: "mentor"`, so saved ideas
+and texts keep working) has `cast: ["remy"]`, a `profile` character sheet and
+`referrals` in `lib/personas.ts`; any persona with a single-member cast gets the
+in-person stage. Live replies are structured `{lines: [{emotion, text}], referTo,
+stoppingPoint}` and clamped to his faces and referral list; the offline engine
+(`lib/conversation/fallback.ts`) plays him honestly without a key. He's
+recommended right after the buddies' visit, or when the evidence pulls both ways.
 
 ### One-on-one conversations feel like texting
 

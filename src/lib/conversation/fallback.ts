@@ -6,8 +6,8 @@ import type {
   InvestigationResult,
   Provenance,
 } from "../types";
-import type { ConverseRequest, ConverseResponse, IdeaSnapshot } from "./contract";
-import type { Expression } from "../buddies";
+import type { ConversationSuggestion, ConverseRequest, ConverseResponse, IdeaSnapshot } from "./contract";
+import type { Expression, REMY_FACES } from "../buddies";
 
 /**
  * Deterministic, honest conversation engine used when no model API is
@@ -40,12 +40,6 @@ function subject(idea: IdeaSnapshot): string {
 
 // Persona-specific organic probes. Deterministic order, but varied by turn.
 const PROBES: Record<string, string[]> = {
-  mentor: [
-    "What's your wedge — the one thing you'd do first, and better than everyone half-doing it?",
-    "Most ideas like this don't die on product, they die on nobody finding them. So… how do the first ten people find you? 📣",
-    "What has to be true in month one for you to not quietly abandon this?",
-    "Where does this get harder as it grows? That's usually where the actual business is hiding.",
-  ],
   end_user: [
     "Walk me through my actual day. Where does this sneak in — and what am I doing the second before? ⏱️",
     "What am I using right now instead? And 'nothing / a sticky note / sheer willpower' totally counts.",
@@ -105,10 +99,6 @@ const PROBES: Record<string, string[]> = {
 
 // Things a real person would *say* rather than ask — used so chats don't feel like an interview.
 const TAKES: Record<string, string[]> = {
-  mentor: [
-    "Here's the pattern I keep seeing: the ideas that make it pick one tiny group and obsess over them before anyone else. 🎯",
-    "Honest take? Distribution beats cleverness almost every time. The cleverest product nobody hears about is a hobby.",
-  ],
   end_user: [
     "Real talk from my side of the desk: I don't adopt tools, I adopt shortcuts. If it's not faster than my ugly workaround on day one, I'm out. 🙃",
     "The bar isn't 'better'. The bar is 'better enough that I bother changing'.",
@@ -170,7 +160,7 @@ function tailoredOpen(persona: PersonaDefinition, idea: IdeaSnapshot): string | 
 function replyLines(persona: PersonaDefinition, idea: IdeaSnapshot, messages: ChatMessage[]): ChatMessage[] {
   const userTurns = messages.filter((m) => m.role === "user").length;
   const heard = echo(messages);
-  const probes = PROBES[persona.id] || PROBES.mentor;
+  const probes = PROBES[persona.id] || PROBES.end_user;
   const probe = probes[userTurns % probes.length];
 
   const reflection = heard
@@ -308,6 +298,193 @@ function buddyReply(idea: IdeaSnapshot, messages: ChatMessage[]): ChatMessage[] 
   return beats[(turn + subject(idea).length) % beats.length].map(line);
 }
 
+// ---- Remy: your mentor, at the café ------------------------------------------
+
+type RemyFace = keyof typeof REMY_FACES;
+type Said = [RemyFace, string];
+
+function remy(lines: Said[]): ChatMessage[] {
+  return lines.map(([emotion, text]) => msg("persona", text, { speaker: "remy", emotion }));
+}
+
+function remyOpen(persona: PersonaDefinition, idea: IdeaSnapshot): ChatMessage[] {
+  const s = nickname(idea);
+  return remy([
+    ["warm", "Ah, there you are. ☕ I read your notes on the way to the counter."],
+    ["listen", `"${s}", then. ${pick(persona.openers, s.length)}`],
+  ]);
+}
+
+/** Has Remy already said something like this in this conversation? (He doesn't repeat himself.) */
+function alreadySaid(messages: ChatMessage[], pattern: RegExp): boolean {
+  return messages.some((m) => m.role === "persona" && pattern.test(m.content));
+}
+
+/** His reactions to particular words: the question underneath the question. */
+function remyNotices(text: string, messages: ChatMessage[]): Said[] | null {
+  const t = text.toLowerCase();
+  const every = /\bevery\s+(\w+)|\b(everyone|everybody)\b/.exec(t);
+  if (every && !alreadySaid(messages, /wonderfully large/i)) {
+    const who = every[1] ? `Every ${every[1]}` : "Everyone";
+    return [
+      ["laugh", `${who} is a wonderfully large customer segment.`],
+      ["curious", "Who exactly are you picturing? One real one."],
+    ];
+  }
+  const absolute = /\b(exactly|always|never|guaranteed?|perfect(ly)?)\b/.exec(t);
+  if (absolute && !alreadySaid(messages, /dangerous word/i)) {
+    const w = absolute[1];
+    return [
+      ["hmm", `"${w.charAt(0).toUpperCase() + w.slice(1)}" is a dangerous word. 🙂`],
+      ["think", "But let's leave that aside for a second. Why does the person need this at all?"],
+    ];
+  }
+  if (/\b(ai|a\.i\.|llm|gpt|machine learning)\b/.test(t) && !alreadySaid(messages, /same ai capability/i)) {
+    return [
+      ["explain", "Probably. But here's what I'm curious about."],
+      ["curious", "What happens when everyone has access to roughly the same AI capability?"],
+    ];
+  }
+  if (/\bdisrupt/.test(t) && !alreadySaid(messages, /forces someone to change/i)) {
+    return [
+      ["hmm", "Perhaps."],
+      ["think", "What's the part that actually forces someone to change their behaviour?"],
+    ];
+  }
+  if (/\b(sav(e|es|ing)|free up) (time|hours)\b/.test(t) && !alreadySaid(messages, /selling capacity/i)) {
+    return [
+      ["idea", "And what do they do with that saved time?"],
+      ["explain", "Because if the answer is \"more work\", perhaps you're not really selling time. Perhaps you're selling capacity."],
+    ];
+  }
+  if (/\bautomat\w*/.test(t) && !alreadySaid(messages, /and then what happens/i)) {
+    return [
+      ["thumbsup", "Good."],
+      ["idea", "And then what happens, once it's automated? That's the part I'd spend time on."],
+    ];
+  }
+  if (/\b(simple|simply|easy|just)\b/.test(t) && !alreadySaid(messages, /work of fiction/i)) {
+    return [
+      ["sheepish", "I've spent enough time around government systems to know that \"simple\" is often a fascinating work of fiction."],
+      ["think", "What's the least simple part of this, for the person actually using it?"],
+    ];
+  }
+  if (/\bwhy now\b|\b(now|finally) (possible|feasible)\b/.test(t) && !alreadySaid(messages, /sometimes regulatory/i)) {
+    return [
+      ["explain", "That's actually the question I'd spend some time on."],
+      ["idea", "Technology may be enabling it, but that isn't always why something becomes possible. Sometimes the change is economic. Sometimes regulatory. Sometimes behavioural. Which one is happening here?"],
+    ];
+  }
+  if (/\b(i don'?t know|not sure|no idea|haven'?t (thought|checked))\b/.test(t) && !alreadySaid(messages, /perfectly good answer/i)) {
+    return [
+      ["warm", "That's a perfectly good answer. Most of the interesting questions start there."],
+      ["calm", "Give that one a minute."],
+    ];
+  }
+  return null;
+}
+
+/** Questions of fact he won't answer from memory. */
+const FACT_CHECK = /\b(how many|how big|market size|statistic|percent|%|recent(ly)?|news|latest|is there (a|any) (law|study|company)|has anyone (tried|done))\b/i;
+
+function remyReply(
+  persona: PersonaDefinition,
+  idea: IdeaSnapshot,
+  messages: ChatMessage[],
+): { messages: ChatMessage[]; suggestion?: ConversationSuggestion } {
+  const turn = Math.max(0, messages.filter((m) => m.role === "user").length - 1);
+  const last = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
+  const heard = echo(messages);
+
+  // A question of fact: he says what he'd check, and doesn't pretend to know.
+  const researcher = getPersona("researcher");
+  if (FACT_CHECK.test(last) && researcher && !alreadySaid(messages, /research question, not a memory question/i)) {
+    return {
+      messages: remy([
+        ["shrug", "I think I've seen something along those lines, but I'd want to verify it rather than rely on my memory."],
+        ["explain", "That's a research question, not a memory question."],
+      ]),
+      suggestion: { kind: "refer", personaId: researcher.id, reason: "Who else is doing this, and what's actually true out there?" },
+    };
+  }
+
+  // Someone else would help more with this one (once per person).
+  for (const r of persona.referrals ?? []) {
+    const who = getPersona(r.personaId);
+    if (!who || !r.cues.test(last)) continue;
+    const name = who.name.replace(/^The /, "the ");
+    if (alreadySaid(messages, new RegExp(name, "i"))) continue;
+    return {
+      messages: remy([
+        ["shrug", "I think we've reached the edge of what my general experience can tell you here."],
+        ["explain", `"${r.question}" I'd want ${name}'s perspective on that, rather than my guess. No rush, though. We can keep going.`],
+      ]),
+      suggestion: { kind: "refer", personaId: who.id, reason: r.question },
+    };
+  }
+
+  const noticed = remyNotices(last, messages);
+  if (noticed) return { messages: remy(noticed) };
+
+  // A natural stopping point, now and then, once there's been a proper conversation.
+  if (turn >= 5 && turn % 3 === 2) {
+    return {
+      messages: remy([
+        ["calm", "I think we're starting to circle the same question."],
+        ["explain", "Another five minutes of us guessing probably won't teach us much. Someone with a different perspective might."],
+      ]),
+      suggestion: { kind: "pause", reason: "We're starting to circle the same question." },
+    };
+  }
+
+  const assumption = idea.openAssumptions[turn % Math.max(1, idea.openAssumptions.length)];
+  const unknown = idea.openUnknowns[turn % Math.max(1, idea.openUnknowns.length)];
+  const beats: Said[][] = [
+    [
+      ["listen", heard ? `So: "${heard}".` : "Hmm."],
+      ["curious", "What's the assumption hiding underneath that?"],
+    ],
+    assumption
+      ? [
+          ["think", `I notice we're taking for granted that ${lowerNoPunct(assumption)}.`],
+          ["calm", "That's a very reasonable assumption. Which is exactly why I'd like to poke it a little."],
+        ]
+      : [
+          ["think", "Maybe. What would have to be true for that to hold?"],
+          ["calm", "Don't answer too quickly."],
+        ],
+    [
+      ["idea", "There's another way of looking at this."],
+      ["explain", `Perhaps the product isn't "${nickname(idea)}" itself. Perhaps it's whatever changes for the person once it works. What changes for them?`],
+    ],
+    [
+      ["listen", "Hmm. That's interesting."],
+      ["calm", "There's something worth sitting with there."],
+    ],
+    [
+      ["think", "Suppose it works exactly as you hope."],
+      ["curious", "And then what happens — who actually behaves differently the next morning?"],
+    ],
+    [
+      ["sheepish", "I might be wrong about this, and it's a bit outside my expertise."],
+      ["think", `But before deciding anything, I'd want to understand ${unknown ? lowerNoPunct(unknown) : "who feels this problem most, and how often"}.`],
+    ],
+    [
+      ["hmm", "Who loses something if this works?"],
+      ["explain", "People rarely resist a good idea. They resist what it costs them."],
+    ],
+    [
+      ["surprised", "Oh. I hadn't thought about it that way."],
+      ["point", "Ah. Now we're getting somewhere."],
+    ],
+  ];
+  return { messages: remy(beats[turn % beats.length]) };
+}
+
+function remyFarewell(): ChatMessage[] {
+  return remy([["warm", "Go on. And don't answer the big question too quickly. ☕"]]);
+}
+
 // ---- Conclusion (Before / After + evidence deltas) ------------------------
 
 function evidence(
@@ -377,10 +554,24 @@ function conclude(persona: PersonaDefinition, idea: IdeaSnapshot, messages: Chat
       base.dimensionUpdates = [{ dimension: "user_need", state: "weak", note: "Plausible from your account; untested with real people." }];
       break;
     case "mentor":
-      base.after = `You have a candidate wedge for "${s}", but distribution — how the first users find it — is the open question.`;
-      base.changes = ["Identified a possible wedge", "Flagged distribution as the likely bottleneck"];
-      base.newUnknowns = ["How would the first ten users actually discover this?"];
-      base.dimensionUpdates = [{ dimension: "differentiation", state: "weak" }];
+      base.after = `You're seeing "${s}" a little differently: the open question is less about the product and more about what has to be true about the people who'd use it.`;
+      base.changes = [
+        "Remy found an assumption hiding underneath the idea",
+        "Looked past the first-order benefit to what happens next",
+        "Separated what's worth researching from what's worth guessing",
+      ];
+      base.newAssumptions = ["The people you have in mind will change their behaviour once this exists."];
+      base.newUnknowns = ["What has to be true about the people who'd use this for it to work?"];
+      base.newEvidence = [
+        evidence(
+          `You can say what changes for the person once this works — a sharper framing, though it's your reasoning, not outside proof.`,
+          "ai_inference",
+          "neutral",
+          "user_need",
+          persona.id,
+        ),
+      ];
+      base.dimensionUpdates = [{ dimension: "user_need", state: "weak", note: "Clearer framing; behaviour change still untested." }];
       break;
     case "end_user":
       base.after = `From a simulated user's day, "${s}" only earns a place if it removes a frequent, real friction — and that frequency is still unproven.`;
@@ -526,7 +717,14 @@ export function runFallback(req: ConverseRequest): ConverseResponse {
   if (persona.research) {
     notices.push("Live web research is not configured — external claims are marked Unknown rather than guessed.");
   }
-  const group = Boolean(persona.cast?.length);
+  const cast = persona.cast ?? [];
+  // One person, in person (Remy at the café).
+  if (cast.length === 1 && req.action !== "conclude") {
+    if (req.action === "open") return { messages: remyOpen(persona, req.idea), live: false, researched: false, notices };
+    if (req.action === "farewell") return { messages: remyFarewell(), live: false, researched: false, notices };
+    return { ...remyReply(persona, req.idea, req.messages), live: false, researched: false, notices };
+  }
+  const group = cast.length > 1;
   if (req.action === "open") {
     const messages = group ? buddyOpen(req.idea) : openerLines(persona, req.idea);
     return { messages, live: false, researched: false, notices };

@@ -48,6 +48,18 @@ export function recommendNext(idea: Idea): Recommendation {
     pool.find((p) => p.focusDimensions.includes(dimension)) ||
     pool[0];
 
+  // After the gut check from your friends (or when the evidence pulls both ways),
+  // a broad, experienced perspective helps before the specialists: Remy.
+  const mentor = byId("mentor");
+  const ended = idea.conversations.filter((c) => c.endedAt).length;
+  const openAssumptions = idea.assumptions.filter((a) => !a.tested).length;
+  const wantsPerspective =
+    mentor &&
+    !visited.has(mentor.id) &&
+    !noConversationsYet &&
+    (ended === 1 || idea.dimensions[dimension].state === "contradictory" || openAssumptions >= 5);
+  if (wantsPerspective) primary = mentor;
+
   // If already visited and there's an unvisited good option, nudge onward.
   if (visited.has(primary.id)) {
     const fresh = pool.find(
@@ -56,7 +68,7 @@ export function recommendNext(idea: Idea): Recommendation {
     if (fresh) primary = fresh;
   }
 
-  const reason = reasonFor(idea, dimension, label);
+  const reason = wantsPerspective ? mentorReason(idea, dimension, label) : reasonFor(idea, dimension, label);
 
   const alternates = pool
     .filter((p) => p.id !== primary.id)
@@ -90,4 +102,14 @@ function reasonFor(idea: Idea, dimension: DimensionKey, label: string): string {
     default:
       return `${label} is the wobbliest part of the picture at the moment.`;
   }
+}
+
+function mentorReason(idea: Idea, dimension: DimensionKey, label: string): string {
+  if (idea.dimensions[dimension].state === "contradictory") {
+    return `The evidence on ${label.toLowerCase()} is pulling both ways. Remy's good at that: often it's the question that's off, not the answer. ☕`;
+  }
+  if (idea.conversations.filter((c) => c.endedAt).length === 1) {
+    return `You've had the gut check from Kai and Maya. Before the specialists, Remy's good at the question underneath: what has to be true about the people involved. ☕`;
+  }
+  return `There are a lot of untested assumptions stacked up. Remy's good at finding the one hiding underneath the others. ☕`;
 }

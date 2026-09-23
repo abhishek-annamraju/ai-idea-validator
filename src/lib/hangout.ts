@@ -1,11 +1,12 @@
 /**
- * The hangout stage: Kai and Maya are in the room with you, not texting. This
- * module holds the pure logic behind it — who's speaking, what's in each
- * person's speech bubble, and the face everyone wears right now (including how
- * the listener *reacts* to whoever is talking) — plus spoken-pace timing.
+ * The in-person stage: Kai and Maya in your living room, or Remy at the café,
+ * in the room with you, not texting. This module holds the pure logic behind
+ * it — who's speaking, what's in each person's speech bubble, and the face
+ * everyone wears right now (including how a listener *reacts* to whoever is
+ * talking) — plus spoken-pace timing.
  */
 
-import { isExpression, type Expression } from "./buddies";
+import { CAST_BY_ID, hasFace, isExpression, type Expression } from "./buddies";
 import type { ChatMessage } from "./types";
 
 /** How the listener's face responds to the speaker's expression. */
@@ -77,19 +78,15 @@ const REACTIONS: Record<string, Partial<Record<Expression, Expression>>> = {
 };
 
 const RESTING: Record<string, Expression> = { kai: "chill", maya: "dreamy" };
-/** Faces while they mull over what you said. */
-const PONDERING: Record<string, Expression> = { kai: "hmm", maya: "think" };
-/** Faces while you're mid-sentence: they're listening, not waiting to talk. */
-const LISTENING: Record<string, Expression> = { kai: "sip", maya: "dreamy" };
 
-export function reactionFace(listener: string, speakerEmotion: string | undefined): Expression {
+export function reactionFace(listener: string, speakerEmotion: string | undefined): string {
   const e = isExpression(speakerEmotion) ? speakerEmotion : "grin";
-  return REACTIONS[listener]?.[e] ?? RESTING[listener] ?? "grin";
+  return REACTIONS[listener]?.[e] ?? RESTING[listener] ?? CAST_BY_ID[listener]?.moods.usual ?? "grin";
 }
 
 export interface CastOnStage {
   id: string;
-  face: Expression;
+  face: string;
   /** This person's lines in the current exchange (since you last spoke), newest last, ≤2. */
   lines: ChatMessage[];
   /** They said the most recent line. */
@@ -127,12 +124,14 @@ export function stageState(
   const cast = castIds.map((id): CastOnStage => {
     const lines = spoken.filter((m) => m.speaker === id).slice(-2);
     const speaking = Boolean(latest && latest.speaker === id);
-    let face: Expression;
-    if (opts.awaiting) face = PONDERING[id] ?? "think";
-    else if (opts.userTyping) face = LISTENING[id] ?? "sip";
-    else if (lastLine?.speaker === id) face = isExpression(lastLine.emotion) ? lastLine.emotion : "grin";
+    const moods = CAST_BY_ID[id]?.moods ?? { usual: "grin", pondering: "think", listening: "sip", greeting: "wave" };
+    let face: string;
+    // mulling over what you said; listening while you type (not waiting to talk)
+    if (opts.awaiting) face = moods.pondering;
+    else if (opts.userTyping) face = moods.listening;
+    else if (lastLine?.speaker === id) face = hasFace(id, lastLine.emotion) ? lastLine.emotion : moods.usual;
     else if (lastLine) face = reactionFace(id, lastLine.emotion);
-    else face = "wave";
+    else face = moods.greeting;
     return { id, face, lines, speaking, thinking: opts.awaiting };
   });
 

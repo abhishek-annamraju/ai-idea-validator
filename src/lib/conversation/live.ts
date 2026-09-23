@@ -2,11 +2,11 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod/v4";
 import { getPersona, UNIVERSAL_RULES, type PersonaDefinition } from "../personas";
 import { applyTurnShape, pickTurnShape, turnDirection } from "./turnShape";
-import { BUDDY_CAST, CAST_BY_ID, EXPRESSIONS, EXPRESSION_NAMES, inferExpression, isExpression } from "../buddies";
+import { BUDDY_CAST, CAST_BY_ID, EXPRESSIONS, EXPRESSION_NAMES, hasFace, inferFace } from "../buddies";
 import { completeJSON, completeText } from "../ai/claude";
 import { uid, now } from "../id";
 import { DIMENSIONS, type ChatMessage, type DimensionKey, type InvestigationResult } from "../types";
-import type { ConverseRequest, ConverseResponse, IdeaSnapshot } from "./contract";
+import type { ConversationSuggestion, ConverseRequest, ConverseResponse, IdeaSnapshot } from "./contract";
 import { runFallback } from "./fallback";
 
 /**
@@ -89,7 +89,7 @@ function toBubbles(text: string): ChatMessage[] {
 }
 
 /** Added to the system prompt when you're heading off and they say goodbye. */
-const FAREWELL_DIRECTION = `[Stage direction: the user is heading off now to meet their mentor, so this is goodbye for today. Say a short, warm goodbye in character, with one last parting thought about the idea (a nudge or a question worth taking to the mentor, never a verdict). Use emojis like 👋 🫶 ✨. Keep it to one short line each.]`;
+const FAREWELL_DIRECTION = `[Stage direction: the user is heading off now to meet their mentor, Remy, so this is goodbye for today. Say a short, warm goodbye in character, with one last parting thought about the idea (a nudge or a question worth taking to the mentor, never a verdict). Use emojis like 👋 🫶 ✨. Keep it to one short line each.]`;
 
 // ---- Single persona ---------------------------------------------------------
 
@@ -120,9 +120,11 @@ export const GroupBurst = z.object({
   ),
 });
 
-/** Clamp a model burst to real cast members, known faces and 2–4 non-empty lines. */
-export function normalizeBurst(lines: z.infer<typeof GroupBurst>["lines"]): ChatMessage[] {
-  const ids = BUDDY_CAST.map((c) => c.id);
+/** Clamp a model burst to real cast members, their own faces and 1–4 non-empty lines. */
+export function normalizeBurst(
+  lines: z.infer<typeof GroupBurst>["lines"],
+  ids: string[] = BUDDY_CAST.map((c) => c.id),
+): ChatMessage[] {
   let previous = "";
   return lines
     .map((l) => ({ ...l, text: l.text.trim() }))
@@ -138,7 +140,7 @@ export function normalizeBurst(lines: z.infer<typeof GroupBurst>["lines"]): Chat
         role: "persona" as const,
         content: l.text,
         speaker,
-        emotion: isExpression(face) ? face : inferExpression(l.text),
+        emotion: hasFace(speaker, face) ? face : inferFace(speaker, l.text),
         createdAt: now(),
       };
     });
@@ -195,6 +197,118 @@ async function groupTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ch
   });
   const lines = applyTurnShape(normalizeBurst(burst?.lines ?? []), shape);
   return lines.length ? lines : null;
+}
+
+// ---- One person, in person (Remy at the café) -------------------------------
+
+export const SoloBurst = z.object({
+  lines: z.array(
+    z.object({
+      emotion: z.string().describe("one of the listed faces"),
+      text: z.string().describe("one thing said out loud: a sentence or two"),
+    }),
+  ),
+  referTo: z
+    .string()
+    .describe('persona id of someone who would genuinely help more with the question on the table right now, or "" (usually "")'),
+  stoppingPoint: z.boolean().describe("true only when the conversation is clearly circling / at diminishing returns"),
+});
+
+/** A character sheet, rendered for the model. */
+function profileText(p: PersonaDefinition): string {
+  const pr = p.profile;
+  if (!pr) return "";
+  const list = (xs: string[]) => xs.map((x) => `- ${x}`).join("\n");
+  return [
+    `Who you are: ${pr.description}`,
+    `Personality:\n${list(pr.personality)}`,
+    `What you're good at:\n${list(pr.expertise)}`,
+    `What you are NOT:\n${list(pr.limitations)}`,
+    `How you converse:\n${list(pr.conversationalStyle)}`,
+    `Signature behaviours:\n${list(pr.signatureBehaviors)}`,
+    pr.signaturePhrases?.length &&
+      `Phrases you use naturally and sparingly (never mechanically, never several in one turn): ${pr.signaturePhrases.map((x) => `"${x}"`).join(" · ")}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+function referralText(p: PersonaDefinition): string {
+  if (!p.referrals?.length) return "";
+  const names = p.referrals
+    .map((r) => {
+      const who = getPersona(r.personaId);
+      return who ? `- "${r.question}" → ${who.name} (id "${who.id}")` : "";
+    })
+    .filter(Boolean)
+    .join("\n");
+  return `When another perspective would genuinely help more (don't force it, and never push the user to switch):\n${names}
+If the question on the table really belongs to one of them, say so in your own words ("I think we've reached the edge of what my general experience can tell you here." / "That's a research question, not a memory question.") and set referTo to that id. Otherwise referTo is "".
+There is no timer and no fixed length. If you're clearly circling the same question and more guessing won't teach much, say so gently ("I think we're starting to circle the same question." / "Another five minutes of us guessing probably won't teach us much.") and set stoppingPoint to true. The user can always keep talking.`;
+}
+
+function soloSystem(p: PersonaDefinition, idea: IdeaSnapshot, castId: string): string {
+  const c = CAST_BY_ID[castId];
+  const faces = Object.entries(c.faces)
+    .map(([f, when]) => `- ${f}: ${when}`)
+    .join("\n");
+  return [
+    `You are ${c.name}, speaking in person with the user. ${p.environment.description}`,
+    p.systemPrompt,
+    profileText(p),
+    referralText(p),
+    `How to write this turn:
+- What you say out loud, as 1–4 short lines (each a sentence or two). Often just one or two. Pauses and reactions count ("Hmm." / "Ah.").
+- React to what the user actually said; reference their words.
+- At most ONE question in the whole turn, and often none.
+- Stage directions only as a word or two in asterisks, rarely (*small smile*).`,
+    `For every line, pick the face that fits its beat (vary them):\n${faces}`,
+    UNIVERSAL_RULES,
+    `Where the universal rules and your character differ on style, follow your character: you're speaking, not texting, so at most one calm emoji now and then (☕ 🙂), and dry wit instead of sarcasm.`,
+    "The idea being discussed (from the notes the user shared with you):\n" + ideaContext(idea),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** Keep a suggestion only if it names someone this persona can actually refer to. */
+export function normalizeSuggestion(
+  p: PersonaDefinition,
+  referTo: string,
+  stoppingPoint: boolean,
+): ConversationSuggestion | undefined {
+  const id = referTo.trim().toLowerCase();
+  const referral = p.referrals?.find((r) => r.personaId === id);
+  if (referral && getPersona(referral.personaId)) return { kind: "refer", personaId: referral.personaId, reason: referral.question };
+  if (stoppingPoint) return { kind: "pause", reason: "We're starting to circle the same question." };
+  return undefined;
+}
+
+async function soloStageTurn(
+  p: PersonaDefinition,
+  req: ConverseRequest,
+): Promise<{ messages: ChatMessage[]; suggestion?: ConversationSuggestion } | null> {
+  const castId = p.cast![0];
+  const opening =
+    "[Stage direction: the user just walked into the café and sat down with you. You've already read the notes they shared (see the idea context), so don't ask what the idea is. Greet them warmly and briefly, then open naturally: no questionnaire, no verdict.]";
+  const farewell =
+    req.action === "farewell"
+      ? "\n\n[Stage direction: the user has to go now. Say a short, warm goodbye with one parting thought worth carrying (a question, never a verdict).]"
+      : "";
+  const burst = await completeJSON({
+    system: soloSystem(p, req.idea, castId) + farewell,
+    messages: toApiMessages(req.action === "open" ? [] : req.messages, opening),
+    schema: SoloBurst,
+    maxTokens: 1500,
+    effort: "low",
+  });
+  const lines = normalizeBurst(
+    (burst?.lines ?? []).map((l) => ({ ...l, speaker: castId })),
+    [castId],
+  );
+  if (!lines.length) return null;
+  const suggestion = req.action === "reply" ? normalizeSuggestion(p, burst?.referTo ?? "", Boolean(burst?.stoppingPoint)) : undefined;
+  return { messages: lines, suggestion };
 }
 
 // ---- Wrap-up ----------------------------------------------------------------
@@ -311,13 +425,17 @@ async function concludeLive(p: PersonaDefinition, req: ConverseRequest): Promise
 export async function runLive(req: ConverseRequest): Promise<ConverseResponse> {
   const persona = getPersona(req.personaId);
   if (!persona) return runFallback(req);
-  const group = Boolean(persona.cast?.length);
+  const cast = persona.cast ?? [];
 
   if (req.action === "conclude") {
     const result = await concludeLive(persona, req);
     return result ? { result, live: true, researched: false } : runFallback(req);
   }
 
-  const messages = group ? await groupTurn(persona, req) : await singleTurn(persona, req);
+  if (cast.length === 1) {
+    const turn = await soloStageTurn(persona, req);
+    return turn ? { ...turn, live: true, researched: false } : runFallback(req);
+  }
+  const messages = cast.length ? await groupTurn(persona, req) : await singleTurn(persona, req);
   return messages ? { messages, live: true, researched: false } : runFallback(req);
 }

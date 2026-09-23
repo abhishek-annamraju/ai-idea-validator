@@ -1,9 +1,11 @@
 /**
- * The close-buddies cast: two friends who come over to your place to talk your
- * idea through — Kai, the sceptical chef (your gut check), and Maya, the sharp
- * analyst (your bullshit detector). Nex stays the investigator. Each line they
- * say carries a facial expression, drawn from one shared vocabulary so the model
- * (or the offline engine) can pick the right face for the moment.
+ * The people you meet in person. The close-buddies cast: two friends who come
+ * over to your place to talk your idea through — Kai, the sceptical chef (your
+ * gut check), and Maya, the sharp analyst (your bullshit detector). And Remy,
+ * your mentor, waiting for you at the café. Nex stays the investigator. Each
+ * line they say carries a facial expression from that person's own set of faces
+ * (Kai and Maya share one vocabulary; Remy has his own), so the model (or the
+ * offline engine) can pick the right face for the moment.
  */
 
 export interface CastMember {
@@ -23,6 +25,19 @@ export interface CastMember {
   emoji: string;
   /** How they write texts (for messages on your phone). */
   texting: string;
+  /** The faces this person has (name → when it fits). Sprites live at /buddies/<id>/<face>.webp. */
+  faces: Record<string, string>;
+  /** Faces for the moments between lines. */
+  moods: {
+    /** Fallback when a line comes with no usable face. */
+    usual: string;
+    /** Mulling over what you just said. */
+    pondering: string;
+    /** Listening while you're mid-sentence. */
+    listening: string;
+    /** Saying hello. */
+    greeting: string;
+  };
 }
 
 export const BUDDY_CAST: CastMember[] = [
@@ -45,6 +60,10 @@ export const BUDDY_CAST: CastMember[] = [
     emoji: "🍳",
     texting:
       "Casual and dry. Short lines, mostly lowercase is fine. Teasing, a bit skeptical, clearly fond of you. Occasional 😄 🙄 👀. Never gushes.",
+    get faces() {
+      return EXPRESSIONS;
+    },
+    moods: { usual: "grin", pondering: "hmm", listening: "sip", greeting: "wave" },
   },
   {
     id: "maya",
@@ -65,12 +84,73 @@ export const BUDDY_CAST: CastMember[] = [
     emoji: "📊",
     texting:
       "Warm, encouraging and perceptive. Picks up on the one thing worth talking about. Friendly punctuation, the odd 😊 or ✨. Never over the top.",
+    get faces() {
+      return EXPRESSIONS;
+    },
+    moods: { usual: "grin", pondering: "think", listening: "dreamy", greeting: "wave" },
   },
 ];
 
-export const CAST_BY_ID: Record<string, CastMember> = Object.fromEntries(
-  BUDDY_CAST.map((c) => [c.id, c]),
-);
+/** Remy's faces: an older, calmer range than the buddies'. */
+export const REMY_FACES = {
+  listen: "chin in hand, listening warmly, letting you talk",
+  think: "hand on chin, turning something over",
+  curious: "adjusting his glasses: 'now that's interesting' / noticing something",
+  idea: "finger up: 'there's another way of looking at this' / a reframe",
+  explain: "open hands: laying out a thought, an analogy or a small story",
+  point: "a wink and a point: 'exactly' / 'now we're cooking' / you found it",
+  hmm: "arms folded, gently unconvinced: 'I wouldn't conclude that yet'",
+  shrug: "'I don't know' / 'I might be wrong' / 'that's outside my expertise'",
+  sheepish: "chuckling at himself, conceding a point, self-deprecating humour",
+  laugh: "genuinely amused, dry wit landing",
+  surprised: "'oh!' — you said something he didn't expect or changed his mind",
+  calm: "eyes closed, palms together: 'give that one a minute' / 'don't answer too quickly'",
+  warm: "hand on heart: kind, encouraging, 'that matters'",
+  thumbsup: "approving: 'good', 'yes, that's it'",
+  cheer: "delighted for you: 'ah, now we're getting somewhere'",
+} as const;
+
+/** Your mentor, already at the café when you arrive. */
+export const REMY: CastMember = {
+  id: "remy",
+  name: "Remy",
+  occupation: "mentor",
+  role: "the questions underneath the questions",
+  vibe:
+    "In his early sixties. A worldly generalist, not an industry specialist: he's been an entrepreneur, worked in government and across all kinds of organisations, and has followed technology, AI, economics, geopolitics and the startup world closely for years. He reads widely and enjoys people. Calm, extremely thoughtful, curious, warm, patient, humble, quietly confident, with a dry, subtle wit (never sarcastic toward you). His strength is breadth, experience, pattern recognition, good questions and second-order thinking. His question: \"What are we assuming about the person who would use it?\"",
+  sayings: [
+    "Alright. Tell me how you're seeing it.",
+    "What's the assumption hiding underneath that?",
+    "And then what happens?",
+    "Maybe. What would have to be true?",
+    "There's another way of looking at this.",
+    "I wouldn't conclude that yet.",
+    "Don't answer too quickly.",
+    "Ah. Now we're getting somewhere.",
+    "That's a research question, not a memory question.",
+    "Possible and desirable are different words.",
+  ],
+  token: "amber",
+  emoji: "☕",
+  texting:
+    "Warm, calm and brief. Plain words, no jargon. Proper sentences but relaxed. One friendly emoji per text (🙂 ☕ 👋). Suggests meeting in person, over coffee at the café.",
+  faces: REMY_FACES,
+  moods: { usual: "listen", pondering: "think", listening: "listen", greeting: "warm" },
+};
+
+/** Everyone you can meet in person. */
+export const CAST: CastMember[] = [...BUDDY_CAST, REMY];
+
+export const CAST_BY_ID: Record<string, CastMember> = Object.fromEntries(CAST.map((c) => [c.id, c]));
+
+/** The face names a cast member can wear. */
+export function faceNames(id: string): string[] {
+  return Object.keys(CAST_BY_ID[id]?.faces ?? EXPRESSIONS);
+}
+
+export function hasFace(id: string, face: unknown): face is string {
+  return typeof face === "string" && Boolean(CAST_BY_ID[id]) && face in CAST_BY_ID[id].faces;
+}
 
 /** Expression vocabulary, with guidance on WHEN each face fits. */
 export const EXPRESSIONS = {
@@ -115,7 +195,7 @@ export function isExpression(v: unknown): v is Expression {
 
 export function buddySprite(speaker: string | undefined, emotion: string | undefined): string {
   const who = speaker && CAST_BY_ID[speaker] ? speaker : "kai";
-  const face = isExpression(emotion) ? emotion : "grin";
+  const face = hasFace(who, emotion) ? emotion : CAST_BY_ID[who].moods.usual;
   return `/buddies/${who}/${face}.webp`;
 }
 
@@ -137,4 +217,40 @@ export function inferExpression(text: string): Expression {
   if (/(yeah|agree|nice|👍|good point)/.test(t)) return "thumbsup";
   if (/\?\s*$/.test(t.trim())) return "think";
   return "grin";
+}
+
+/** The buddies' expression → the nearest face Remy has. */
+const TO_REMY: Partial<Record<Expression, keyof typeof REMY_FACES>> = {
+  laugh: "laugh",
+  surprised: "surprised",
+  amazed: "surprised",
+  idea: "idea",
+  point: "point",
+  sideeye: "hmm",
+  annoyed: "hmm",
+  nervous: "hmm",
+  cheer: "cheer",
+  hype: "cheer",
+  smug: "point",
+  awkward: "sheepish",
+  love: "warm",
+  hug: "warm",
+  nerd: "explain",
+  thumbsup: "thumbsup",
+  think: "think",
+  hmm: "think",
+  confused: "curious",
+  dreamy: "listen",
+  grin: "listen",
+};
+
+/** Best-effort face for a line from a given cast member. */
+export function inferFace(speaker: string, text: string): string {
+  if (speaker !== "remy") return inferExpression(text);
+  if (/\b(i don'?t know|not sure|i might be wrong|outside my (area|expertise)|beats me)\b/i.test(text)) return "shrug";
+  if (/(give (that|it) a (minute|moment)|don'?t answer too quickly|sit with)/i.test(text)) return "calm";
+  if (/(another way of looking|let'?s turn that around|perhaps you'?re (really|actually) (selling|building))/i.test(text)) return "idea";
+  if (/(now we'?re (getting somewhere|cooking)|exactly)/i.test(text)) return "point";
+  if (/(i wouldn'?t conclude|dangerous word|maybe\.)/i.test(text)) return "hmm";
+  return TO_REMY[inferExpression(text)] ?? "listen";
 }

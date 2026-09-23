@@ -3,27 +3,32 @@
 import { useEffect, useMemo, useState } from "react";
 import { Nex } from "@/components/Companion";
 import { Inline, prefersReducedMotion, parseInline } from "@/components/ChatBits";
-import { CAST_BY_ID, EXPRESSION_NAMES, buddySprite } from "@/lib/buddies";
+import { CAST_BY_ID, buddySprite, faceNames } from "@/lib/buddies";
 import { speakDuration, stageState, type CastOnStage } from "@/lib/hangout";
 import { token } from "@/lib/palette";
 import type { ChatMessage } from "@/lib/types";
 
 /**
- * Kai and Maya, in the room with you. No chat log, no "typing…": they're big,
- * they talk in speech bubbles, their faces change with what they say, and the
- * one who isn't talking reacts to the one who is.
+ * The people you're with, in the room with you: Kai and Maya on your sofa, or
+ * Remy across the café table. No chat log, no "typing…": they're big, they talk
+ * in speech bubbles, their faces change with what they say, and whoever isn't
+ * talking reacts to whoever is.
  */
 export function HangoutStage({
   castIds,
   visible,
   awaiting,
   userTyping,
+  place = "your living room",
 }: {
   castIds: string[];
   visible: ChatMessage[];
   awaiting: boolean;
   userTyping: boolean;
+  /** Where you are, for screen readers. */
+  place?: string;
 }) {
+  const solo = castIds.length === 1;
   const stage = stageState(castIds, visible, { awaiting, userTyping });
   const latestLines = stage.cast
     .flatMap((c) => c.lines)
@@ -34,11 +39,11 @@ export function HangoutStage({
 
   // Warm the cache with every face so expression changes never flash.
   useEffect(() => {
-    for (const id of castIds) for (const e of EXPRESSION_NAMES) new Image().src = buddySprite(id, e);
+    for (const id of castIds) for (const e of faceNames(id)) new Image().src = buddySprite(id, e);
   }, [castIds]);
 
   return (
-    <section aria-label={`${names}, hanging out in your living room`} className="relative">
+    <section aria-label={`${names}, with you at ${place}`} className="relative">
       {/* Nex, off to the side with a notebook */}
       <div className="absolute right-0 top-0 z-20 flex items-center gap-1.5 rounded-full bg-paper/85 py-1 pl-1 pr-3 text-xs text-navy/70 shadow-card backdrop-blur">
         <Nex size={34} emotion={awaiting ? "think" : "nerd"} float={false} />
@@ -50,7 +55,7 @@ export function HangoutStage({
       {/* Screen readers hear each line as it's said. */}
       <p className="sr-only" aria-live="polite">
         {awaiting
-          ? `${names} are thinking it over.`
+          ? `${names} ${solo ? "is" : "are"} thinking it over.`
           : newest
             ? `${CAST_BY_ID[newest.speaker ?? ""]?.name ?? "Someone"}: ${newest.content}`
             : ""}
@@ -68,17 +73,20 @@ export function HangoutStage({
             key={m.id}
             message={m}
             active={m === newest}
-            tail={castIds.indexOf(m.speaker ?? "") === 0 ? "left" : "right"}
+            tail={solo ? "center" : castIds.indexOf(m.speaker ?? "") === 0 ? "left" : "right"}
             compact
           />
         ))}
       </div>
 
-      <div className="relative grid grid-cols-2 items-end gap-3 sm:gap-10 sm:pt-12">
+      <div className={`relative grid items-end gap-3 sm:gap-10 sm:pt-12 ${solo ? "grid-cols-1" : "grid-cols-2"}`}>
         {stage.cast.map((c) => (
           <div key={c.id} className="flex min-w-0 flex-col items-center justify-end">
             {/* Wider screens: a bubble over each head */}
-            <div className="mb-3 hidden w-full max-w-[400px] flex-col items-center gap-2 sm:flex" aria-hidden>
+            <div
+              className={`mb-3 hidden w-full flex-col items-center gap-2 sm:flex ${solo ? "max-w-[620px]" : "max-w-[400px]"}`}
+              aria-hidden
+            >
               {c.lines.map((m, i) => (
                 <SpeechBubble
                   key={m.id}
@@ -89,7 +97,7 @@ export function HangoutStage({
                 />
               ))}
             </div>
-            <Figure member={c} />
+            <Figure member={c} large={solo} />
           </div>
         ))}
       </div>
@@ -100,9 +108,13 @@ export function HangoutStage({
         </p>
       )}
 
-      {/* What you said — they're answering you, so it stays in view (between them, on wider screens) */}
+      {/* What you said — they're answering you, so it stays in view (between them, or beside them, on wider screens) */}
       {stage.lastUser && (
-        <div className="pointer-events-none absolute bottom-16 left-1/2 hidden w-[30%] -translate-x-1/2 justify-center sm:flex">
+        <div
+          className={`pointer-events-none absolute hidden justify-center sm:flex ${
+            solo ? "bottom-24 right-0 w-[30%]" : "bottom-16 left-1/2 w-[30%] -translate-x-1/2"
+          }`}
+        >
           <YouBubble text={stage.lastUser.content} dim={latestLines.length > 0} />
         </div>
       )}
@@ -123,7 +135,7 @@ function YouBubble({ text, dim }: { text: string; dim: boolean }) {
   );
 }
 
-function Figure({ member }: { member: CastOnStage }) {
+function Figure({ member, large = false }: { member: CastOnStage; large?: boolean }) {
   const c = CAST_BY_ID[member.id];
   const t = token(c?.token ?? "stone");
   return (
@@ -140,7 +152,9 @@ function Figure({ member }: { member: CastOnStage }) {
           src={buddySprite(member.id, member.face)}
           alt={`${c?.name ?? "Buddy"} looking ${member.face}`}
           draggable={false}
-          className="relative z-10 h-[150px] w-auto max-w-full animate-pop object-contain drop-shadow-[0_10px_18px_rgba(23,32,42,0.25)] sm:h-[clamp(140px,24vh,240px)]"
+          className={`relative z-10 w-auto max-w-full animate-pop object-contain drop-shadow-[0_10px_18px_rgba(23,32,42,0.25)] ${
+            large ? "h-[200px] sm:h-[clamp(180px,32vh,320px)]" : "h-[150px] sm:h-[clamp(140px,24vh,240px)]"
+          }`}
         />
         {member.thinking && <ThoughtCloud />}
       </div>
@@ -195,17 +209,17 @@ function SpeechBubble({
   message: ChatMessage;
   active: boolean;
   faded?: boolean;
-  tail: "down" | "left" | "right";
+  tail: "down" | "left" | "right" | "center";
   compact?: boolean;
 }) {
   const c = CAST_BY_ID[message.speaker ?? ""];
   const t = token(c?.token ?? "stone");
   const tailPos =
-    tail === "down" ? "left-1/2 -translate-x-1/2" : tail === "left" ? "left-8" : "right-8";
+    tail === "down" || tail === "center" ? "left-1/2 -translate-x-1/2" : tail === "left" ? "left-8" : "right-8";
   return (
     <div
       className={`relative w-fit max-w-full origin-bottom animate-bubblein rounded-3xl border-2 bg-paper px-4 py-2.5 text-ink shadow-lift transition-all duration-700 ease-out ${
-        tail === "right" ? "self-end" : tail === "left" ? "self-start" : ""
+        tail === "right" ? "self-end" : tail === "left" ? "self-start" : tail === "center" ? "self-center" : ""
       } ${
         faded
           ? "group/bubble z-10 cursor-default text-sm opacity-60 hover:scale-[1.02] hover:opacity-100 hover:shadow-lift"
