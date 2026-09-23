@@ -87,13 +87,16 @@ function toBubbles(text: string): ChatMessage[] {
   return bubbles.map((content) => ({ id: uid("m"), role: "persona" as const, content, createdAt: now() }));
 }
 
+/** Added to the system prompt when you're heading off and they say goodbye. */
+const FAREWELL_DIRECTION = `[Stage direction: the user is heading off now to meet their mentor, so this is goodbye for today. Say a short, warm goodbye in character, with one last parting thought about the idea (a nudge or a question worth taking to the mentor, never a verdict). Use emojis like 👋 🫶 ✨. Keep it to one short line each.]`;
+
 // ---- Single persona ---------------------------------------------------------
 
 async function singleTurn(p: PersonaDefinition, req: ConverseRequest): Promise<ChatMessage[] | null> {
   const opening =
     "[Stage direction: the user just walked in to talk through their idea with you. Open the conversation naturally, in character. If you're a simulated or research persona, say so honestly in one short clause.]";
   const text = await completeText({
-    system: systemFor(p, req.idea),
+    system: systemFor(p, req.idea) + (req.action === "farewell" ? `\n\n${FAREWELL_DIRECTION}` : ""),
     messages: toApiMessages(req.action === "open" ? [] : req.messages, opening),
     maxTokens: 1500,
     effort: "low",
@@ -175,8 +178,12 @@ Maya: I said you had one useful point.`,
 async function groupTurn(p: PersonaDefinition, req: ConverseRequest): Promise<ChatMessage[] | null> {
   const opening =
     "[Stage direction: Kai and Maya just arrived at the user's place — Kai waved from the door, Maya brought flowers and a box of something from Kai's kitchen. They're settling onto the sofa. They ALREADY KNOW the idea — the user told them about it (see the idea context), so don't ask what it is. Open by greeting and reacting to the idea itself: Kai's gut reaction, Maya's first read.]";
+  const farewell =
+    req.action === "farewell"
+      ? `\n\n${FAREWELL_DIRECTION} Both friends say goodbye: exactly one line each, faces like wave, hug, thumbsup or cheer.`
+      : "";
   const burst = await completeJSON({
-    system: groupSystem(p, req.idea),
+    system: groupSystem(p, req.idea) + farewell,
     messages: toApiMessages(req.action === "open" ? [] : req.messages, opening),
     schema: GroupBurst,
     maxTokens: 1500,

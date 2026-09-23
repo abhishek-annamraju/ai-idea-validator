@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod/v4";
 import { claudeAvailable, completeJSON } from "@/lib/ai/claude";
 import { sanitizeForExternal } from "@/lib/pii";
-import { fallbackMessage, getSender, laterPhrase, sanitizeMessage, type MessageSender } from "@/lib/messages";
+import { ensureEmoji, fallbackTexts, getSender, laterPhrase, sanitizeMessage, type MessageSender } from "@/lib/messages";
 import type { MessageTrigger } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -30,6 +30,8 @@ export interface MessagesRequest {
   };
   /** The most recent finished conversation, if any. */
   lastConversation?: { with: string; before: string; after: string; changes: string[] };
+  /** A conversation happening right now (e.g. your buddies are over), with what you've said so far. */
+  ongoing?: { with: string; youSaid: string[] };
   /** Why this person is worth talking to now (for the mentor). */
   reason?: string;
   /** Earlier texts in this thread, oldest first. */
@@ -59,28 +61,29 @@ const Output = z.object({
 
 const TRIGGER_BRIEF: Record<MessageTrigger, (req: MessagesRequest) => string> = {
   buddies_arrival: (r) =>
-    `The user just sent their idea to their two closest friends, who have both read it. Each friend sends ONE text: they've read it, a quick in-character first reaction to THIS idea (the skeptic teases or doubts one specific thing; the warm one notices the one thing most worth talking about), and that they're coming over ${laterPhrase(r.localHour)} to talk it through properly. Don't debate the idea by text; save that for in person. They may mention each other lightly (they've texted each other about it).`,
+    `The user just sent their idea to their two closest friends, who have both read it. Write their GROUP CHAT, turn by turn: 3 or 4 short texts, alternating between them (either can go first). Across the exchange they (a) react in character to THIS idea (the skeptic teases or doubts one specific thing; the warm one notices the thing most worth talking about), and (b) say clearly that they're coming over ${laterPhrase(r.localHour)} to talk it through (say those words, e.g. "coming over ${laterPhrase(r.localHour)}"). They can riff off each other's texts. Don't debate the idea by text; save that for in person.`,
   mentor_followup: (r) =>
-    `The user shared their notes with their mentor: the idea and where their thinking landed after talking it through with their friends. The mentor texts to suggest meeting, ideally tomorrow, because there's enough here for a useful conversation. Mention ONE specific open thread worth digging into (a question, not a verdict)${r.reason ? `. Why a mentor is useful now: ${r.reason}` : ""}.`,
+    `The user shared their notes with their mentor${r.ongoing ? ` (right now they're hanging out with ${r.ongoing.with}, talking the idea through)` : ""}. The mentor texts ONE message suggesting they meet, later today if they're free or else tomorrow, because there's enough here for a useful conversation. Mention ONE specific open thread worth digging into (a question, not a verdict)${r.reason ? `. Why a mentor is useful now: ${r.reason}` : ""}.`,
   mentor_confirm: () =>
-    `The user just replied to the mentor's offer to meet (their reply is the last text in the thread). The mentor confirms warmly and proposes a simple, specific plan, like coffee at a time tomorrow. One short text.`,
+    `The user just replied to the mentor's offer to meet (their reply is the last text in the thread). The mentor answers in ONE short text that fits the reply: if they're coming soon, "see you at the café" warmly; if tomorrow, propose a simple specific time.`,
   user_reply: () => `Reply briefly and naturally.`,
 };
 
 const SYSTEM = `You write the text messages (iMessage/WhatsApp style) that real people in the user's life send them about an idea the user is exploring. It must feel like "your friend actually texted you", not a notification.
 
 Rules:
-- Short and human, like a real text: usually 1–2 short bubbles, never more than 3 (separate bubbles with a blank line). Under 45 words per sender.
+- Short and human, like a real text: one or two short lines, never more than 3 bubbles in one text (separate bubbles with a blank line). Under 40 words per text.
+- EVERY text contains at least one emoji that fits the moment and the person (friends: 1–3 expressive ones like 👀 😏 🙄 😂 🍲 😊 ✨ 💡; mentor: one calm one like 🙂 ☕ 👋).
 - Write to the user as "you". Sound like the sender: follow their personality and texting style exactly.
 - Reference the actual idea naturally (in your own casual words, not the user's full pitch).
 - Never invent facts about the sender (no made-up jobs, stories, experiences, companies or numbers).
 - Never claim the sender did something they haven't. They have only read what the user shared (and, for the mentor, the user's notes). Nobody has researched, tested, or talked to customers.
 - Never include private details (names of other people, emails, phone numbers, addresses, links).
 - Never mention AI, agents, apps, systems, personas, simulations, prompts or anything behind the scenes. These are just people texting.
-- No corporate polish, no hashtags, no sign-offs like "Best,". Emojis sparingly, only where that person would use them.
+- No corporate polish, no hashtags, no sign-offs like "Best,". Emojis feel natural for that person (never a wall of them).
 - Plain text only. No markdown, no quotes around the message.
 
-Return one entry per requested sender, in the order given, using their exact senderId.`;
+Return the texts in the order they're sent, each with the exact senderId of who sends it.`;
 
 function describeSender(s: MessageSender): string {
   return `- senderId "${s.id}", saved in the user's phone as "${s.name}". Who they are: ${s.relationship} Personality: ${s.personality} Texting style: ${s.texting}`;
@@ -102,9 +105,8 @@ export async function POST(req: NextRequest) {
 
   const hour = Number.isFinite(body.localHour) ? Math.min(23, Math.max(0, Math.floor(body.localHour))) : 12;
   const fallback = (): GeneratedText[] =>
-    senders.map((s, i) => ({
-      senderId: s.id,
-      message: fallbackMessage(body.trigger, i, hour),
+    fallbackTexts(body.trigger, senders.map((s) => s.id), hour).map((t) => ({
+      ...t,
       tone: "casual",
       purpose: body.trigger.replace(/_/g, " "),
     }));
@@ -120,6 +122,8 @@ export async function POST(req: NextRequest) {
     `It's currently ${safe(body.localTime) || "daytime"} for the user.`,
     `THE IDEA (${body.idea.mode} idea): ${safe(body.idea.headline)}\nIn the user's words: "${safe(body.idea.pitch)}"\nCurrent understanding: ${safe(body.idea.understanding)}`,
     `Open questions:\n${list(body.idea.openQuestions)}\nUntested assumptions:\n${list(body.idea.openAssumptions)}`,
+    body.ongoing &&
+      `HAPPENING RIGHT NOW: the user is with ${safe(body.ongoing.with)}. Things the user has said there:\n${list(body.ongoing.youSaid)}`,
     conv &&
       `LATEST CONVERSATION (with ${safe(conv.with)}):\nBefore: ${safe(conv.before)}\nAfter: ${safe(conv.after)}\nWhat changed:\n${list(conv.changes)}`,
     body.thread?.length &&
@@ -139,18 +143,27 @@ export async function POST(req: NextRequest) {
     effort: "low",
   });
 
-  const backup = fallback();
-  const messages: GeneratedText[] = senders.map((s, i) => {
-    const got = out?.messages?.find((m) => m.senderId === s.id) ?? out?.messages?.[i];
-    const text = sanitizeMessage(got?.message);
-    if (!text) return backup[i];
-    return {
-      senderId: s.id,
-      message: text,
-      tone: (got?.tone || "casual").slice(0, 40),
-      purpose: (got?.purpose || body.trigger).slice(0, 80),
-    };
-  });
-  const live = messages.some((m, i) => m.message !== backup[i].message);
-  return NextResponse.json({ messages, live });
+  // Keep the model's order (it's a conversation), but only real senders, sanitised, each with an emoji.
+  const byId = new Map(senders.map((x) => [x.id, x]));
+  const group = senders.length > 1;
+  const texts: GeneratedText[] = [];
+  for (const m of out?.messages ?? []) {
+    const sender = byId.get(m.senderId);
+    const clean = sender ? sanitizeMessage(m.message) : null;
+    if (!sender || !clean) continue;
+    texts.push({
+      senderId: sender.id,
+      message: ensureEmoji(clean, sender),
+      tone: (m.tone || "casual").slice(0, 40),
+      purpose: (m.purpose || body.trigger).slice(0, 80),
+    });
+    if (texts.length >= (group ? 4 : 1)) break;
+  }
+  // A group chat needs both voices; the arrival must say when they're coming.
+  const everyoneSpoke = senders.every((x) => texts.some((t) => t.senderId === x.id));
+  const saysWhen = body.trigger !== "buddies_arrival" || texts.some((t) => /com(e|ing)|see you|tonight|evening|later/i.test(t.message));
+  if (!texts.length || (group && !everyoneSpoke) || !saysWhen) {
+    return NextResponse.json({ messages: fallback(), live: false });
+  }
+  return NextResponse.json({ messages: texts, live: true });
 }

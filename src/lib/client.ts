@@ -73,6 +73,7 @@ export async function generateMessages(req: {
   senderIds: string[];
   idea: { mode: string; headline: string; pitch: string; understanding: string; openQuestions: string[]; openAssumptions: string[] };
   lastConversation?: { with: string; before: string; after: string; changes: string[] };
+  ongoing?: { with: string; youSaid: string[] };
   reason?: string;
   thread: { from: string; content: string }[];
   localHour: number;
@@ -91,6 +92,7 @@ export async function generateMessages(req: {
         after: r(req.lastConversation.after),
         changes: req.lastConversation.changes.map(r),
       },
+      ongoing: req.ongoing && { ...req.ongoing, youSaid: req.ongoing.youSaid.map(r) },
       thread: req.thread.map((m) => ({ ...m, content: r(m.content) })),
     }),
   });

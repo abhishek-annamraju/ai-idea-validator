@@ -1,5 +1,6 @@
 "use client";
 
+import { Inline } from "@/components/ChatBits";
 import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -83,7 +84,9 @@ export default function ObservatoryPage() {
             <h1 className="font-display text-2xl font-semibold leading-tight text-ink sm:text-4xl">
               {idea.structure.headline}
             </h1>
-            <p className="mt-1 max-w-2xl text-navy/70">{idea.structure.understanding}</p>
+            <p className="mt-1 max-w-2xl text-navy/70 [&_strong]:text-ink">
+              <Inline text={idea.structure.understanding} />
+            </p>
           </div>
         </header>
 

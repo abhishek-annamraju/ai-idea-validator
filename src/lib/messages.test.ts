@@ -1,7 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
+  MENTOR_AFTER_TURNS,
   dueTrigger,
-  fallbackMessage,
+  ensureEmoji,
+  fallbackTexts,
+  hasEmoji,
   getSender,
   makeMessage,
   quickReplies,
@@ -142,12 +145,35 @@ describe("generated texts are sanitised before display", () => {
     expect(sanitizeMessage("An AI therapist? Bold. Coming over tonight 🙄")).toBeTruthy();
   });
 
-  it("falls back to something very short and generic", () => {
+  it("falls back to something very short and generic, turn by turn for a group", () => {
+    const seq = fallbackTexts("buddies_arrival", ["kai", "maya"], 14);
+    expect(seq.map((t) => t.senderId)).toEqual(["kai", "maya", "kai", "maya"]);
+    expect(seq.some((t) => /this evening/.test(t.message))).toBe(true);
     for (const t of ["buddies_arrival", "mentor_followup", "mentor_confirm"] as const) {
-      const f = fallbackMessage(t, 0, 14);
-      expect(f.length).toBeLessThan(120);
-      expect(sanitizeMessage(f)).toBe(f);
+      for (const f of fallbackTexts(t, t === "buddies_arrival" ? ["kai", "maya"] : ["mentor"], 14)) {
+        expect(f.message.length).toBeLessThan(120);
+        expect(sanitizeMessage(f.message)).toBe(f.message);
+        expect(hasEmoji(f.message)).toBe(true);
+      }
     }
-    expect(fallbackMessage("buddies_arrival", 0, 22)).toMatch(/tomorrow/);
+    expect(fallbackTexts("buddies_arrival", ["kai", "maya"], 23).some((t) => /tomorrow/.test(t.message))).toBe(true);
+  });
+
+  it("every text carries an emoji: a bare one gets the sender's go-to", () => {
+    expect(ensureEmoji("read it.", getSender("kai"))).toMatch(/🍳$/);
+    expect(ensureEmoji("read it 👀", getSender("kai"))).toBe("read it 👀");
+    expect(hasEmoji(ensureEmoji("Free tomorrow?", getSender("mentor")))).toBe(true);
+  });
+});
+
+describe("the mentor texts while your buddies are still over", () => {
+  it("after a couple of things you've said to them, not before", () => {
+    const talking = (n: number): ConversationRecord => ({
+      ...conv("buddies", false),
+      messages: Array.from({ length: n }, (_, i) => ({ id: `u${i}`, role: "user" as const, content: "x", createdAt: i })),
+    });
+    const base = { messages: [text("buddies", "kai", "buddies_arrival")] };
+    expect(dueTrigger(idea({ ...base, conversations: [talking(MENTOR_AFTER_TURNS - 1)] }))).toBeNull();
+    expect(dueTrigger(idea({ ...base, conversations: [talking(MENTOR_AFTER_TURNS)] }))?.trigger).toBe("mentor_followup");
   });
 });

@@ -136,3 +136,14 @@ describe("first suggestion", () => {
     expect(recommendNext(idea).primary.id).toBe("buddies");
   });
 });
+
+describe("saying goodbye", () => {
+  it("both buddies say one goodbye each, with emojis and a waving/hugging face", () => {
+    const res = runFallback(req("farewell", [user("Gotta go meet the mentor!", 1)]));
+    const lines = res.messages ?? [];
+    expect(lines.map((m) => m.speaker)).toEqual(["kai", "maya"]);
+    expect(lines.every((m) => /\p{Extended_Pictographic}/u.test(m.content))).toBe(true);
+    expect(lines.map((m) => m.emotion)).toEqual(["wave", "hug"]);
+  });
+});
+

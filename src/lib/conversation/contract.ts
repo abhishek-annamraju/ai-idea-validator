@@ -6,7 +6,8 @@ import type {
 
 /** Wire contract between the client, the API route, and the engines. */
 
-export type ConverseAction = "open" | "reply" | "conclude";
+/** "farewell": you're heading off (e.g. to meet the mentor) and they say goodbye. */
+export type ConverseAction = "open" | "reply" | "farewell" | "conclude";
 
 export interface ConverseRequest {
   action: ConverseAction;

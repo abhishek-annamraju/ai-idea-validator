@@ -81,6 +81,27 @@ const config: Config = {
           "15%, 45%, 75%": { transform: "translateX(-2px) rotate(-1.2deg)" },
           "30%, 60%, 90%": { transform: "translateX(2px) rotate(1.2deg)" },
         },
+        bob: {
+          "0%, 100%": { transform: "translateY(0)" },
+          "50%": { transform: "translateY(-5px)" },
+        },
+        dotbounce: {
+          "0%, 60%, 100%": { transform: "translateY(0)", opacity: "0.45" },
+          "30%": { transform: "translateY(-5px)", opacity: "1" },
+        },
+        puff: {
+          "0%, 100%": { transform: "scale(0.7)", opacity: "0.55" },
+          "50%": { transform: "scale(1.1)", opacity: "1" },
+        },
+        wiggle: {
+          "0%, 100%": { transform: "rotate(0deg)" },
+          "25%": { transform: "rotate(-12deg)" },
+          "75%": { transform: "rotate(10deg)" },
+        },
+        dropin: {
+          "0%": { opacity: "0", transform: "translate(-50%, -120%)" },
+          "100%": { opacity: "1", transform: "translate(-50%, 0)" },
+        },
         phoneup: {
           "0%": { opacity: "0", transform: "translateY(28%) rotate(-7deg) scale(0.7)" },
           "100%": { opacity: "1", transform: "translateY(0) rotate(0) scale(1)" },
@@ -101,6 +122,11 @@ const config: Config = {
         pop: "pop 0.35s ease-out backwards",
         bubblein: "bubblein 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards",
         buzz: "buzz 0.6s ease-in-out 2",
+        bob: "bob 2.2s ease-in-out infinite",
+        dotbounce: "dotbounce 1.1s ease-in-out infinite",
+        puff: "puff 1.6s ease-in-out infinite",
+        wiggle: "wiggle 1.8s ease-in-out infinite",
+        dropin: "dropin 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards",
         phoneup: "phoneup 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards",
       },
     },

@@ -252,6 +252,16 @@ function buddyOpen(idea: IdeaSnapshot): ChatMessage[] {
   return pick(variants, s.length).map(line);
 }
 
+/** You're off to meet the mentor: one goodbye each, with a parting nudge. */
+function buddyFarewell(idea: IdeaSnapshot): ChatMessage[] {
+  const s = nickname(idea);
+  const lines: Line[] = [
+    { speaker: "kai", emotion: "wave", text: `Go on then 👋 Ask them who'd actually pay for "${s}". Report back. 😏` },
+    { speaker: "maya", emotion: "hug", text: "Good luck! You've got this ✨ Tell us everything after 🫶" },
+  ];
+  return lines.map(line);
+}
+
 function buddyReply(idea: IdeaSnapshot, messages: ChatMessage[]): ChatMessage[] {
   const turn = Math.max(0, messages.filter((m) => m.role === "user").length - 1);
   const assumption = idea.openAssumptions[turn % Math.max(1, idea.openAssumptions.length)];
@@ -523,6 +533,12 @@ export function runFallback(req: ConverseRequest): ConverseResponse {
   }
   if (req.action === "reply") {
     const messages = group ? buddyReply(req.idea, req.messages) : replyLines(persona, req.idea, req.messages);
+    return { messages, live: false, researched: false, notices };
+  }
+  if (req.action === "farewell") {
+    const messages = group
+      ? buddyFarewell(req.idea)
+      : [msg("persona", "Good luck. Go get 'em 👋 Come back and tell me what you learn.")];
     return { messages, live: false, researched: false, notices };
   }
   // conclude

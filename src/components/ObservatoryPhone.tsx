@@ -5,12 +5,13 @@ import Link from "next/link";
 import { useIdeaStore } from "@/lib/store";
 import { generateMessages } from "@/lib/client";
 import { recommendNext } from "@/lib/recommend";
-import { callName, getPersona } from "@/lib/personas";
+import { callName, canonicalPersonaId, getPersona } from "@/lib/personas";
 import { prefersReducedMotion } from "@/components/ChatBits";
 import { token } from "@/lib/palette";
 import {
+  AUTO_OPEN_TRIGGERS,
   dueTrigger,
-  fallbackMessage,
+  fallbackTexts,
   getSender,
   makeMessage,
   quickReplies,
@@ -23,10 +24,14 @@ import {
 import type { Idea, InvestigationMessage } from "@/lib/types";
 
 /**
- * Your phone, resting on the desk in your Observatory. The people in your
- * investigation text you here: your buddies once they've read the idea, a
- * mentor after their visit. At rest it peeks up from the bottom edge; when
- * something arrives it buzzes and rises a little. Tap it to pick it up.
+ * Your phone. The people in your investigation text you here: your buddies
+ * once they've read the idea (turn by turn, and the phone picks itself up for
+ * that first time), the mentor while your buddies are still over, and so on.
+ *
+ * - "desk": resting on the Observatory desk, peeking up from the bottom edge.
+ * - "pocket": on conversation screens. Resting in the bottom-left corner on
+ *   wide screens, a small phone button on narrow ones, and an iOS-style banner
+ *   drops in whenever a text arrives.
  */
 
 const YOU: Pick<MessageSender, "id" | "name" | "type"> = { id: "you", name: "You", type: "you" };
@@ -40,8 +45,14 @@ function clock(ts: number) {
   return new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-/** Watches the journey and sends the next text when it's due. */
-function useMessageTriggers(idea: Idea): string | null {
+interface DeliveryHooks {
+  addMessages: (ideaId: string, m: InvestigationMessage[]) => void;
+  setPending: (t: string | null) => void;
+  autoOpen: (threadId: string) => void;
+}
+
+/** Watches the journey and sends the next texts when they're due. */
+function useMessageTriggers(idea: Idea, autoOpen: (threadId: string) => void): string | null {
   const addMessages = useIdeaStore((s) => s.addMessages);
   const [pendingThread, setPendingThread] = useState<string | null>(null);
   const plan = dueTrigger(idea);
@@ -50,7 +61,7 @@ function useMessageTriggers(idea: Idea): string | null {
   useEffect(() => {
     if (!plan || !key || inflight.has(key)) return;
     inflight.add(key);
-    void deliver(idea, plan, addMessages, setPendingThread).finally(() => inflight.delete(key));
+    void deliver(idea, plan, { addMessages, setPending: setPendingThread, autoOpen }).finally(() => inflight.delete(key));
     // `key` captures everything that matters: which idea, which moment in the journey.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
@@ -58,25 +69,22 @@ function useMessageTriggers(idea: Idea): string | null {
   return pendingThread;
 }
 
-async function deliver(
-  idea: Idea,
-  plan: TriggerPlan,
-  addMessages: (ideaId: string, m: InvestigationMessage[]) => void,
-  setPending: (t: string | null) => void,
-) {
+async function deliver(idea: Idea, plan: TriggerPlan, hooks: DeliveryHooks) {
   const now = new Date();
   const reduced = prefersReducedMotion();
   // Give the moment room: texts arrive a little after you land, not instantly.
-  const settle = reduced ? 0 : plan.trigger === "buddies_arrival" ? 2500 : plan.trigger === "mentor_followup" ? 3500 : 1800;
+  const settle = reduced ? 0 : plan.trigger === "buddies_arrival" ? 2200 : plan.trigger === "mentor_followup" ? 2500 : 1200;
   const started = Date.now();
 
   const ended = idea.conversations.filter((c) => c.endedAt && c.result);
   const last = ended[ended.length - 1];
   const lastPersona = last ? getPersona(last.personaId) : undefined;
+  const live = idea.conversations.find((c) => !c.endedAt && c.messages.some((m) => m.role === "user"));
+  const livePersona = live ? getPersona(canonicalPersonaId(live.personaId)) : undefined;
   const threadSoFar = (idea.messages ?? []).filter((m) => m.threadId === plan.threadId);
   const rec = recommendNext(idea);
 
-  if (plan.trigger === "mentor_confirm") setPending(plan.threadId);
+  if (plan.trigger === "mentor_confirm") hooks.setPending(plan.threadId);
   let res: Awaited<ReturnType<typeof generateMessages>> | null = null;
   try {
     res = await generateMessages({
@@ -94,53 +102,77 @@ async function deliver(
         last?.result && lastPersona
           ? { with: callName(lastPersona), before: last.result.before, after: last.result.after, changes: last.result.changes.slice(0, 4) }
           : undefined,
+      ongoing:
+        live && livePersona
+          ? { with: callName(livePersona), youSaid: live.messages.filter((m) => m.role === "user").slice(-4).map((m) => m.content) }
+          : undefined,
       reason: `The biggest open uncertainty now is ${rec.uncertaintyLabel.toLowerCase()}.`,
       thread: threadSoFar.map((m) => ({ from: m.senderName, content: m.content })),
       localHour: now.getHours(),
       localTime: now.toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" }),
     });
   } catch {
-    res = null; // fall back below; the phone never breaks the Observatory
+    res = null; // fall back below; the phone never breaks the page
   }
+  const texts = res?.messages?.length ? res.messages : fallbackTexts(plan.trigger, plan.senderIds, now.getHours());
 
   await sleep(Math.max(0, settle - (Date.now() - started)));
-  for (const [i, senderId] of plan.senderIds.entries()) {
-    const sender = getSender(senderId);
+  if (AUTO_OPEN_TRIGGERS.includes(plan.trigger)) hooks.autoOpen(plan.threadId);
+
+  // Once you're with them in person, they stop texting (e.g. you left mid-thread to let them in).
+  const together = () =>
+    (useIdeaStore.getState().ideas[idea.id]?.conversations ?? []).some(
+      (c) => canonicalPersonaId(c.personaId) === plan.threadId && c.messages.length > 0,
+    );
+
+  // Turn by turn: a moment of typing dots before each text lands.
+  for (const [i, t] of texts.entries()) {
+    const sender = getSender(t.senderId);
     if (!sender) continue;
-    if (i > 0 && !reduced) {
-      setPending(plan.threadId);
-      await sleep(3500); // the second friend replies a moment later
+    if (i > 0 && together()) break;
+    if (!reduced) {
+      hooks.setPending(plan.threadId);
+      await sleep(i === 0 ? 1400 : Math.min(3200, Math.max(1500, t.message.length * 28)));
+      if (i > 0 && together()) break;
     }
-    const got = res?.messages.find((m) => m.senderId === senderId);
-    const content = got?.message || fallbackMessage(plan.trigger, i, now.getHours());
-    addMessages(idea.id, [
-      makeMessage(idea, plan.threadId, sender, content, {
+    hooks.addMessages(idea.id, [
+      makeMessage(idea, plan.threadId, sender, t.message, {
         trigger: plan.trigger,
-        tone: got?.tone,
-        purpose: got?.purpose,
-        live: Boolean(res?.live && got),
+        tone: "tone" in t ? (t as { tone?: string }).tone : undefined,
+        purpose: "purpose" in t ? (t as { purpose?: string }).purpose : undefined,
+        live: Boolean(res?.live),
       }),
     ]);
+    hooks.setPending(null);
+    if (!reduced) await sleep(450);
   }
-  setPending(null);
+  hooks.setPending(null);
 }
 
-export function ObservatoryPhone({ idea }: { idea: Idea }) {
+export function ObservatoryPhone({ idea, variant = "desk" }: { idea: Idea; variant?: "desk" | "pocket" }) {
   const addMessages = useIdeaStore((s) => s.addMessages);
   const markThreadRead = useIdeaStore((s) => s.markThreadRead);
-  const pendingThread = useMessageTriggers(idea);
-
-  const threads = threadsOf(idea);
-  const unread = threads.reduce((n, t) => n + t.unread, 0);
-  const latest = threads[0]?.last;
-  const latestUnread = threads.find((t) => t.unread > 0)?.last;
 
   const [open, setOpen] = useState(false);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [buzzKey, setBuzzKey] = useState(0);
   const [announce, setAnnounce] = useState("");
+  const [banner, setBanner] = useState<InvestigationMessage | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const phoneButton = useRef<HTMLButtonElement | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+
+  const pendingThread = useMessageTriggers(idea, (t) => {
+    if (openRef.current) return;
+    setThreadId(t);
+    setOpen(true);
+  });
+
+  const threads = threadsOf(idea);
+  const unread = threads.reduce((n, t) => n + t.unread, 0);
+  const latest = threads[0]?.last;
+  const latestUnread = threads.find((t) => t.unread > 0)?.last;
 
   // The clock on the lock screen.
   useEffect(() => {
@@ -148,16 +180,25 @@ export function ObservatoryPhone({ idea }: { idea: Idea }) {
     return () => clearInterval(t);
   }, []);
 
-  // A new text: buzz (gently) and let screen readers know.
+  // A new text: buzz (gently), drop a banner if the phone's down, tell screen readers.
   const count = idea.messages?.length ?? 0;
   const prevCount = useRef(count);
   useEffect(() => {
     if (count > prevCount.current && latest && latest.senderType !== "you") {
-      if (!open) setBuzzKey((k) => k + 1);
+      if (!open) {
+        setBuzzKey((k) => k + 1);
+        if (variant === "pocket") setBanner(latest);
+      }
       setAnnounce(`New message from ${latest.senderName}`);
     }
     prevCount.current = count;
-  }, [count, latest, open]);
+  }, [count, latest, open, variant]);
+
+  useEffect(() => {
+    if (!banner) return;
+    const t = setTimeout(() => setBanner(null), 6500);
+    return () => clearTimeout(t);
+  }, [banner]);
 
   const current = open ? (threads.find((t) => t.threadId === threadId) ?? (threads.length === 1 ? threads[0] : null)) : null;
 
@@ -177,8 +218,9 @@ export function ObservatoryPhone({ idea }: { idea: Idea }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  function pickUp() {
-    setThreadId(latestUnread?.threadId ?? (threads.length === 1 ? threads[0].threadId : null));
+  function pickUp(toThread?: string) {
+    setBanner(null);
+    setThreadId(toThread ?? latestUnread?.threadId ?? (threads.length === 1 ? threads[0].threadId : null));
     setOpen(true);
   }
   function putDown() {
@@ -190,6 +232,37 @@ export function ObservatoryPhone({ idea }: { idea: Idea }) {
   }
 
   const peekSender = latestUnread ? getSender(latestUnread.senderId) : undefined;
+  const phoneLabel = unread
+    ? `Your phone: ${unread} new message${unread > 1 ? "s" : ""}, latest from ${latestUnread?.senderName}. Open messages.`
+    : "Your phone. Open messages.";
+  const pocket = variant === "pocket";
+
+  const restingPhone = (
+    <button
+      ref={phoneButton}
+      onClick={() => pickUp()}
+      aria-label={phoneLabel}
+      className={`pointer-events-auto relative block origin-bottom transition-transform duration-500 ease-out hover:translate-y-[46%] focus-visible:translate-y-[40%] ${
+        pocket ? "mr-auto rotate-[6deg]" : "ml-auto rotate-[-7deg]"
+      } ${unread ? "translate-y-[50%]" : "translate-y-[64%]"}`}
+    >
+      <div key={buzzKey} className={buzzKey ? "animate-buzz" : ""}>
+        <PhoneFrame className={pocket ? "h-[284px] w-[140px]" : "h-[230px] w-[114px] sm:h-[330px] sm:w-[164px]"} small>
+          <LockScreen
+            now={now}
+            message={latestUnread ?? latest}
+            sender={peekSender ?? (latest ? getSender(latest.senderId) : undefined)}
+            unread={Boolean(latestUnread)}
+          />
+        </PhoneFrame>
+      </div>
+      {unread > 0 && (
+        <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-coral px-1.5 text-xs font-semibold text-white shadow-card">
+          {unread}
+        </span>
+      )}
+    </button>
+  );
 
   return (
     <>
@@ -197,42 +270,62 @@ export function ObservatoryPhone({ idea }: { idea: Idea }) {
         {announce}
       </p>
 
-      {/* Resting on the desk */}
+      {/* Resting: on the desk (bottom right), or tucked at the bottom left beside a conversation */}
       {!open && (
-        <div className="pointer-events-none fixed bottom-0 right-3 z-30 sm:right-8">
+        <div
+          className={`pointer-events-none fixed bottom-0 z-30 ${
+            pocket ? "left-4 hidden lg:block" : "right-3 sm:right-8"
+          }`}
+        >
           {latestUnread && (
             <p
               key={latestUnread.id}
               // sits just above the part of the phone that's showing (half of it, while there's news)
-              className="pointer-events-auto absolute bottom-[128px] right-0 z-10 w-max animate-pop rounded-full bg-paper/95 px-3 py-1.5 text-xs font-medium text-ink shadow-lift backdrop-blur sm:bottom-[180px] sm:text-sm"
+              className={`pointer-events-auto absolute z-10 w-max animate-pop rounded-full bg-paper/95 px-3 py-1.5 text-xs font-medium text-ink shadow-lift backdrop-blur sm:text-sm ${
+                pocket ? "bottom-[152px] left-0" : "bottom-[128px] right-0 sm:bottom-[180px]"
+              }`}
             >
               <span aria-hidden>💬</span> New message from {latestUnread.senderName}
             </p>
           )}
-          <button
-            ref={phoneButton}
-            onClick={pickUp}
-            aria-label={
-              unread
-                ? `Your phone: ${unread} new message${unread > 1 ? "s" : ""}, latest from ${latestUnread?.senderName}. Open messages.`
-                : "Your phone. Open messages."
-            }
-            className={`pointer-events-auto relative ml-auto block origin-bottom rotate-[-7deg] transition-transform duration-500 ease-out hover:translate-y-[46%] focus-visible:translate-y-[40%] ${
-              unread ? "translate-y-[50%]" : "translate-y-[64%]"
-            }`}
-          >
-            <div key={buzzKey} className={buzzKey ? "animate-buzz" : ""}>
-              <PhoneFrame className="h-[230px] w-[114px] sm:h-[330px] sm:w-[164px]" small>
-                <LockScreen now={now} message={latestUnread ?? latest} sender={peekSender ?? (latest ? getSender(latest.senderId) : undefined)} unread={Boolean(latestUnread)} />
-              </PhoneFrame>
-            </div>
-            {unread > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-coral px-1.5 text-xs font-semibold text-white shadow-card">
-                {unread}
-              </span>
-            )}
-          </button>
+          {restingPhone}
         </div>
+      )}
+
+      {/* Narrow screens in a conversation: a small phone button instead of the full phone */}
+      {pocket && !open && (
+        <button
+          onClick={() => pickUp()}
+          aria-label={phoneLabel}
+          className="fixed right-3 top-3 z-30 flex h-11 w-11 items-center justify-center rounded-full bg-paper/95 text-xl shadow-lift backdrop-blur lg:hidden"
+        >
+          <span key={buzzKey} className={buzzKey ? "inline-block animate-buzz" : ""} aria-hidden>
+            📱
+          </span>
+          {unread > 0 && (
+            <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-coral px-1 text-[11px] font-semibold text-white">
+              {unread}
+            </span>
+          )}
+        </button>
+      )}
+
+      {/* A notification banner drops in when a text arrives */}
+      {pocket && banner && !open && (
+        <button
+          key={banner.id}
+          onClick={() => pickUp(banner.threadId)}
+          className="fixed left-1/2 top-3 z-40 flex w-[min(92vw,380px)] -translate-x-1/2 animate-dropin items-start gap-3 rounded-3xl border border-white/60 bg-paper/90 p-3 text-left shadow-lift backdrop-blur-md"
+        >
+          <Avatar sender={getSender(banner.senderId)} size={38} />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-baseline justify-between gap-2">
+              <span className="text-sm font-semibold text-ink">{banner.senderName}</span>
+              <span className="text-[11px] text-navy/50">now</span>
+            </span>
+            <span className="line-clamp-2 text-sm text-ink/80">{banner.content.replace(/\n+/g, " ")}</span>
+          </span>
+        </button>
       )}
 
       {/* Picked up */}
@@ -241,7 +334,9 @@ export function ObservatoryPhone({ idea }: { idea: Idea }) {
           role="dialog"
           aria-modal="true"
           aria-label="Messages"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-ink/25 p-3 backdrop-blur-[2px] sm:items-center sm:justify-end sm:p-8"
+          className={`fixed inset-0 z-50 flex items-end justify-center bg-ink/25 p-3 backdrop-blur-[2px] sm:items-center sm:p-8 ${
+            pocket ? "sm:justify-start" : "sm:justify-end"
+          }`}
           onClick={(e) => e.target === e.currentTarget && putDown()}
         >
           <div className="relative animate-phoneup">
@@ -346,7 +441,7 @@ function Avatar({ sender, size }: { sender?: MessageSender; size: number }) {
     return (
       <span className="inline-block shrink-0 overflow-hidden rounded-full bg-indigo-soft" style={{ width: size, height: size }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={sender.avatar.src} alt="" className="h-full w-full object-cover object-top" />
+        <img src={sender.avatar.src} alt="" className="h-full w-full origin-top scale-[1.35] object-cover object-[50%_10%]" />
       </span>
     );
   }

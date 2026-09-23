@@ -160,15 +160,27 @@ function Figure({ member }: { member: CastOnStage }) {
   );
 }
 
-/** They're mulling it over — a thought, not a typing indicator. */
+/**
+ * They're mulling it over, shown as a thought, not a typing indicator. It
+ * breathes: the little bubbles puff up one after another, the cloud bobs, and
+ * the dots bounce, so it reads as "thinking" at a glance.
+ */
 function ThoughtCloud() {
   return (
-    <div aria-hidden className="absolute -right-2 -top-4 z-20 animate-pop sm:-right-8 sm:top-0">
-      <div className="relative rounded-full bg-paper px-3 py-1.5 text-sm italic text-navy/70 shadow-card">
-        <span className="inline-block animate-floaty">hmm… 💭</span>
+    <div aria-hidden className="absolute -right-3 -top-6 z-20 animate-pop sm:-right-12 sm:-top-2">
+      <div className="relative animate-bob">
+        <div className="flex items-center gap-1.5 rounded-[1.4rem] border border-stone/60 bg-paper px-3.5 py-2 shadow-lift">
+          <span className="inline-block origin-bottom animate-wiggle text-lg">🤔</span>
+          <span className="flex items-end gap-1 pb-0.5">
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="h-1.5 w-1.5 animate-dotbounce rounded-full bg-indigo/70" style={{ animationDelay: `${i * 0.18}s` }} />
+            ))}
+          </span>
+        </div>
       </div>
-      <span className="absolute -bottom-2 left-3 h-2.5 w-2.5 rounded-full bg-paper shadow-card" />
-      <span className="absolute -bottom-4 left-1 h-1.5 w-1.5 rounded-full bg-paper shadow-card" />
+      {/* the trail of little thought bubbles, puffing up in turn */}
+      <span className="absolute -bottom-2 left-4 h-3 w-3 animate-puff rounded-full border border-stone/60 bg-paper shadow-card" style={{ animationDelay: "0.25s" }} />
+      <span className="absolute -bottom-5 left-1.5 h-2 w-2 animate-puff rounded-full border border-stone/60 bg-paper shadow-card" />
     </div>
   );
 }
@@ -194,7 +206,13 @@ function SpeechBubble({
     <div
       className={`relative w-fit max-w-full origin-bottom animate-bubblein rounded-3xl border-2 bg-paper px-4 py-2.5 text-ink shadow-lift transition-all duration-700 ease-out ${
         tail === "right" ? "self-end" : tail === "left" ? "self-start" : ""
-      } ${faded ? "text-sm opacity-60" : active ? "opacity-100" : "opacity-80"} ${
+      } ${
+        faded
+          ? "group/bubble z-10 cursor-default text-sm opacity-60 hover:scale-[1.02] hover:opacity-100 hover:shadow-lift"
+          : active
+            ? "opacity-100"
+            : "opacity-80 hover:opacity-100"
+      } ${
         compact ? "text-[15px]" : "text-base"
       }`}
       style={{ borderColor: active ? t.base : `${t.base}55` }}
@@ -205,7 +223,8 @@ function SpeechBubble({
         </span>
       )}
       {faded ? (
-        <span className="line-clamp-2">
+        // hover to read the whole of what they said earlier
+        <span className="line-clamp-2 group-hover/bubble:line-clamp-none">
           <Inline text={message.content} />
         </span>
       ) : (

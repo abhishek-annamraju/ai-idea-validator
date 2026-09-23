@@ -121,25 +121,36 @@ Skeptic, Experiment Designer, and a domain-adaptive Domain Expert.
 
 ### Your phone: texts from the people in your investigation
 
-The Observatory has **your phone resting on the desk** (`components/ObservatoryPhone.tsx`),
-peeking up from the bottom edge. People in your investigation text you there, at
-the moment the journey calls for it, never all at once:
+Your phone comes with you (`components/ObservatoryPhone.tsx`). On the Observatory
+it rests on the desk, peeking up from the bottom edge. In conversations it's
+tucked in the bottom-left corner (a phone button on small screens), and an
+iOS-style banner drops in whenever a text arrives. People text you at the moment
+the journey calls for it:
 
-1. **New idea**: Kai and Maya text, a few seconds apart, that they've read it and are
-   coming over (in character: Kai skeptical and teasing, Maya warm and perceptive).
-2. **After their visit**: the mentor offers to meet, pointing at one open thread.
-3. **You reply** ("Tomorrow works 👍"): the mentor proposes a time, and the thread
-   gets a "Head to a quiet café corner →" link into that conversation.
+1. **New idea**: the phone picks itself up and Kai & Maya's group chat plays out
+   **turn by turn**, with typing dots between texts: they've read it, react in
+   character, and say they're coming over this evening.
+2. **While they're over** (after you've said a couple of things), the mentor texts
+   offering to meet, pointing at one open thread. That's the banner mid-hangout.
+3. **You reply** ("On my way soon 🏃" / "Tomorrow works 👍"): the mentor answers, and
+   the thread gets a "Head to a quiet café corner →" link.
 
-The phone buzzes gently and shows "New message from …". Tap it to pick it up
-(inbox, threads, avatars, timestamps, quick replies). Every text is written by
-Claude from your actual idea and what changed in your last conversation
+Every text is written by Claude from your actual idea, the open questions, what
+you've said in the ongoing conversation and what changed in your last one
 (`/api/messages`, structured `{message, tone, purpose}`), then sanitised: max 3
-short bubbles, no links or private details, and nothing that breaks the illusion
-("AI agent", "persona", …). Anything that fails gets a very short generic text.
-Messages are stored on the idea as `InvestigationMessage` (`lib/types.ts`).
-Senders come from configuration (the buddy cast, plus any persona with a
-`contact` entry), and trigger logic lives in `lib/messages.ts`.
+bubbles, no links or private details, nothing that breaks the illusion
+("AI agent", "persona", …), and **always an emoji**. Anything that fails gets a
+very short generic text. Messages are stored on the idea as `InvestigationMessage`
+(`lib/types.ts`). Senders come from configuration (the buddy cast, plus any
+persona with a `contact` entry), and trigger logic lives in `lib/messages.ts`.
+
+### Saying goodbye
+
+When you're done with Kai & Maya, press **"👋 Gotta go meet the mentor"**. You say
+so, they each say a quick goodbye with a parting nudge, then the doorstep
+**"Bye-bye! 👋"** scene plays (`public/scenes/farewell.webp`), then the Before/After
+of what changed, and finally a "Go meet the mentor" button. Any persona can have
+this: `environment.farewell` in `lib/personas.ts` (conversation action `farewell`).
 
 ### Your close buddies
 

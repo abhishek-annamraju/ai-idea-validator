@@ -28,6 +28,21 @@ export interface PersonaEnvironment {
     subtitle: string;
     action: string;
   };
+  /** A way to leave on purpose: you say you're off, they say goodbye, a parting scene. */
+  farewell?: {
+    /** The button you press to head off. */
+    button: string;
+    /** What you say as you go. */
+    userLine: string;
+    image: string;
+    alt: string;
+    title: string;
+    subtitle: string;
+    /** The button on the parting scene (wraps up the conversation). */
+    action: string;
+    /** Who you're off to see next (a persona id). */
+    next?: string;
+  };
 }
 
 export interface PersonaDefinition {
@@ -67,6 +82,8 @@ export interface PersonaDefinition {
     relationship: string;
     /** How they write texts. */
     texting: string;
+    /** Their go-to emoji in texts. */
+    emoji?: string;
   };
   /** Opening lines the persona might greet with (deterministic fallback). */
   openers: string[];
@@ -112,6 +129,16 @@ export const PERSONAS: PersonaDefinition[] = [
         subtitle: "Kai and Maya just showed up at your door — flowers, snacks, and opinions included.",
         action: "Let them in",
       },
+      farewell: {
+        button: "👋 Gotta go meet the mentor",
+        userLine: "Hey guys, I've gotta head off and meet the mentor. Thanks for coming over! 🙏",
+        image: "/scenes/farewell.webp",
+        alt: "Kai and Maya waving goodbye from your front path at night, under the garden lights",
+        title: "Bye-bye! 👋",
+        subtitle: "Kai and Maya head home into the night. Let's see what changed, then off to meet your mentor ☕",
+        action: "See what changed →",
+        next: "mentor",
+      },
     },
     focusDimensions: ["problem_severity", "user_need"],
     research: false,
@@ -143,7 +170,8 @@ export const PERSONAS: PersonaDefinition[] = [
       relationship:
         "An experienced mentor you know. They've advised a lot of founders and makers, and you shared your notes on this idea with them.",
       texting:
-        "Warm, calm and brief. Plain words, no jargon. Proper sentences but relaxed. Rarely uses emoji (maybe one 🙂). Suggests meeting in person, usually over coffee.",
+        "Warm, calm and brief. Plain words, no jargon. Proper sentences but relaxed. One friendly emoji per text (🙂 ☕ 👋). Suggests meeting in person, usually over coffee at the café.",
+      emoji: "☕",
     },
     openers: [
       "I've watched a lot of ideas like this. The ones that worked usually had one sharp wedge. What's yours?",

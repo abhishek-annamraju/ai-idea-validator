@@ -13,11 +13,12 @@ import { recommendNext } from "@/lib/recommend";
 import { BuddyFace, Inline, prefersReducedMotion } from "@/components/ChatBits";
 import { HangoutStage } from "@/components/HangoutStage";
 import { SceneBackdrop } from "@/components/SceneBackdrop";
+import { ObservatoryPhone } from "@/components/ObservatoryPhone";
 import { CAST_BY_ID } from "@/lib/buddies";
 import { FIRST_LINE_PAUSE, beatAfter } from "@/lib/hangout";
 import { token } from "@/lib/palette";
 import { uid, now } from "@/lib/id";
-import { callName, type PersonaDefinition, type PersonaEnvironment } from "@/lib/personas";
+import { callName, getPersona, type PersonaDefinition, type PersonaEnvironment } from "@/lib/personas";
 import type { ChatMessage, Idea, InvestigationResult, Source } from "@/lib/types";
 
 /**
@@ -123,7 +124,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     if (id) appendMessages(idea.id, id, newMsgs);
   }
 
-  async function request(action: "open" | "reply", history: ChatMessage[], id = convId) {
+  async function request(action: "open" | "reply" | "farewell", history: ChatMessage[], id = convId) {
     setAwaiting(true);
     try {
       const res = await converse({ action, personaId: persona.id, idea: snapshot, messages: history });
@@ -149,6 +150,30 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     setInput("");
     await request("reply", [...history, userMsg]);
   }
+
+  // Heading off on purpose: say so, hear their goodbyes, then the parting scene.
+  const farewell = env.farewell;
+  const [leaving, setLeaving] = useState<"no" | "saying" | "scene" | "gone">("no");
+  async function sayGoodbye() {
+    if (!farewell || awaiting || leaving !== "no") return;
+    speech.stop();
+    const history = [...messages];
+    const userMsg: ChatMessage = { id: uid("m"), role: "user", content: farewell.userLine, createdAt: now() };
+    setShown(history.length + 1);
+    beat.current = { at: 0, wait: 0 };
+    commit([userMsg]);
+    setInput("");
+    setLeaving("saying");
+    await request("farewell", [...history, userMsg]);
+  }
+  // Once their goodbyes have been said (and had a moment to land), cut to the doorstep.
+  const goodbyesSaid = leaving === "saying" && !awaiting && shown >= messages.length && messages[messages.length - 1]?.role !== "user";
+  useEffect(() => {
+    if (!goodbyesSaid) return;
+    const lastLine = messages[messages.length - 1];
+    const t = setTimeout(() => setLeaving("scene"), prefersReducedMotion() ? 0 : Math.min(6000, beatAfter(lastLine?.content ?? "")));
+    return () => clearTimeout(t);
+  }, [goodbyesSaid, messages]);
 
   async function runResearch() {
     if (researching) return;
@@ -275,16 +300,25 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
               {speech.listening ? "Listening…" : "Speak"}
             </button>
           )}
+          {farewell && canWrapUp && leaving === "no" && (
+            <button
+              onClick={() => void sayGoodbye()}
+              disabled={awaiting}
+              className="btn !py-2 border border-amber/50 bg-amber-soft text-[#7A5418] hover:bg-amber/25"
+            >
+              {farewell.button}
+            </button>
+          )}
           <button
             onClick={wrapUp}
-            disabled={!canWrapUp || awaiting}
+            disabled={!canWrapUp || awaiting || leaving === "saying"}
             className={`btn !py-2 ${dark ? "text-paper/80 hover:bg-white/10" : "text-navy/70 hover:bg-stone/60"}`}
           >
             <span className="sm:hidden">Wrap up</span>
             <span className="hidden sm:inline">Wrap up &amp; see what changed</span>
           </button>
         </div>
-        <button onClick={() => void send()} disabled={!input.trim() || awaiting} className="btn-primary !py-2">
+        <button onClick={() => void send()} disabled={!input.trim() || awaiting || leaving !== "no"} className="btn-primary !py-2">
           {group ? "Say it" : "Send"}
         </button>
       </div>
@@ -296,6 +330,8 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     </div>
   ) : null;
 
+  // If you left to meet someone, they're the obvious next step.
+  const nextUp = leaving !== "no" && farewell?.next ? getPersona(farewell.next) : undefined;
   const completion =
     applied && rec ? (
       <div className="card mt-4 animate-risein p-6">
@@ -313,9 +349,15 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
           <span className="font-medium text-ink">{rec.uncertaintyLabel.toLowerCase()}</span>. {rec.reason}
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
-          <Link href={`/idea/${idea.id}/talk/${rec.primary.id}`} className="btn-primary">
-            {rec.primary.emoji} Talk to {callName(rec.primary)}
-          </Link>
+          {nextUp ? (
+            <Link href={`/idea/${idea.id}/talk/${nextUp.id}`} className="btn-primary">
+              {nextUp.emoji} Go meet the {callName(nextUp).toLowerCase()}
+            </Link>
+          ) : (
+            <Link href={`/idea/${idea.id}/talk/${rec.primary.id}`} className="btn-primary">
+              {rec.primary.emoji} Talk to {callName(rec.primary)}
+            </Link>
+          )}
           <Link href={`/idea/${idea.id}`} className="btn-ghost">
             Back to the Observatory
           </Link>
@@ -325,7 +367,21 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
 
   const overlays = (
     <>
+      {/* your phone comes with you: texts (and their notifications) arrive here too */}
+      {arrived && <ObservatoryPhone idea={idea} variant="pocket" />}
       {!arrived && env.arrival && <ArrivalScene arrival={env.arrival} onEnter={() => setArrived(true)} />}
+      {leaving === "scene" && farewell && (
+        <FarewellScene
+          farewell={farewell}
+          goodbyes={messages
+            .slice(messages.map((m) => m.role === "user" && m.content === farewell.userLine).lastIndexOf(true) + 1)
+            .filter((m) => m.role === "persona")}
+          onContinue={() => {
+            setLeaving("gone");
+            void wrapUp();
+          }}
+        />
+      )}
       {result && (
         <BeforeAfter result={result} personaName={persona.name} onApply={applyResult} onDiscard={() => setResult(null)} />
       )}
@@ -342,7 +398,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
             <div className="inline-block rounded-full bg-paper/85 pr-3 shadow-card backdrop-blur">
               <BackLink href={`/idea/${idea.id}`}>Observatory</BackLink>
             </div>
-            <p className="rounded-full bg-paper/80 px-3 py-1 text-xs text-navy/70 shadow-card backdrop-blur">
+            <p className="hidden rounded-full bg-paper/80 px-3 py-1 text-xs text-navy/70 shadow-card backdrop-blur sm:block">
               <span aria-hidden>🛋️</span> {env.name} · <span className="italic">{env.description}</span>
             </p>
           </div>
@@ -486,6 +542,67 @@ function Transcript({ messages, persona, dark }: { messages: ChatMessage[]; pers
         ))}
       </div>
     </details>
+  );
+}
+
+/** They're off: a parting shot at the door, with their last words. */
+function FarewellScene({
+  farewell,
+  goodbyes,
+  onContinue,
+}: {
+  farewell: NonNullable<PersonaEnvironment["farewell"]>;
+  goodbyes: ChatMessage[];
+  onContinue: () => void;
+}) {
+  const button = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    button.current?.focus();
+  }, []);
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="farewell-title" className="fixed inset-0 z-50 overflow-hidden bg-charcoal">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={farewell.image} alt={farewell.alt} className="absolute inset-0 h-full w-full animate-kenburns object-cover object-[45%_center]" />
+      <div className="absolute inset-0 bg-gradient-to-t from-charcoal/90 via-charcoal/20 to-transparent" />
+      {/* their last words, over the scene */}
+      <div className="absolute inset-x-0 top-6 mx-auto flex max-w-3xl flex-col gap-2 px-5 sm:top-10">
+        {goodbyes.map((m, i) => {
+          const c = CAST_BY_ID[m.speaker ?? ""];
+          return (
+            <p
+              key={m.id}
+              className={`max-w-[85%] animate-bubblein rounded-3xl border-2 bg-paper/95 px-4 py-2.5 text-ink shadow-lift sm:max-w-[60%] ${
+                i % 2 ? "self-end" : "self-start"
+              }`}
+              style={{ animationDelay: `${0.3 + i * 0.6}s`, borderColor: c ? token(c.token).base : undefined }}
+            >
+              {c && (
+                <span className="block text-[11px] font-semibold uppercase tracking-wide" style={{ color: token(c.token).ink }}>
+                  {c.name}
+                </span>
+              )}
+              <Inline text={m.content} />
+            </p>
+          );
+        })}
+      </div>
+      <div className="absolute inset-x-0 bottom-0 mx-auto max-w-2xl px-6 pb-10 text-center text-paper sm:pb-14">
+        <p id="farewell-title" className="animate-risein font-display text-4xl font-semibold sm:text-5xl">
+          {farewell.title}
+        </p>
+        <p className="mt-3 animate-risein text-lg text-paper/85 text-balance" style={{ animationDelay: "0.15s" }}>
+          {farewell.subtitle}
+        </p>
+        <button
+          ref={button}
+          onClick={onContinue}
+          className="btn-primary mt-7 animate-risein !px-7 !py-3 text-base"
+          style={{ animationDelay: "0.3s" }}
+        >
+          {farewell.action}
+        </button>
+      </div>
+    </div>
   );
 }
 

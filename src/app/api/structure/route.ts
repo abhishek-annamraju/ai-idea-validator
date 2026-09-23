@@ -91,6 +91,12 @@ Field guidance:
 - assumptions: 2–4 assumptions they're making, addressed as "you".
 - unknowns: 3–5 open questions worth investigating, each ending in "?".
 
+Style (this is read by a person, so make it a pleasure to read):
+- Start understanding, problem, solution, users, motivation, context and potentialValue with ONE emoji that fits that specific text (e.g. "🧹 You're tired of…"). Vary them; never repeat an emoji across fields.
+- In each of those fields, wrap the 1–2 most important phrases in **double asterisks** so they stand out. Not whole sentences.
+- Start each assumption, unknown and metric with one fitting emoji too.
+- The headline stays plain: no emoji, no asterisks.
+
 Rules: ALWAYS address the user directly as "you" — never "they" or "the user". Never invent facts about the outside world. If something is unclear, leave it as an empty string rather than guessing. Be concise, honest, and a little warm.`;
 
 async function structureLive(
@@ -107,7 +113,7 @@ async function structureLive(
   });
   if (!r) return null;
   const structure: IdeaStructure = {
-    headline: r.headline || fallback.headline,
+    headline: (r.headline || fallback.headline).replace(/\*\*/g, "").trim(),
     understanding: r.understanding || fallback.understanding,
     problem: r.problem,
     solution: r.solution || fallback.solution,

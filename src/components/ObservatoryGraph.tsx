@@ -1,5 +1,6 @@
 "use client";
 
+import { Inline } from "@/components/ChatBits";
 import { useState } from "react";
 import { EVIDENCE_STATE_META, PROVENANCE_LABELS, type Idea } from "@/lib/types";
 import { NODE_INFO, nodeCaption, summarizeNode, type NodeKey, type NodeSummary } from "@/lib/observatory";
@@ -164,7 +165,7 @@ function NodeDetail({ s, idea }: { s: NodeSummary; idea: Idea }) {
           <span className="mr-1.5 rounded bg-amber-soft px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#7A5418]">
             {s.key === "idea" ? "Our reading" : "Your take"}
           </span>
-          {s.take}
+          <Inline text={s.take} />
         </p>
       )}
 
@@ -192,7 +193,7 @@ function NodeDetail({ s, idea }: { s: NodeSummary; idea: Idea }) {
                 <span aria-hidden className="text-navy/40">
                   ?
                 </span>
-                {q}
+                <Inline text={q} />
               </li>
             ))}
           </ul>

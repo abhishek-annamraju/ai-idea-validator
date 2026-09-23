@@ -1,3 +1,4 @@
+import { Inline } from "@/components/ChatBits";
 import { ProvenanceTag } from "@/components/atoms";
 import { getPersona } from "@/lib/personas";
 import { DIMENSIONS, type Idea } from "@/lib/types";
@@ -89,7 +90,9 @@ export function OpenQuestions({ idea }: { idea: Idea }) {
             {openAssumptions.map((a) => (
               <li key={a.id} className="flex gap-2">
                 <span className="text-amber" aria-hidden>•</span>
-                <span>{a.statement}</span>
+                <span>
+                  <Inline text={a.statement} />
+                </span>
               </li>
             ))}
           </ul>
@@ -108,7 +111,9 @@ export function OpenQuestions({ idea }: { idea: Idea }) {
             {openUnknowns.map((u) => (
               <li key={u.id} className="flex gap-2">
                 <span className="text-navy/45" aria-hidden>?</span>
-                <span>{u.question}</span>
+                <span>
+                  <Inline text={u.question} />
+                </span>
               </li>
             ))}
           </ul>

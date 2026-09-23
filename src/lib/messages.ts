@@ -31,6 +31,8 @@ export interface MessageSender {
   personality: string;
   /** How they write texts. */
   texting: string;
+  /** Their go-to emoji, for a text that somehow arrives without one. */
+  emoji: string;
 }
 
 export function getSender(id: string): MessageSender | undefined {
@@ -45,6 +47,7 @@ export function getSender(id: string): MessageSender | undefined {
       relationship: `One of your two closest friends${other.length ? ` (the other is ${other.join(" and ")})` : ""}. A ${cast.occupation}. You sent them your idea.`,
       personality: cast.vibe,
       texting: cast.texting,
+      emoji: cast.emoji,
     };
   }
   const persona = getPersona(id);
@@ -57,6 +60,7 @@ export function getSender(id: string): MessageSender | undefined {
       relationship: persona.contact.relationship,
       personality: `${persona.tone}. ${persona.lens}`,
       texting: persona.contact.texting,
+      emoji: persona.contact.emoji ?? persona.emoji,
     };
   }
   return undefined;
@@ -101,7 +105,13 @@ export function dueTrigger(idea: Idea): TriggerPlan | null {
   if (!has("buddies_arrival") && !visited(idea, "buddies") && threadSenders("buddies").length) {
     return { trigger: "buddies_arrival", threadId: "buddies", senderIds: threadSenders("buddies") };
   }
-  if (visited(idea, "buddies", true) && !has("mentor_followup") && !visited(idea, "mentor") && getSender("mentor")) {
+  // Once you've been talking with your buddies for a bit (or they've gone home),
+  // the mentor gets in touch, so the phone buzzes while they're still over.
+  const buddyTurns = idea.conversations
+    .filter((c) => canonicalPersonaId(c.personaId) === "buddies")
+    .reduce((n, c) => n + c.messages.filter((m) => m.role === "user").length, 0);
+  const buddiesDone = visited(idea, "buddies", true) || buddyTurns >= MENTOR_AFTER_TURNS;
+  if (buddiesDone && !has("mentor_followup") && !visited(idea, "mentor") && getSender("mentor")) {
     return { trigger: "mentor_followup", threadId: "mentor", senderIds: ["mentor"] };
   }
   const mentorThread = msgs.filter((m) => m.threadId === "mentor");
@@ -112,13 +122,19 @@ export function dueTrigger(idea: Idea): TriggerPlan | null {
   return null;
 }
 
+/** How many things you say to your buddies before the mentor texts. */
+export const MENTOR_AFTER_TURNS = 2;
+
+/** Triggers that pick the phone up for you (the first texts of a new idea). */
+export const AUTO_OPEN_TRIGGERS: MessageTrigger[] = ["buddies_arrival"];
+
 /** Things you can text back: short, and your own words, so they're fixed options. */
 export function quickReplies(idea: Idea, threadId: string): string[] {
   const thread = (idea.messages ?? []).filter((m) => m.threadId === threadId);
   const last = thread[thread.length - 1];
   if (!last || last.senderType === "you") return [];
   if (last.context.trigger === "buddies_arrival" && !visited(idea, "buddies")) return ["See you later 👋", "Bring snacks 🍕"];
-  if (last.context.trigger === "mentor_followup") return ["Tomorrow works 👍", "Sure, what time suits you?"];
+  if (last.context.trigger === "mentor_followup") return ["On my way soon 🏃", "Tomorrow works 👍"];
   return [];
 }
 
@@ -195,27 +211,50 @@ export function sanitizeMessage(raw: unknown): string | null {
   return out.length >= 2 ? out : null;
 }
 
-/** "this evening" / "in a bit" / "tomorrow evening", depending on the local hour. */
+/** When your friends are coming: always today if there's still an evening left. */
 export function laterPhrase(hour: number): string {
-  if (hour < 16) return "this evening";
-  if (hour < 20) return "in a bit";
+  if (hour < 18) return "this evening";
+  if (hour < 22) return "tonight, in a bit";
   return "tomorrow evening";
 }
 
+/** Anything pictographic counts as an emoji. */
+export function hasEmoji(text: string): boolean {
+  return /\p{Extended_Pictographic}/u.test(text);
+}
+
+/** Texts from friends always carry an emoji: if one slipped through without, add their go-to. */
+export function ensureEmoji(text: string, sender?: Pick<MessageSender, "emoji">): string {
+  if (hasEmoji(text) || !sender?.emoji) return text;
+  return `${text} ${sender.emoji}`;
+}
+
+export interface DraftText {
+  senderId: string;
+  message: string;
+}
+
 /**
- * A very short, generic text for when generation isn't available or fails.
- * Deliberately plain: the real messages are written for your actual idea.
+ * Very short, generic texts for when generation isn't available or fails.
+ * Deliberately plain: the real ones are written for your actual idea. Group
+ * threads get a little back-and-forth, turn by turn.
  */
-export function fallbackMessage(trigger: MessageTrigger, senderIndex: number, hour: number): string {
+export function fallbackTexts(trigger: MessageTrigger, senderIds: string[], hour: number): DraftText[] {
   const later = laterPhrase(hour);
-  if (trigger === "buddies_arrival") {
-    return senderIndex === 0
-      ? `Read it. Reserving judgement 😄\n\nComing over ${later}.`
-      : `Just read it 😊 Lots to talk about.\n\nSee you ${later}!`;
+  const [a, b] = senderIds;
+  if (trigger === "buddies_arrival" && a && b) {
+    return [
+      { senderId: a, message: "Read your idea 👀 Opinions pending." },
+      { senderId: b, message: "Just read it too 😊 There's something here!" },
+      { senderId: a, message: `We're coming over ${later}. I'm bringing food 🍲` },
+      { senderId: b, message: `See you ${later}! ✨` },
+    ];
   }
-  if (trigger === "mentor_followup") return "Hi! I read through what you've been working on. Worth a proper chat. Free tomorrow?";
-  if (trigger === "mentor_confirm") return "Great. Tomorrow, coffee around 6?";
-  return "👍";
+  const one = (message: string) => senderIds.slice(0, 1).map((senderId) => ({ senderId, message }));
+  if (trigger === "buddies_arrival") return one(`Read it 👀 Coming over ${later}!`);
+  if (trigger === "mentor_followup") return one("Hi! I read through your notes 🙂 Worth a proper chat. Free later today, or tomorrow?");
+  if (trigger === "mentor_confirm") return one("Great. See you at the café, I'll grab us a table ☕");
+  return one("👍");
 }
 
 let seq = 0;
