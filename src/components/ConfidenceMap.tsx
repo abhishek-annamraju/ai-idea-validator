@@ -15,9 +15,9 @@ export function ConfidenceMap({ idea }: { idea: Idea }) {
     <div className="card p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="label-eyebrow">Evidence &amp; confidence map</p>
+          <p className="label-eyebrow">What I know so far</p>
           <h2 className="mt-1 font-display text-2xl font-semibold text-ink">
-            What I actually know so far
+            How solid each part is
           </h2>
         </div>
         <div className="text-right">

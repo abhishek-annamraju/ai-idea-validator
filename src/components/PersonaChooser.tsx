@@ -20,6 +20,7 @@ import { Nex } from "@/components/Companion";
  */
 export function PersonaChooser({ idea }: { idea: Idea }) {
   const [showAll, setShowAll] = useState(false);
+  const [open, setOpen] = useState(false);
   const rec = recommendNext(idea);
   const all = personasForMode(idea.mode);
   const visited = new Set(idea.personasVisited.map(canonicalPersonaId));
@@ -83,25 +84,34 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
         </div>
       </div>
 
-      {/* Everyone else — collapsed by default */}
+      {/* Everyone else: tucked away until you ask */}
       <div>
-        <div className="mb-3 flex items-center justify-between">
-          <p className="label-eyebrow">…or talk to someone else. You choose.</p>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-          {shown.map((p) => (
-            <PersonaRow key={p.id} persona={p} ideaId={idea.id} visited={visited.has(p.id)} />
-          ))}
-        </div>
-        {others.length > curated.length && (
-          <button
-            onClick={() => setShowAll((v) => !v)}
-            className="btn-quiet mt-3 w-full justify-center"
-          >
-            {showAll
-              ? "Show fewer"
-              : `Meet everyone — ${others.length - curated.length} more perspective${others.length - curated.length > 1 ? "s" : ""} →`}
-          </button>
+        <button
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-controls="other-perspectives"
+          className="flex w-full items-center justify-between gap-3 rounded-2xl border border-stone/70 bg-paper/80 px-4 py-3 text-left shadow-card backdrop-blur transition-colors hover:bg-paper"
+        >
+          <span className="label-eyebrow">…or talk to someone else. You choose.</span>
+          <span aria-hidden className={`text-navy/50 transition-transform ${open ? "rotate-180" : ""}`}>
+            ⌄
+          </span>
+        </button>
+        {open && (
+          <div id="other-perspectives" className="mt-3 animate-risein">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+              {shown.map((p) => (
+                <PersonaRow key={p.id} persona={p} ideaId={idea.id} visited={visited.has(p.id)} />
+              ))}
+            </div>
+            {others.length > curated.length && (
+              <button onClick={() => setShowAll((v) => !v)} className="btn-quiet mt-3 w-full justify-center">
+                {showAll
+                  ? "Show fewer"
+                  : `Meet everyone — ${others.length - curated.length} more perspective${others.length - curated.length > 1 ? "s" : ""} →`}
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { Inline } from "@/components/ChatBits";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EVIDENCE_STATE_META, PROVENANCE_LABELS, type Idea } from "@/lib/types";
 import { NODE_INFO, nodeCaption, summarizeNode, type NodeKey, type NodeSummary } from "@/lib/observatory";
 import { token } from "@/lib/palette";
@@ -60,6 +60,20 @@ export function ObservatoryGraph({ idea }: { idea: Idea }) {
   >;
   const current = summaries[selected];
 
+  // Choosing a part brings its details into view (they sit below the map).
+  const detailRef = useRef<HTMLDivElement | null>(null);
+  const picked = useRef(false);
+  useEffect(() => {
+    if (!picked.current) return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    detailRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+  }, [selected]);
+  const choose = (key: NodeKey) => {
+    picked.current = true;
+    setSelected(key);
+    if (key === selected) detailRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+
   return (
     <div className="card overflow-hidden bg-gradient-to-b from-paper to-warmbg/50">
       <svg viewBox="0 0 800 490" className="h-auto w-full" role="group" aria-label="Idea observatory map. Choose a part of your idea to see what's known about it.">
@@ -89,11 +103,11 @@ export function ObservatoryGraph({ idea }: { idea: Idea }) {
               tabIndex={0}
               aria-pressed={isSel}
               aria-label={`${s.label}: ${nodeCaption(s, idea)}`}
-              onClick={() => setSelected(key)}
+              onClick={() => choose(key)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  setSelected(key);
+                  choose(key);
                 }
               }}
               className="group cursor-pointer outline-none"
@@ -131,7 +145,9 @@ export function ObservatoryGraph({ idea }: { idea: Idea }) {
         <LegendDot fill="#E7E3DB" stroke="#24344722" label="not explored yet" />
       </div>
 
-      <NodeDetail s={current} idea={idea} />
+      <div ref={detailRef} className="scroll-mb-6">
+        <NodeDetail s={current} idea={idea} />
+      </div>
     </div>
   );
 }
@@ -197,7 +213,7 @@ function NodeDetail({ s, idea }: { s: NodeSummary; idea: Idea }) {
               </li>
             ))}
           </ul>
-          {s.questions.length > 3 && <p className="mt-1 text-xs text-navy/50">+{s.questions.length - 3} more in Evidence &amp; unknowns</p>}
+          {s.questions.length > 3 && <p className="mt-1 text-xs text-navy/50">+{s.questions.length - 3} more in What I know so far</p>}
         </div>
       )}
 

@@ -10,6 +10,7 @@ import { ObservatoryPhone } from "@/components/ObservatoryPhone";
 import { BackLink, ModeBadge } from "@/components/atoms";
 import { ObservatoryGraph } from "@/components/ObservatoryGraph";
 import { ConfidenceMap } from "@/components/ConfidenceMap";
+import { StructuredIdeaPanel } from "@/components/StructuredIdeaPanel";
 import { PersonaChooser } from "@/components/PersonaChooser";
 import { JourneyTrail } from "@/components/JourneyTrail";
 import { EvidenceLedger, OpenQuestions } from "@/components/KnowledgePanels";
@@ -57,8 +58,8 @@ export default function ObservatoryPage() {
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "map", label: "Observatory" },
-    { id: "knowledge", label: "Evidence & unknowns" },
     { id: "journey", label: "Journey" },
+    { id: "knowledge", label: "What I know so far" },
   ];
 
   return (
@@ -119,11 +120,32 @@ export default function ObservatoryPage() {
             {tab === "map" && (
               <div className="space-y-6">
                 <ObservatoryGraph idea={idea} />
-                <ConfidenceMap idea={idea} />
+                {/* The full reading from when you started, kept here rather than up front */}
+                <details className="group">
+                  <summary className="card flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 marker:hidden hover:shadow-lift [&::-webkit-details-marker]:hidden">
+                    <span>
+                      <span className="label-eyebrow block">📖 How I read your idea</span>
+                      <span className="text-sm text-navy/65">
+                        Who it might help, why it matters to you, what you might be assuming, and the open questions.
+                      </span>
+                    </span>
+                    <span aria-hidden className="text-navy/50 transition-transform group-open:rotate-180">
+                      ⌄
+                    </span>
+                  </summary>
+                  <div className="mt-3">
+                    <StructuredIdeaPanel
+                      structure={idea.structure}
+                      assumptions={idea.assumptions.filter((a) => !a.tested).map((a) => a.statement)}
+                      unknowns={idea.unknowns.filter((u) => !u.resolved).map((u) => u.question)}
+                    />
+                  </div>
+                </details>
               </div>
             )}
             {tab === "knowledge" && (
               <div className="space-y-6">
+                <ConfidenceMap idea={idea} />
                 <EvidenceLedger idea={idea} />
                 <OpenQuestions idea={idea} />
               </div>

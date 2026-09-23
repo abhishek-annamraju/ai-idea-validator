@@ -59,11 +59,16 @@ export function StructuredIdeaPanel({
   assumptions,
   unknowns,
   live,
+  essentials,
+  footer,
 }: {
   structure: IdeaStructure;
   assumptions: string[];
   unknowns: string[];
   live?: boolean;
+  /** Just the core read (understanding, problem, solution): the rest waits in the Observatory. */
+  essentials?: boolean;
+  footer?: React.ReactNode;
 }) {
   return (
     <div className="card overflow-hidden">
@@ -91,13 +96,15 @@ export function StructuredIdeaPanel({
           empty="Not clear yet. Tell me what's broken today."
         />
         <Block
-          label="Potential solution"
+          label="Potential solution I think you have in mind"
           emoji="🛠️"
           tone="teal"
-          provenance="user_statement"
+          provenance="ai_inference"
           value={structure.solution}
           empty="What would you actually build or do?"
         />
+        {!essentials && (
+          <>
         <div className="grid gap-3 sm:grid-cols-2">
           <Block label="Who it might help" emoji="👥" tone="terracotta" provenance="ai_inference" value={structure.users} empty="Who feels this most?" />
           <Block
@@ -112,9 +119,13 @@ export function StructuredIdeaPanel({
         {structure.context && (
           <Block label="Context" emoji="🌍" tone="moss" provenance="ai_inference" value={structure.context} empty="" />
         )}
+          </>
+        )}
       </div>
 
-      {(assumptions.length > 0 || unknowns.length > 0) && (
+      {footer}
+
+      {!essentials && (assumptions.length > 0 || unknowns.length > 0) && (
         <div className="grid gap-3 px-4 pb-4 sm:grid-cols-2">
           <ListCard
             title="Maybe you assumed these"
@@ -133,7 +144,7 @@ export function StructuredIdeaPanel({
         </div>
       )}
 
-      {structure.potentialMetrics.length > 0 && (
+      {!essentials && structure.potentialMetrics.length > 0 && (
         <div className="border-t border-stone/70 bg-warmbg/40 p-5">
           <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-navy/60">📊 Potential measures</p>
           <div className="flex flex-wrap gap-2">

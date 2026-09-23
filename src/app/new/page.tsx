@@ -398,7 +398,7 @@ function NewIdeaInner() {
                   </div>
                 )}
               </div>
-              {phase === "review" && result && <ReviewSidekick result={result} />}
+              {phase === "review" && result && <ReviewSidekick />}
 
               {phase === "write" && speech.busy ? (
                 <p className="mt-2 text-xs text-navy/50">
@@ -431,6 +431,8 @@ function NewIdeaInner() {
                     structure={result.structure}
                     assumptions={result.assumptions}
                     unknowns={result.unknowns}
+                    essentials
+                    footer={<SavedForLater result={result} />}
                   />
                 </div>
               ) : null}
@@ -518,12 +520,7 @@ function ModePicker({ onPick }: { onPick: (m: Mode) => void }) {
 }
 
 /** Beside the reading: the idea at a glance, and what's about to happen. */
-function ReviewSidekick({ result }: { result: StructureResponse }) {
-  const stats = [
-    { emoji: "🧩", n: result.assumptions.length, label: "assumptions to test", tone: "#E5A84B" },
-    { emoji: "❓", n: result.unknowns.length, label: "open questions", tone: "#3FA7A3" },
-    { emoji: "📊", n: result.structure.potentialMetrics.length, label: "ways to measure it", tone: "#6257D9" },
-  ];
+function ReviewSidekick() {
   const next = [
     { emoji: "📱", title: "Kai & Maya text you", sub: "They've read it. Expect opinions." },
     { emoji: "🛋️", title: "They come over this evening", sub: "Kai pokes holes, Maya asks why." },
@@ -531,19 +528,6 @@ function ReviewSidekick({ result }: { result: StructureResponse }) {
   ];
   return (
     <div className="mt-5 space-y-4">
-      <div className="grid grid-cols-3 gap-3">
-        {stats.map((st) => (
-          <div key={st.label} className="rounded-2xl border border-stone/70 bg-paper/85 p-3 text-center shadow-card backdrop-blur">
-            <p className="text-2xl font-semibold" style={{ color: st.tone }}>
-              <span aria-hidden className="mr-1 text-lg">
-                {st.emoji}
-              </span>
-              {st.n}
-            </p>
-            <p className="text-xs leading-tight text-navy/65">{st.label}</p>
-          </div>
-        ))}
-      </div>
       <div className="rounded-2xl border border-stone/70 bg-paper/85 p-4 shadow-card backdrop-blur">
         <p className="label-eyebrow">What happens next</p>
         <ol className="relative mt-3 space-y-3">
@@ -567,11 +551,28 @@ function ReviewSidekick({ result }: { result: StructureResponse }) {
 
 const PREVIEW_SECTIONS: [string, string][] = [
   ["💡 What I understand", "#6257D9"],
-  ["🎯 The problem", "#D96C5F"],
-  ["👥 Who it might help", "#C9785D"],
-  ["🧩 Maybe you assumed these", "#E5A84B"],
-  ["❓ Unknowns worth investigating", "#3FA7A3"],
+  ["🎯 Problem I think you're solving", "#D96C5F"],
+  ["🛠️ Potential solution I think you have in mind", "#3FA7A3"],
 ];
+
+/** The rest of the reading is done quietly and waits in the Observatory. */
+function SavedForLater({ result }: { result: StructureResponse }) {
+  const bits = [
+    result.structure.users && "who it might help",
+    result.assumptions.length && `${result.assumptions.length} things you might be assuming`,
+    result.unknowns.length && `${result.unknowns.length} open questions`,
+  ].filter(Boolean) as string[];
+  if (!bits.length) return null;
+  const list = bits.length > 1 ? `${bits.slice(0, -1).join(", ")} and ${bits[bits.length - 1]}` : bits[0];
+  return (
+    <p className="mx-4 mb-4 flex items-start gap-2 rounded-2xl bg-warmbg/70 px-4 py-3 text-sm text-navy/70">
+      <span aria-hidden>🗂️</span>
+      <span>
+        I&apos;ve also jotted down {list}. No need to look now: they&apos;ll be waiting in your Observatory.
+      </span>
+    </p>
+  );
+}
 
 function AwaitingPanel() {
   return (
