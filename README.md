@@ -156,9 +156,12 @@ this: `environment.farewell` in `lib/personas.ts` (conversation action `farewell
 
 The first conversation is a visit: **Kai and Maya ring your doorbell** (an
 arrival scene — "Let them in"), then you talk it through on the sofa, in a cozy
-living room that becomes the app's background. Three friends, no fixed order:
-sometimes only one of them answers, sometimes both, sometimes one says two things
-in a row. They already know your pitch, so they open by reacting to it.
+living room that becomes the app's background. Three friends, no fixed order, and not
+everyone answers every time: the app decides each turn's shape
+(`lib/conversation/turnShape.ts`). Usually just one of them replies while the
+other listens; sometimes the other chips in with a tiny reaction ("fair 😂",
+"👆"); only now and then do both make a point. Whoever you address by name
+answers. The shape is given to the model and enforced on what comes back. They already know your pitch, so they open by reacting to it.
 
 It's a **hangout, not a chat log** (`components/HangoutStage.tsx`). Kai and Maya
 are big on screen, each with a speech bubble over their head that fills in at

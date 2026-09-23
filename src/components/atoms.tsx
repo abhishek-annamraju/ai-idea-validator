@@ -22,7 +22,7 @@ export function ProvenanceTag({ kind }: { kind: Provenance }) {
   const t = token(PROVENANCE_TOKEN[kind]);
   return (
     <span
-      className="chip border"
+      className="chip shrink-0 whitespace-nowrap border"
       style={{ backgroundColor: t.soft, color: t.ink, borderColor: `${t.base}44` }}
       title={`Provenance: ${PROVENANCE_LABELS[kind]}`}
     >

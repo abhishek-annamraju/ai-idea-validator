@@ -279,8 +279,7 @@ function buddyReply(idea: IdeaSnapshot, messages: ChatMessage[]): ChatMessage[] 
       assumption
         ? { speaker: "maya", emotion: "hmm", text: `Wait, let's slow down. You're taking for granted that ${lowerNoPunct(assumption)}. Let's not accidentally turn that into a fact.` }
         : { speaker: "maya", emotion: "think", text: "Wait, let's slow down — what's that based on? Something you've seen, or a hunch?" },
-      { speaker: "kai", emotion: "smug", text: "Thank you. Finally, someone else doing my job." },
-      { speaker: "maya", emotion: "sideeye", text: "I said *one* useful point, Kai." },
+      { speaker: "kai", emotion: "smug", text: "Thank you. 👆" },
     ],
     // Maya alone — warm but sharp
     [
@@ -289,8 +288,7 @@ function buddyReply(idea: IdeaSnapshot, messages: ChatMessage[]): ChatMessage[] 
     // Kai is reluctantly won over, Maya enjoys it
     [
       { speaker: "kai", emotion: "amazed", text: "Huh. That's actually… not stupid." },
-      { speaker: "maya", emotion: "blush", text: "High praise. I'm framing that. 😂" },
-      { speaker: "kai", emotion: "awkward", text: "Fine. I hate that I like this." },
+      { speaker: "kai", emotion: "awkward", text: "Fine. I hate that I like this. 🙄" },
     ],
     // Kai overcomplication check, Maya names the real unknown (and admits it's unknown)
     [
@@ -301,8 +299,8 @@ function buddyReply(idea: IdeaSnapshot, messages: ChatMessage[]): ChatMessage[] 
     ],
     // Maya encourages after a hole is found
     [
-      { speaker: "maya", emotion: "hug", text: "Hey — finding a hole in the idea isn't failing. That's literally why we're talking." },
-      { speaker: "kai", emotion: "thumbsup", text: "Yeah. Better we poke it on the sofa than customers poke it later." },
+      { speaker: "maya", emotion: "hug", text: "Hey — finding a hole in the idea isn't failing. That's literally why we're talking. 🫶" },
+      { speaker: "kai", emotion: "thumbsup", text: "Fair. 👍" },
     ],
   ];
   return beats[(turn + subject(idea).length) % beats.length].map(line);

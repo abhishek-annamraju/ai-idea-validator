@@ -148,19 +148,21 @@ function NewIdeaInner() {
         src="/scenes/living-room-blur.webp"
         overlay="bg-gradient-to-b from-warmbg/70 via-warmbg/85 to-warmbg"
       />
-      <div className="relative z-10 mx-auto max-w-7xl px-5 pb-12 pt-6 sm:px-8 lg:px-12">
+      <div className={`relative z-10 mx-auto max-w-7xl px-5 pt-6 sm:px-8 lg:px-12 ${phase === "review" ? "pb-28 lg:pb-12" : "pb-12"}`}>
         <BackLink href="/">Home</BackLink>
 
         {!mode ? (
           <ModePicker onPick={(m) => setMode(m)} />
         ) : (
           <section
-            className={`mt-6 grid gap-8 lg:grid-cols-[1fr_1fr] ${
-              phase === "review" ? "" : "lg:min-h-[calc(100dvh-8rem)] lg:items-center"
+            className={`mt-6 grid gap-8 ${
+              phase === "review"
+                ? "lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]"
+                : "lg:min-h-[calc(100dvh-8rem)] lg:grid-cols-[1fr_1fr] lg:items-center"
             }`}
           >
-            {/* Capture */}
-            <div>
+            {/* Capture (pinned beside the long reading once it's ready) */}
+            <div className={phase === "review" ? "lg:sticky lg:top-6 lg:self-start" : ""}>
               <div className="mb-5 flex items-start gap-4">
                 <Companion
                   size={60}
@@ -179,12 +181,28 @@ function NewIdeaInner() {
                   </h1>
                   <p className="text-sm text-navy/70">
                     {phase === "review"
-                      ? "Have a look on the right. Edit anything, or head into the Observatory."
+                      ? "Have a look at how I've read it. If it feels right, step into your Observatory."
                       : "Speak or type, naturally. Don't organise it — when you're ready, hit Start and I'll make sense of it."}
                   </p>
                 </div>
               </div>
 
+              {phase === "review" ? (
+                <figure className="relative rounded-2xl border border-stone/70 bg-paper/80 p-4 pl-5 shadow-card backdrop-blur">
+                  <span aria-hidden className="absolute left-2 top-1 font-display text-4xl leading-none text-indigo/30">
+                    &ldquo;
+                  </span>
+                  <blockquote className="scroll-slim max-h-32 overflow-y-auto pl-3 text-[15px] italic leading-relaxed text-ink/75">
+                    {composed}
+                  </blockquote>
+                  <figcaption className="mt-2 flex items-center justify-between pl-3 text-xs text-navy/50">
+                    <span>What you told me</span>
+                    <button onClick={backToWrite} className="font-medium text-indigo hover:underline">
+                      ✏️ Edit
+                    </button>
+                  </figcaption>
+                </figure>
+              ) : (
               <div className="card p-4">
                 <textarea
                   ref={taRef}
@@ -224,6 +242,7 @@ function NewIdeaInner() {
                   <span className="text-xs text-navy/45">{composed.length} chars</span>
                 </div>
               </div>
+              )}
 
               {phase === "write" && !composed && (
                 <div className="mt-4">
@@ -278,14 +297,33 @@ function NewIdeaInner() {
                   </span>
                 )}
                 {phase === "review" && (
-                  <>
-                    <button onClick={enterObservatory} className="btn-primary">
-                      Enter the Observatory →
-                    </button>
-                    <button onClick={backToWrite} className="btn-ghost">
-                      Edit idea
-                    </button>
-                  </>
+                  <div className="relative w-full overflow-hidden rounded-3xl bg-gradient-to-br from-indigo via-indigo-deep to-[#2E2785] p-6 text-paper shadow-lift">
+                    <span aria-hidden className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+                    <span aria-hidden className="pointer-events-none absolute -bottom-12 left-10 h-32 w-32 rounded-full bg-teal/30 blur-2xl" />
+                    <div className="relative flex items-start gap-3">
+                      <Nex size={56} emotion="star" float={false} />
+                      <div>
+                        <p className="font-display text-2xl font-semibold leading-tight">Feels like your idea? 🔭</p>
+                        <p className="mt-1 text-sm text-paper/80">
+                          Step into your Observatory. Your buddies have already read it, so check your phone 👀
+                        </p>
+                      </div>
+                    </div>
+                    <div className="relative mt-5 flex flex-wrap items-center gap-3">
+                      <span className="relative inline-flex">
+                        <span aria-hidden className="absolute inset-0 animate-pulsering rounded-full bg-white/40" />
+                        <button
+                          onClick={enterObservatory}
+                          className="relative inline-flex items-center gap-2 rounded-full bg-paper px-6 py-3 text-base font-semibold text-indigo-deep shadow-[0_10px_30px_-8px_rgba(255,255,255,0.6)] transition-transform hover:-translate-y-0.5 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                        >
+                          Enter the Observatory <span aria-hidden>→</span>
+                        </button>
+                      </span>
+                      <button onClick={backToWrite} className="rounded-full px-4 py-2 text-sm font-medium text-paper/85 hover:bg-white/10">
+                        ✏️ Edit idea
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
               {phase === "write" && !ready && composed.length > 0 && (
@@ -296,7 +334,7 @@ function NewIdeaInner() {
             </div>
 
             {/* Right column: placeholder until Start, then the structured reading */}
-            <div className={phase === "review" ? "lg:sticky lg:top-8 lg:self-start" : ""}>
+            <div>
               {phase === "write" ? (
                 <AwaitingPanel />
               ) : phase === "structuring" ? (
@@ -320,6 +358,13 @@ function NewIdeaInner() {
               ) : null}
             </div>
           </section>
+        )}
+        {mode && phase === "review" && (
+          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-stone/70 bg-paper/90 p-3 backdrop-blur lg:hidden">
+            <button onClick={enterObservatory} className="btn-primary w-full !py-3 text-base shadow-lift">
+              🔭 Enter the Observatory →
+            </button>
+          </div>
         )}
       </div>
     </main>

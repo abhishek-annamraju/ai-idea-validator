@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod/v4";
 import { getPersona, UNIVERSAL_RULES, type PersonaDefinition } from "../personas";
+import { applyTurnShape, pickTurnShape, turnDirection } from "./turnShape";
 import { BUDDY_CAST, CAST_BY_ID, EXPRESSIONS, EXPRESSION_NAMES, inferExpression, isExpression } from "../buddies";
 import { completeJSON, completeText } from "../ai/claude";
 import { uid, now } from "../id";
@@ -162,7 +163,7 @@ Maya: He's being dramatic. But he's pointing at something real — what's the co
 Kai: Thank you. Finally, someone appreciates my pessimism.
 Maya: I said you had one useful point.`,
     `How to write this turn:
-- Decide who would naturally respond. Often just ONE of them replies; sometimes both; sometimes one sends two texts in a row. There is no fixed order and no taking turns — follow the conversation.
+- Not everyone answers every time. Usually just ONE of them replies while the other listens; sometimes the other only chips in with a tiny reaction ("fair 😂", "exactly 👆", "🙄"); only now and then do both make a point. No fixed order, no taking turns. Follow any "[This turn: …]" direction exactly.
 - 1–4 short messages in total, each 1–2 sentences, like texts.
 - React to what you just heard and to each other. Opinions, jokes and quick stories beat questions. At most ONE question in the whole turn — often none.
 - They're allowed to be wrong. They don't know market facts, statistics or industry numbers — when they don't know, they say so ("I don't know. We should check."). Never invent facts, numbers, companies or quotes.
@@ -182,14 +183,17 @@ async function groupTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ch
     req.action === "farewell"
       ? `\n\n${FAREWELL_DIRECTION} Both friends say goodbye: exactly one line each, faces like wave, hug, thumbsup or cheer.`
       : "";
+  // On an ordinary reply, decide who talks (often just one of them) and hold them to it.
+  const shape = req.action === "reply" ? pickTurnShape(req.messages, p.cast ?? []) : ({ kind: "both" } as const);
+  const direction = req.action === "reply" ? `\n\n${turnDirection(shape, (id) => CAST_BY_ID[id]?.name ?? id)}` : "";
   const burst = await completeJSON({
-    system: groupSystem(p, req.idea) + farewell,
+    system: groupSystem(p, req.idea) + farewell + direction,
     messages: toApiMessages(req.action === "open" ? [] : req.messages, opening),
     schema: GroupBurst,
     maxTokens: 1500,
     effort: "low",
   });
-  const lines = normalizeBurst(burst?.lines ?? []);
+  const lines = applyTurnShape(normalizeBurst(burst?.lines ?? []), shape);
   return lines.length ? lines : null;
 }
 
