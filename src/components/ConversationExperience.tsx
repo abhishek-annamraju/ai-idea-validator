@@ -14,7 +14,7 @@ import { BuddyFace, Inline, prefersReducedMotion } from "@/components/ChatBits";
 import { HangoutStage } from "@/components/HangoutStage";
 import { SceneBackdrop } from "@/components/SceneBackdrop";
 import { CAST_BY_ID } from "@/lib/buddies";
-import { beatAfter } from "@/lib/hangout";
+import { FIRST_LINE_PAUSE, beatAfter } from "@/lib/hangout";
 import { token } from "@/lib/palette";
 import { uid, now } from "@/lib/id";
 import { callName, type PersonaDefinition, type PersonaEnvironment } from "@/lib/personas";
@@ -102,7 +102,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     }
     const reduced = prefersReducedMotion();
     const delay = group
-      ? Math.max(reduced ? 0 : 300, beat.current.at + beat.current.wait - Date.now())
+      ? Math.max(reduced ? 0 : FIRST_LINE_PAUSE, beat.current.at + beat.current.wait - Date.now())
       : typingDelay(pending.content);
     const t = setTimeout(() => {
       if (group) beat.current = { at: Date.now(), wait: reduced ? 0 : beatAfter(pending.content) };

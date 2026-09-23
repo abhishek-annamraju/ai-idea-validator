@@ -33,7 +33,10 @@ third **📈 Growth** mode is architected and selectable for future expansion.
 2. **New idea** — choose Hobby / Venture / Growth, then **capture** by speaking
    or typing naturally. The idea is structured live on the side, with every block
    labelled by provenance (you-said vs. AI-inference vs. assumption vs. unknown).
-3. **The Idea Observatory** — your home base. A living node map, an
+3. **The Idea Observatory** — your home base. A living node map (click a node
+   to see what's behind it; before any evidence it shows your own take on
+   users / problem / solution as dashed amber "untested" nodes, and the open
+   questions that belong to each other part, all clearly separate from evidence), an
    **Evidence & Confidence map** (qualitative states, *not* a single viability
    score), open assumptions / unknowns / risks, an evidence ledger, a journey
    trail, and metrics. It sits over a heavily blurred photo of a study at night
@@ -126,8 +129,8 @@ in a row. They already know your pitch, so they open by reacting to it.
 
 It's a **hangout, not a chat log** (`components/HangoutStage.tsx`). Kai and Maya
 are big on screen, each with a speech bubble over their head that fills in at
-speaking pace (about 40ms a character), followed by a pause of up to 3.5s so you
-can take the line in before anyone else speaks. Whoever talks wears the face for
+an unhurried speaking pace (about 55ms a character, each word easing in), followed
+by a pause of up to 4.5s so you can take the line in before anyone else speaks. Whoever talks wears the face for
 that line. The other one
 *reacts* (Kai side-eyes Maya's enthusiasm, Maya laughs at Kai's side-eye; see
 `lib/hangout.ts`). While they're mulling over what you said they get a "hmm… 💭"

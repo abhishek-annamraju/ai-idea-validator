@@ -72,6 +72,10 @@ const config: Config = {
           "60%": { opacity: "1", transform: "scale(1.03) translateY(0)" },
           "100%": { opacity: "1", transform: "scale(1)" },
         },
+        bubblein: {
+          "0%": { opacity: "0", transform: "translateY(10px) scale(0.94)" },
+          "100%": { opacity: "1", transform: "translateY(0) scale(1)" },
+        },
         kenburns: {
           "0%": { transform: "scale(1.02)" },
           "100%": { transform: "scale(1.09)" },
@@ -86,6 +90,7 @@ const config: Config = {
         shimmer: "shimmer 1.4s linear infinite",
         kenburns: "kenburns 14s ease-out both",
         pop: "pop 0.35s ease-out backwards",
+        bubblein: "bubblein 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards",
       },
     },
   },

@@ -27,14 +27,12 @@ export function RotatingWord({
   const longest = words.reduce((a, b) => (b.length > a.length ? b : a), "");
 
   return (
-    <span className="relative inline-grid align-baseline">
+    // Size/colour classes go on the wrapper so the reserved width matches the visible word.
+    <span className={`relative inline-grid align-baseline ${className ?? ""}`}>
       <span aria-hidden className="invisible col-start-1 row-start-1">
         {longest}
       </span>
-      <span
-        key={i}
-        className={`col-start-1 row-start-1 animate-risein ${className ?? ""}`}
-      >
+      <span key={i} className="col-start-1 row-start-1 animate-risein">
         {words[i]}
       </span>
     </span>

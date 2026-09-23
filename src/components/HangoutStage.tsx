@@ -192,7 +192,7 @@ function SpeechBubble({
     tail === "down" ? "left-1/2 -translate-x-1/2" : tail === "left" ? "left-8" : "right-8";
   return (
     <div
-      className={`relative w-fit max-w-full origin-bottom animate-pop rounded-3xl border-2 bg-paper px-4 py-2.5 text-ink shadow-lift transition-all duration-300 ${
+      className={`relative w-fit max-w-full origin-bottom animate-bubblein rounded-3xl border-2 bg-paper px-4 py-2.5 text-ink shadow-lift transition-all duration-700 ease-out ${
         tail === "right" ? "self-end" : tail === "left" ? "self-start" : ""
       } ${faded ? "text-sm opacity-60" : active ? "opacity-100" : "opacity-80"} ${
         compact ? "text-[15px]" : "text-base"
@@ -256,7 +256,12 @@ function SpokenText({ text }: { text: string }) {
   return (
     <span className="whitespace-pre-wrap">
       {words.map((x, i) => {
-        const cls = `transition-opacity duration-200 ${i < said ? "opacity-100" : "opacity-0"}`;
+        // Spaces stay plain text so lines still wrap between words.
+        if (/^\s+$/.test(x.w)) return <span key={i}>{x.w}</span>;
+        // each word eases in, rather than blinking on
+        const cls = `inline-block transition-[opacity,filter,transform] duration-500 ease-out ${
+          i < said ? "opacity-100 blur-0 translate-y-0" : "opacity-0 blur-[3px] translate-y-[3px]"
+        }`;
         if (x.style === "strong") return <strong key={i} className={cls}>{x.w}</strong>;
         if (x.style === "em") return <em key={i} className={cls}>{x.w}</em>;
         return <span key={i} className={cls}>{x.w}</span>;

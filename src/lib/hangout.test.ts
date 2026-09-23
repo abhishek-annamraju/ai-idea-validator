@@ -59,13 +59,13 @@ describe("hangout stage", () => {
 
   it("paces lines slowly enough to read along: longer lines take longer, within sane bounds", () => {
     const line = "Like, is it a smarter questionnaire, an AI model, an actual clinician in the loop?"; // 84 chars
-    // words appear no faster than ~25 characters a second…
-    expect(speakDuration(line)).toBeGreaterThanOrEqual(line.length * 35);
-    // …and there's at least a second to take it in before anyone else speaks
-    expect(beatAfter(line) - speakDuration(line)).toBeGreaterThanOrEqual(1200);
-    expect(speakDuration("Huh.")).toBeGreaterThanOrEqual(900);
+    // words appear no faster than ~20 characters a second…
+    expect(speakDuration(line)).toBeGreaterThanOrEqual(line.length * 50);
+    // …and there's at least a second and a half to take it in before anyone else speaks
+    expect(beatAfter(line) - speakDuration(line)).toBeGreaterThanOrEqual(1500);
+    expect(speakDuration("Huh.")).toBeGreaterThanOrEqual(1200);
     expect(beatAfter("x".repeat(120))).toBeGreaterThan(beatAfter("Okay."));
-    expect(beatAfter("x".repeat(1000))).toBeLessThanOrEqual(8500);
+    expect(beatAfter("x".repeat(1000))).toBeLessThanOrEqual(12000);
   });
 
   it("has a Nex sprite on disk for every emotion", () => {

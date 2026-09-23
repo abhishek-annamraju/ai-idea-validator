@@ -65,13 +65,16 @@ export default function HomePage() {
               </div>
             </div>
 
-            <h1 className="font-display text-[2.6rem] font-semibold leading-[1.02] tracking-tight text-ink sm:text-6xl xl:text-7xl">
-              <span className="relative mr-2 text-navy/40">
-                <span className="line-through decoration-coral decoration-2">Validate</span>
+            <h1 className="font-display font-semibold tracking-tight text-ink">
+              {/* The word we're rejecting: small, struck out. The verbs we mean: huge. */}
+              <span className="block text-2xl text-navy/40 sm:text-3xl">
+                <span className="line-through decoration-coral decoration-[3px]">Validate</span>
               </span>
-              <RotatingWord className="text-indigo" words={["Discuss", "Investigate", "Improve", "Iterate"]} />
-              <br />
-              your ideas.
+              <RotatingWord
+                className="!grid w-fit text-[3.6rem] leading-[1.02] text-indigo sm:text-7xl xl:text-8xl"
+                words={["Discuss", "Investigate", "Improve", "Iterate"]}
+              />
+              <span className="block text-[2.6rem] leading-[1.05] sm:text-6xl">your ideas.</span>
             </h1>
 
             <p className="mt-5 max-w-lg text-lg text-ink/75 text-balance">

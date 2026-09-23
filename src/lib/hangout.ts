@@ -141,14 +141,17 @@ export function stageState(
 }
 
 /**
- * How long it takes to *say* a line — the words appear at this pace. Roughly
- * speaking speed (~40ms a character), so you can read along as they talk.
+ * How long it takes to *say* a line — the words appear at this pace. An
+ * unhurried speaking speed (~55ms a character), so you can read along as they talk.
  */
 export function speakDuration(text: string): number {
-  return Math.min(5000, Math.max(900, text.length * 40));
+  return Math.min(7000, Math.max(1200, text.length * 55));
 }
 
 /** Gap from one line starting to the next starting: say it, then give you time to take it in. */
 export function beatAfter(text: string): number {
-  return speakDuration(text) + Math.min(3500, Math.max(1200, text.length * 18));
+  return speakDuration(text) + Math.min(4500, Math.max(1500, text.length * 22));
 }
+
+/** A breath before the first reply lands, after they've been thinking. */
+export const FIRST_LINE_PAUSE = 700;
