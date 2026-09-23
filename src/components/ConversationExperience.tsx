@@ -6,7 +6,8 @@ import { BackLink } from "@/components/atoms";
 import { Nex } from "@/components/Companion";
 import { BeforeAfter } from "@/components/BeforeAfter";
 import { useIdeaStore } from "@/lib/store";
-import { useSpeech } from "@/lib/useSpeech";
+import { useVoiceInput } from "@/lib/useVoiceInput";
+import { VoiceButton, VoiceNote } from "@/components/VoiceButton";
 import { converse, research } from "@/lib/client";
 import { ideaToSnapshot } from "@/lib/conversation/contract";
 import { recommendNext } from "@/lib/recommend";
@@ -69,9 +70,14 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   const dark = persona.environment.dark ?? false;
   const snapshot = useMemo(() => ideaToSnapshot(idea), [idea]);
 
-  const speech = useSpeech((t, isFinal) => {
-    if (isFinal) setInput((p) => (p ? `${p} ${t}`.replace(/\s+/g, " ") : t));
+  // Speak → it's written down first (gpt-transcribe when configured) → then it's
+  // your turn, sent on to Claude like anything you'd type.
+  const speech = useVoiceInput((t, isFinal, engine) => {
+    if (!isFinal) return;
+    if (engine === "openai") voiceTurn.current(t);
+    else setInput((p) => (p ? `${p} ${t}`.replace(/\s+/g, " ") : t));
   });
+  const voiceTurn = useRef<(t: string) => void>(() => {});
 
   // Seed: resume an open conversation with this persona (or an alias), or start fresh.
   useEffect(() => {
@@ -137,10 +143,10 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     }
   }
 
-  async function send() {
-    const text = input.trim();
+  async function send(said?: string) {
+    const text = (said ?? input).trim();
     if (!text || awaiting) return;
-    speech.stop();
+    speech.cancel();
     // Cutting in mid-reply is fine: finish showing what was already said, then you speak.
     const history = [...messages];
     const userMsg: ChatMessage = { id: uid("m"), role: "user", content: text, createdAt: now() };
@@ -156,7 +162,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   const [leaving, setLeaving] = useState<"no" | "saying" | "scene" | "gone">("no");
   async function sayGoodbye() {
     if (!farewell || awaiting || leaving !== "no") return;
-    speech.stop();
+    speech.cancel();
     const history = [...messages];
     const userMsg: ChatMessage = { id: uid("m"), role: "user", content: farewell.userLine, createdAt: now() };
     setShown(history.length + 1);
@@ -166,6 +172,14 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     setLeaving("saying");
     await request("farewell", [...history, userMsg]);
   }
+  // A spoken turn goes straight out (with anything you'd already typed in front of it);
+  // if they're mid-reply or you're on your way out, it waits in the box for you.
+  voiceTurn.current = (t: string) => {
+    const said = [input.trim(), t].filter(Boolean).join(" ");
+    if (awaiting || leaving !== "no") setInput(said);
+    else void send(said);
+  };
+
   // Once their goodbyes have been said (and had a moment to land), cut to the doorstep.
   const goodbyesSaid = leaving === "saying" && !awaiting && shown >= messages.length && messages[messages.length - 1]?.role !== "user";
   useEffect(() => {
@@ -290,16 +304,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
       />
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <div className="flex items-center gap-2">
-          {speech.supported && (
-            <button
-              onClick={() => (speech.listening ? speech.stop() : speech.start())}
-              className={speech.listening ? "btn-primary !py-2" : "btn-ghost !py-2"}
-              aria-pressed={speech.listening}
-            >
-              <span aria-hidden>🎙️</span>
-              {speech.listening ? "Listening…" : "Speak"}
-            </button>
-          )}
+          <VoiceButton voice={speech} compact dark={dark} stopLabel={group ? "done, say it" : "done, send"} disabled={leaving !== "no"} />
           {farewell && canWrapUp && leaving === "no" && (
             <button
               onClick={() => void sayGoodbye()}
@@ -322,6 +327,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
           {group ? "Say it" : "Send"}
         </button>
       </div>
+      <VoiceNote voice={speech} dark={dark} />
       {!canWrapUp && (
         <p className={`px-2 pt-2 text-xs ${dark ? "text-paper/50" : "text-navy/45"}`}>
           {group ? "Talk it through a little first — then wrap up to see what changed." : "Chat a little first — then wrap up to see what changed."}

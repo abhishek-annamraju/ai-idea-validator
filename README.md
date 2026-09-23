@@ -252,6 +252,29 @@ ANTHROPIC_MODEL=claude-sonnet-5   # optional
 ENABLE_WEB_RESEARCH=1             # optional; enables real web search
 ```
 
+### Voice: speech → text → Claude
+
+Every place you can speak (describing your idea on `/new`, and each turn with
+Kai & Maya or any persona) works in two steps: your speech is **transcribed
+first**, then the text goes to Claude exactly as if you'd typed it.
+
+- **With `OPENAI_API_KEY` set** (server-side only), the browser records a short
+  clip (up to 3 minutes, ~1 MB) and `POST /api/transcribe` sends it to OpenAI's
+  `gpt-transcribe` (`/v1/audio/transcriptions`, language auto-detected). The key
+  never reaches the browser and the app stores no audio. On `/new` the words land
+  in your draft for you to check before **Start**; in a conversation they're sent
+  as your turn straight away.
+- **Without it**, the browser's built-in speech recognition is used (Chrome,
+  Edge, Safari); in browsers without it, the mic button is hidden and typing
+  works as normal.
+- The transcript takes the usual privacy path: PII is flagged on `/new` and
+  redacted before anything is sent to Claude.
+
+```
+OPENAI_API_KEY=sk-...
+OPENAI_TRANSCRIBE_MODEL=gpt-transcribe   # optional
+```
+
 Running on **Claude Code on the web**? The key isn't attached by default — add
 `ANTHROPIC_API_KEY` (and optionally `ENABLE_WEB_RESEARCH=1`) as an **environment
 variable** on the session's environment, then restart. Nothing else changes: the

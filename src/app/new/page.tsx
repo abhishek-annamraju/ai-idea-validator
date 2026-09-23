@@ -8,7 +8,8 @@ import { SceneBackdrop } from "@/components/SceneBackdrop";
 import { buddySprite } from "@/lib/buddies";
 import type { NexEmotion } from "@/lib/nex";
 import { StructuredIdeaPanel } from "@/components/StructuredIdeaPanel";
-import { useSpeech } from "@/lib/useSpeech";
+import { useVoiceInput } from "@/lib/useVoiceInput";
+import { VoiceButton, VoiceNote } from "@/components/VoiceButton";
 import { useIdeaStore } from "@/lib/store";
 import { structureIdeaRemote, type StructureResponse } from "@/lib/client";
 import { detectPii, summarizePii } from "@/lib/pii";
@@ -150,7 +151,9 @@ function NewIdeaInner() {
     setPhase("write");
   }
 
-  const speech = useSpeech((t, isFinal) => {
+  // Speech → text first (gpt-transcribe when configured); the words land in your
+  // draft, and only "Start" sends them on to Claude.
+  const speech = useVoiceInput((t, isFinal) => {
     if (isFinal) {
       setText((prev) => (prev ? `${prev} ${t}`.replace(/\s+/g, " ") : t));
       setInterim("");
@@ -159,17 +162,18 @@ function NewIdeaInner() {
     }
   });
 
-  // If arriving via "speak", auto-start the mic once a mode is chosen.
+  // If arriving via "speak", start the mic once a mode is chosen (and we know how we'll listen).
+  const autoMic = useRef(false);
   useEffect(() => {
-    if (mode && via === "speak" && speech.supported && !speech.listening && phase === "write") {
-      speech.start();
-    }
+    if (autoMic.current || !mode || via !== "speak" || !speech.checked || phase !== "write") return;
+    autoMic.current = true;
+    if (speech.supported && !speech.busy) speech.start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
+  }, [mode, speech.checked]);
 
   const composed = (text + (interim ? ` ${interim}` : "")).trim();
   const pii = useMemo(() => summarizePii(detectPii(composed)), [composed]);
-  const ready = composed.length >= 20;
+  const ready = composed.length >= 20 && !speech.busy;
 
   async function start() {
     if (!mode || !ready) return;
@@ -241,7 +245,7 @@ function NewIdeaInner() {
                 <Companion
                   size={60}
                   state={
-                    phase === "structuring"
+                    phase === "structuring" || speech.transcribing
                       ? "thinking"
                       : speech.listening
                         ? "listening"
@@ -293,15 +297,8 @@ function NewIdeaInner() {
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone/70 px-2 pt-3">
                   <div className="flex items-center gap-2">
                     {phase === "write" && speech.supported ? (
-                      <button
-                        onClick={() => (speech.listening ? speech.stop() : speech.start())}
-                        className={speech.listening ? "btn-primary" : "btn-ghost"}
-                        aria-pressed={speech.listening}
-                      >
-                        <span aria-hidden>🎙️</span>
-                        {speech.listening ? "Listening… tap to stop" : "Speak"}
-                      </button>
-                    ) : phase === "write" ? (
+                      <VoiceButton voice={speech} />
+                    ) : phase === "write" && speech.checked ? (
                       <span className="text-xs text-navy/50">
                         Voice input isn&apos;t supported in this browser — typing works
                         perfectly.
@@ -315,6 +312,7 @@ function NewIdeaInner() {
                   </div>
                   <span className="text-xs text-navy/45">{composed.length} chars</span>
                 </div>
+                {phase === "write" && <VoiceNote voice={speech} />}
               </div>
               )}
 
@@ -402,11 +400,15 @@ function NewIdeaInner() {
               </div>
               {phase === "review" && result && <ReviewSidekick result={result} />}
 
-              {phase === "write" && !ready && composed.length > 0 && (
+              {phase === "write" && speech.busy ? (
+                <p className="mt-2 text-xs text-navy/50">
+                  {speech.transcribing ? "Writing down what you said…" : "Tap the mic when you're done, then hit Start."}
+                </p>
+              ) : phase === "write" && !ready && composed.length > 0 ? (
                 <p className="mt-2 text-xs text-navy/50">
                   A couple more sentences and you can hit Start.
                 </p>
-              )}
+              ) : null}
             </div>
 
             {/* Right column: placeholder until Start, then the structured reading */}

@@ -118,3 +118,24 @@ export async function research(query: string, depth: "quick" | "deep"): Promise<
   if (!res.ok) throw new Error(`research failed: ${res.status}`);
   return (await res.json()) as ResearchResponse;
 }
+
+/** Is OpenAI speech-to-text configured on the server? Asked once per page load. */
+let transcribeCheck: Promise<boolean> | null = null;
+export function transcriptionAvailable(): Promise<boolean> {
+  transcribeCheck ??= fetch("/api/transcribe")
+    .then((r) => (r.ok ? r.json() : { available: false }))
+    .then((d: { available?: boolean }) => Boolean(d.available))
+    .catch(() => false);
+  return transcribeCheck;
+}
+
+/** Speech → text via the server (gpt-transcribe). The audio is not stored anywhere. */
+export async function transcribe(audio: Blob): Promise<{ text: string; available: boolean }> {
+  const form = new FormData();
+  form.append("audio", audio, "speech");
+  const res = await fetch("/api/transcribe", { method: "POST", body: form });
+  if (res.status === 503) return { text: "", available: false };
+  if (!res.ok) throw new Error(`transcribe failed: ${res.status}`);
+  const data = (await res.json()) as { text?: string };
+  return { text: data.text ?? "", available: true };
+}
