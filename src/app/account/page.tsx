@@ -70,6 +70,7 @@ export default function AccountPage() {
               </button>
             </section>
             <ChangePassword />
+            <ImportIdeas />
             {me.role === "admin" && <ManageUsers />}
           </div>
         )}
@@ -108,6 +109,69 @@ function ChangePassword() {
         <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
           <button type="submit" disabled={busy || !current || !next || !again} className="btn-primary">
             {busy ? "Saving…" : "Change password"}
+          </button>
+          {msg && (
+            <p role="status" className={`text-sm ${msg.ok ? "text-moss" : "text-[#8A3B2E]"}`}>
+              {msg.text}
+            </p>
+          )}
+        </div>
+      </form>
+    </section>
+  );
+}
+
+/** Bring ideas over from an old address (a copy of that browser's saved store). Never overwrites. */
+function ImportIdeas() {
+  const [text, setText] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const snippet =
+    'copy(localStorage.getItem(Object.keys(localStorage).find(k => k.startsWith("ei-idea-store-v1") && !k.endsWith("claimed-by"))))';
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    let parsed: { state?: { ideas?: unknown; order?: unknown }; ideas?: unknown; order?: unknown };
+    try {
+      parsed = JSON.parse(text.trim());
+    } catch {
+      return setMsg({ ok: false, text: "That doesn't look like a copy of your ideas (it isn't valid JSON)." });
+    }
+    const body = parsed?.state ?? parsed;
+    if (!body || typeof body.ideas !== "object") return setMsg({ ok: false, text: "No ideas found in that text." });
+    setBusy(true);
+    const { ok, data } = await postJson<{ added?: number; skipped?: number }>("/api/ideas/import", { ideas: body.ideas, order: body.order });
+    setBusy(false);
+    if (!ok) return setMsg({ ok: false, text: data.error ?? "Couldn't import them. Try again." });
+    setText("");
+    setMsg({
+      ok: true,
+      text: `Added ${data.added ?? 0} idea${data.added === 1 ? "" : "s"}${data.skipped ? ` (${data.skipped} already here or unreadable)` : ""}.`,
+    });
+    // Show them straight away.
+    const { useIdeaStore } = await import("@/lib/store");
+    await useIdeaStore.persist.rehydrate();
+  }
+
+  return (
+    <section className="card p-5">
+      <h2 className="font-display text-xl font-semibold text-ink">Import ideas from a backup</h2>
+      <p className="mt-1 text-sm text-navy/65">
+        Ideas are saved to your account now. If some are still on an old link of this app (from before), open that link, open the browser
+        console, run this, then paste the result here:
+      </p>
+      <code className="mt-2 block overflow-x-auto whitespace-nowrap rounded-lg bg-warmbg px-3 py-2 font-mono text-xs text-ink">{snippet}</code>
+      <form onSubmit={submit} className="mt-3 space-y-2">
+        <textarea
+          className="field min-h-[6rem] font-mono text-xs"
+          placeholder='{"state":{"ideas":{…},"order":[…]},"version":0}'
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          aria-label="Copied ideas"
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" disabled={busy || !text.trim()} className="btn-primary">
+            {busy ? "Importing…" : "Import"}
           </button>
           {msg && (
             <p role="status" className={`text-sm ${msg.ok ? "text-moss" : "text-[#8A3B2E]"}`}>

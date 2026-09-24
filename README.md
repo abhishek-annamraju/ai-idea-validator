@@ -98,7 +98,7 @@ src/
     research/engine.ts           ResearchEngine (real citations only, never fabricated)
     pii.ts                       PIIProtection layer (detect / redact / sanitize)
     metrics.ts                   Investigation KPIs; north star = time to next action
-    store.ts                     Persistent IdeaState + JourneyState (zustand + localStorage)
+    store.ts                     Persistent IdeaState + JourneyState (zustand; your account in Neon when logged in)
   components/                    Companion, ObservatoryGraph, ConfidenceMap,
                                  PersonaChooser, BeforeAfter, StructuredIdeaPanel, …
 ```
@@ -362,9 +362,10 @@ Unknown — it never invents evidence.
 numbers, government IDs, API keys, passwords, IPs and street addresses. User text
 is redacted **on the client** before it leaves the device, and **again on the
 server** before it can reach any external model or search query (defence in
-depth). The capture screen also warns the user when it notices PII. Ideas are
-stored **locally in the browser** (`localStorage`) so one user's idea is never
-shared with another.
+depth). The capture screen also warns the user when it notices PII. When logged in,
+ideas (with their conversations and research) are stored in **your account in
+Postgres (Neon)**, readable only through your own login; without login set up
+(local development) they stay in the browser.
 
 ---
 
@@ -420,8 +421,17 @@ Details: sessions are signed, httpOnly cookies that last 14 days; changing or
 resetting a password ends that person's other sessions; five wrong passwords
 lock an account for 15 minutes; the middleware (`src/middleware.ts`) guards
 every page and API, and on Vercel it fails closed if login isn't configured.
-Ideas still live in the browser, but now per person (`ei-idea-store-v1:u:<username>`),
-so people sharing a browser don't see each other's ideas.
+**Your ideas live in your account** (`app_ideas`, one JSON document per idea,
+plus `app_idea_order`), so they follow you to any browser, computer or Vercel
+address. Only changed ideas are saved, a moment after each change; failed saves
+retry, and if your ideas can't be loaded nothing is saved (so an empty screen
+can't overwrite them). Ideas a browser still holds from before are moved into
+your account the first time you log in there, then removed from the browser.
+Ideas left on an old deployment link (which runs old code) can be brought over
+from `/account` → "Import ideas from a backup": on the old link, open the
+browser console and run
+`copy(localStorage.getItem(Object.keys(localStorage).find(k => k.startsWith("ei-idea-store-v1") && !k.endsWith("claimed-by"))))`,
+then paste it there.
 
 ### Token usage statistics (hidden /admin)
 
@@ -498,8 +508,8 @@ npm run test        # vitest (PII, evidence engine, idea capture, engine honesty
 
 ## Current limitations & recommended next steps
 
-- **Persistence is local** (browser `localStorage`). Next: an authenticated
-  backend so ideas sync across devices and the evidence graph is server-persisted.
+- **Saving is last-write-wins per idea**: editing the same idea in two tabs or
+  devices at the same moment keeps whichever saved last.
 - **Growth mode** is architected and selectable but uses the shared flow; next:
   Growth-specific personas (e.g. Existing Customer, Channel Owner) and levers.
 - **Evidence graph** relationships are modelled in `types.ts`; the UI currently

@@ -1,8 +1,9 @@
 "use client";
 
 import { create } from "zustand";
-import { persist, createJSONStorage } from "zustand/middleware";
-import { userScopedStorage } from "./auth/browserStorage";
+import { persist, createJSONStorage, type PersistStorage } from "zustand/middleware";
+import { signedInUsername, userScopedStorage } from "./auth/browserStorage";
+import { serverStorage } from "./ideas/serverStorage";
 import {
   makeEmptyDimensions,
   type ChatMessage,
@@ -29,7 +30,10 @@ import {
 interface IdeaState {
   ideas: Record<string, Idea>;
   order: string[]; // most-recent first
+  /** Your ideas have loaded (from your account, or this browser when not logged in). */
   hydrated: boolean;
+  /** Loading them failed: nothing is saved until they load. */
+  loadError: string | null;
 
   createIdea: (
     mode: Mode,
@@ -111,12 +115,19 @@ function newIdea(
   return idea;
 }
 
+const STORE_KEY = "ei-idea-store-v1";
+
+/** When you're logged in, ideas are saved to your account (see ideas/serverStorage.ts). */
+const username = typeof document === "undefined" ? null : signedInUsername();
+export const ideaSync = username ? serverStorage({ legacyKey: STORE_KEY, username }) : null;
+
 export const useIdeaStore = create<IdeaState>()(
   persist(
     (set, get) => ({
       ideas: {},
       order: [],
       hydrated: false,
+      loadError: null,
 
       createIdea: (mode, rawInput, seed) => {
         const struct = seed?.structure ?? structureIdea(rawInput);
@@ -308,12 +319,23 @@ export const useIdeaStore = create<IdeaState>()(
         }),
     }),
     {
-      name: "ei-idea-store-v1",
-      // Each signed-in person has their own ideas in this browser.
-      storage: createJSONStorage(() => userScopedStorage(localStorage)),
+      name: STORE_KEY,
+      // Logged in: your account in Neon. Otherwise (no login set up): this browser.
+      storage: (ideaSync?.storage ?? createJSONStorage(() => userScopedStorage(localStorage))) as PersistStorage<Pick<IdeaState, "ideas" | "order">>,
       partialize: (s) => ({ ideas: s.ideas, order: s.order }),
-      onRehydrateStorage: () => (state) => {
-        if (state) state.hydrated = true;
+      // Anything created in the moment before your ideas arrived is kept (and then saved).
+      merge: (saved, current) => {
+        const p = (saved ?? {}) as Partial<Pick<IdeaState, "ideas" | "order">>;
+        const ideas = { ...(p.ideas ?? {}), ...current.ideas };
+        const order = [...current.order, ...(p.order ?? []).filter((id) => !current.order.includes(id))].filter((id) => id in ideas);
+        return { ...current, ideas, order };
+      },
+      onRehydrateStorage: () => (state, error) => {
+        if (typeof window === "undefined") return;
+        const loadError = error ? ((error as Error).message || "Couldn't load your ideas.") : null;
+        if (state && !error) state.hydrated = true; // synchronous (browser) storage: before anyone subscribes
+        // Async (Neon): tell the pages, once the store exists.
+        queueMicrotask(() => useIdeaStore.setState({ hydrated: !error, loadError }));
       },
     },
   ),

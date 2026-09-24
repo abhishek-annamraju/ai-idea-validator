@@ -48,7 +48,7 @@ export async function startSession(res: NextResponse, user: User): Promise<NextR
   const token = await signSession({ uid: user.id, u: user.username, role: user.role, v: user.tokenVersion, sid }, authSecret()!);
   const maxAge = SESSION_DAYS * 86400;
   res.cookies.set(SESSION_COOKIE, token, { httpOnly: true, secure: secure(), sameSite: "lax", path: "/", maxAge });
-  // Readable by the page: only used to keep each person's ideas apart in this browser.
+  // Readable by the page: tells it you're logged in (so ideas load from your account).
   res.cookies.set(USER_COOKIE, user.username, { httpOnly: false, secure: secure(), sameSite: "lax", path: "/", maxAge });
   return res;
 }

@@ -41,7 +41,7 @@ export default function TalkPage() {
 
   if (!idea) {
     return (
-      <Fallback title="This idea isn't here." body="Ideas are stored locally in your browser for privacy — it may live on another device.">
+      <Fallback title="This idea isn't here." body="It isn't in your account: it may have been deleted, or it belongs to someone else's login.">
         <Link href="/" className="btn-primary mt-5">
           Back home
         </Link>

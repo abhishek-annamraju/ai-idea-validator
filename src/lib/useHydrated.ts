@@ -1,10 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useIdeaStore } from "./store";
 
-/** Returns true only after the first client render — guards localStorage reads. */
+/**
+ * True once your ideas have loaded — from your account (Neon) when you're
+ * logged in, or this browser otherwise — and only after the first client
+ * render, so the server-rendered page and the first client render agree.
+ */
 export function useHydrated(): boolean {
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => setHydrated(true), []);
-  return hydrated;
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const loaded = useIdeaStore((s) => s.hydrated);
+  return mounted && loaded;
 }

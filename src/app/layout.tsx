@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Fraunces, Inter, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { ResearchRunner } from "@/components/research/ResearchRunner";
+import { SaveStatus } from "@/components/SaveStatus";
 
 const display = Fraunces({
   subsets: ["latin"],
@@ -51,6 +52,8 @@ export default function RootLayout({
         {children}
         {/* your research team keeps working in the background, wherever you are */}
         <ResearchRunner />
+        {/* your ideas are saved to your account: say so when it matters */}
+        <SaveStatus />
       </body>
     </html>
   );

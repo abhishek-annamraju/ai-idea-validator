@@ -55,8 +55,7 @@ export default function ObservatoryPage() {
             This idea isn&apos;t here.
           </h1>
           <p className="mt-1 text-navy/65">
-            It may live on another device — ideas are stored locally in your
-            browser for privacy.
+            It isn&apos;t in your account: it may have been deleted, or it belongs to someone else&apos;s login.
           </p>
           <Link href="/" className="btn-primary mt-5">
             Back home

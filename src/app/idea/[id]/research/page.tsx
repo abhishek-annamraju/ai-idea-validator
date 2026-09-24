@@ -26,7 +26,7 @@ export default function ResearchPage() {
         <div className="card max-w-md p-8 text-center">
           <Companion size={56} />
           <h1 className="mt-3 font-display text-2xl font-semibold text-ink">This idea isn&apos;t here.</h1>
-          <p className="mt-1 text-navy/65">Ideas are stored locally in your browser for privacy — it may live on another device.</p>
+          <p className="mt-1 text-navy/65">It isn&apos;t in your account: it may have been deleted, or it belongs to someone else&apos;s login.</p>
           <Link href="/" className="btn-primary mt-5">
             Back home
           </Link>
