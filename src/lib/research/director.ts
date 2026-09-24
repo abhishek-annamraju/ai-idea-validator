@@ -296,6 +296,34 @@ export function resumeResearch(s: ResearchSession): ResearchSession {
 }
 
 /**
+ * "Retry the scan": at the signal-scan checkpoint, throw away what the scan
+ * produced (its findings, and anything tied only to them) and run it again.
+ * It comes back to the same checkpoint when it's done.
+ */
+export function retrySignalScan(s: ResearchSession): ResearchSession {
+  const scan = s.missions.find((m) => m.step === 0);
+  if (!scan || scan.status !== "done" || s.status !== "researching" || s.pauseReason !== "signal_scan") return s;
+  const gone = new Set(s.findings.filter((f) => f.missionId === scan.id).map((f) => f.id));
+  const findings = s.findings.filter((f) => !gone.has(f.id)).map((f) => ({ ...f, relatedFindingIds: f.relatedFindingIds.filter((id) => !gone.has(id)) }));
+  const cited = new Set(findings.flatMap((f) => f.sourceIds));
+  const next: ResearchSession = {
+    ...s,
+    paused: false,
+    pauseReason: undefined,
+    missions: s.missions.map((m) =>
+      m.id === scan.id ? { ...m, status: "pending", startedAt: undefined, doneAt: undefined, queries: undefined, searchIssue: undefined, skippedBecause: undefined } : m,
+    ),
+    findings,
+    sources: s.sources.filter((src) => src.missionId !== scan.id || cited.has(src.id)),
+    contradictions: s.contradictions.filter((c) => !c.findingIds.some((id) => gone.has(id))),
+    moments: s.moments.filter((mo) => !mo.findingIds.some((id) => gone.has(id))),
+    events: [...s.events, event("RESEARCH_PROGRESS", "You asked the team to run the signal scan again.")],
+    updatedAt: now(),
+  };
+  return { ...next, synthesis: synthesize(next) };
+}
+
+/**
  * Roughly how long until they're done, from how long their missions have
  * actually taken so far (per unit of mission weight). Before any mission has
  * finished it uses `fallbackPerWeightMs`, which depends on the engine (live web

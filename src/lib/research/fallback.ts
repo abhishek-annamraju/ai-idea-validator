@@ -163,6 +163,13 @@ export const SPLIT_UP_LINE: DraftLine = {
   text: "On it. We split up from here, each to her own desk. We'll text you when something turns up.",
 };
 
+/** When you ask them to run the signal scan again. */
+export const RETRY_SCAN_LINE: DraftLine = {
+  speaker: "problem",
+  emotion: "determined",
+  text: "Fair. Let's run the scan again from scratch. Same questions, fresh searches. Give us a minute.",
+};
+
 export function meetingReply(
   c: ResearchContext,
   feedback: { priorities: string[]; skip: string[] },

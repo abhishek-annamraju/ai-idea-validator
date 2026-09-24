@@ -24,6 +24,7 @@ import {
   startResearch,
   topFindings,
   type MissionOutput,
+  retrySignalScan,
 } from "./director";
 import { notificationFor } from "./notify";
 import { answerOffline, meetingOpen, meetingReply, planFeedback, prioritiesFrom, runMissionOffline } from "./fallback";
@@ -396,5 +397,28 @@ describe("the signal scan checkpoint", () => {
     expect(going.pauseReason).toBeUndefined();
     expect(nextMission(going)?.step).toBe(1);
     expect(prioritiesFrom("keep going")).toEqual([]);
+  });
+});
+
+describe("retrying the signal scan", () => {
+  it("throws away what the scan found and runs it again, back to the same checkpoint", () => {
+    const s = startResearch(createSession(idea()), []);
+    const scan = nextMission(s)!;
+    const out = { ...runMissionOffline(s, scan), searchIssue: "the web search took too long and timed out" };
+    const after = ingestMission(markMissionRunning(s, scan.id), scan.id, out);
+    expect(after.findings.some((f) => f.missionId === scan.id)).toBe(true);
+    const again = retrySignalScan(after);
+    expect(again.paused).toBe(false);
+    expect(again.findings.some((f) => f.missionId === scan.id)).toBe(false);
+    expect(again.moments.every((m) => m.findingIds.every((id) => again.findings.some((f) => f.id === id)))).toBe(true);
+    const redo = again.missions.find((m) => m.id === scan.id)!;
+    expect(redo.status).toBe("pending");
+    expect(redo.searchIssue).toBeUndefined();
+    expect(nextMission(again)?.id).toBe(scan.id);
+    const back = ingestMission(markMissionRunning(again, scan.id), scan.id, runMissionOffline(again, scan));
+    expect(back.pauseReason).toBe("signal_scan");
+    // Only at the checkpoint.
+    const going = resumeResearch(after);
+    expect(retrySignalScan(going)).toBe(going);
   });
 });

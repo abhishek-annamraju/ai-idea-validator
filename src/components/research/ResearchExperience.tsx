@@ -28,6 +28,7 @@ import {
   meaningfulFindings,
   pauseResearch,
   resumeResearch,
+  retrySignalScan,
   planResearch,
   plural,
   postponeRabbitHole,
@@ -38,7 +39,7 @@ import {
 import { askTeam, openMeeting, replyInMeeting, researchCapabilities, type Capabilities } from "@/lib/research/client";
 import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, type ResearcherId } from "@/lib/research/team";
 import type { ResearchSession, TeamLine } from "@/lib/research/types";
-import { PAUSE_LINE, prioritiesFrom, RESUME_LINE, SPLIT_UP_LINE, type DraftLine } from "@/lib/research/fallback";
+import { PAUSE_LINE, prioritiesFrom, RESUME_LINE, RETRY_SCAN_LINE, SPLIT_UP_LINE, type DraftLine } from "@/lib/research/fallback";
 import type { ChatMessage, Idea } from "@/lib/types";
 import { setUsageTag } from "@/lib/usageTags";
 
@@ -103,7 +104,22 @@ function usePause(idea: Idea, session: ResearchSession) {
     resume() {
       update(idea.id, session.id, (s) => say(resumeResearch(s), s.pauseReason === "signal_scan" ? SPLIT_UP_LINE : RESUME_LINE));
     },
+    retryScan() {
+      update(idea.id, session.id, (s) => say(retrySignalScan(s), RETRY_SCAN_LINE));
+    },
   };
+}
+
+/** At the checkpoint, when the scan's web search came back empty-handed: run it again. */
+function RetryScanButton({ idea, session, className = "" }: { idea: Idea; session: ResearchSession; className?: string }) {
+  const { retryScan } = usePause(idea, session);
+  const scan = session.missions.find((m) => m.step === 0);
+  if (session.status !== "researching" || session.pauseReason !== "signal_scan" || !scan?.searchIssue) return null;
+  return (
+    <button onClick={retryScan} className={`btn-ghost !py-1.5 text-sm ${className}`}>
+      ↻ Retry the signal scan
+    </button>
+  );
 }
 
 function PauseButton({ idea, session, className = "" }: { idea: Idea; session: ResearchSession; className?: string }) {
@@ -471,7 +487,10 @@ function WhileTheyWork({ idea, session, caps }: { idea: Idea; session: ResearchS
             Read it ↓
           </a>
         </span>
-        <PauseButton idea={idea} session={session} />
+        <span className="flex flex-wrap gap-2">
+          <RetryScanButton idea={idea} session={session} />
+          <PauseButton idea={idea} session={session} />
+        </span>
       </div>
     );
   }
@@ -654,6 +673,7 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
         {!complete && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <PauseButton idea={idea} session={session} />
+            <RetryScanButton idea={idea} session={session} />
             {session.pauseReason === "user" && <span className="text-xs text-navy/60">Ask them anything up top; nothing new starts until you resume.</span>}
             {session.pauseReason === "signal_scan" && (
               <a href="#signal-scan" className="text-xs font-medium text-indigo underline-offset-2 hover:underline">
