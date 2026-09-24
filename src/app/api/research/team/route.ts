@@ -46,7 +46,7 @@ type Body =
   | {
       action: "ask";
       context: ResearchContext;
-      findings: { id: string; researcherId: string; statement: string; provenance: string; sources: string[] }[];
+      findings: { id: string; researcherId: string; statement: string; provenance: string; sources: string[]; quote?: string }[];
       chat: { speaker: string; text: string }[];
       text: string;
       route: { lead: string; also?: string; findingId?: string };

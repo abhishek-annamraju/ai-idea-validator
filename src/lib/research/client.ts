@@ -109,6 +109,7 @@ export async function askTeam(session: ResearchSession, text: string): Promise<T
         statement: f.statement,
         provenance: f.provenance,
         sources: f.sourceIds.map((id) => session.sources.find((s) => s.id === id)?.title ?? "").filter(Boolean),
+        quote: f.quote,
       })),
       chat: session.chat.map((l) => ({ speaker: l.speaker, text: l.text })),
       text: said,

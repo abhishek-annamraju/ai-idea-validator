@@ -71,6 +71,8 @@ export interface ResearchSource {
   url?: string;
   /** Which mission surfaced it. */
   missionId: string;
+  /** What the source was cited for (verbatim excerpts). */
+  quotes?: string[];
 }
 
 export type FindingKind =
@@ -106,6 +108,8 @@ export interface ResearchFinding {
   relatedFindingIds: string[];
   /** Matches one of your research priorities. */
   answersPriority?: string;
+  /** The verbatim excerpt from a cited source that backs it (sourced findings only). */
+  quote?: string;
   createdAt: number;
 }
 
@@ -133,7 +137,7 @@ export interface ResearchRabbitHole {
 /** A moment of the team talking among themselves, surfaced only when it produced an insight. */
 export interface TeamMoment {
   id: string;
-  lines: { researcherId: ResearcherId; text: string }[];
+  lines: { researcherId: ResearcherId; text: string; emotion?: string }[];
   findingIds: string[];
   createdAt: number;
 }
@@ -142,6 +146,8 @@ export interface TeamLine {
   id: string;
   speaker: ResearcherId | "user";
   text: string;
+  /** Her face while she says it. */
+  emotion?: string;
   createdAt: number;
 }
 

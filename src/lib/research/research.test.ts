@@ -299,7 +299,7 @@ describe("talking to the team", () => {
     expect(routeQuestion("Who are the competitors?", s).lead).toBe("business");
     expect(routeQuestion("Do users actually care about this?", s).lead).toBe("problem");
     expect(routeQuestion("Can we technically build this?", s).lead).toBe("technology");
-    expect(routeQuestion("@Rin what do you think about pricing?", s).lead).toBe("technology");
+    expect(routeQuestion("@Vera what do you think about pricing?", s).lead).toBe("technology");
   });
 
   it("'why did you say that?' goes to whoever's finding it was", () => {

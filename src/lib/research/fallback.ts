@@ -14,6 +14,8 @@ import type { ResearchContext, ResearchMission, ResearchSession } from "./types"
 export interface DraftLine {
   speaker: ResearcherId;
   text: string;
+  /** Her face for this line (one of her own; inferred when missing). */
+  emotion?: string;
 }
 
 const short = (t: string, n = 70) => {
@@ -26,22 +28,27 @@ const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 
 export function meetingOpen(c: ResearchContext, webResearch: boolean): DraftLine[] {
   const talked = c.conversations.length
-    ? `Okay, I've gone through what we've learned so far, including your chats with ${c.conversations.map((x) => x.with).join(" and ")}.`
-    : "Okay, I've gone through everything you've written down so far.";
+    ? `Okay. I've gone through everything, including your chats with ${c.conversations.map((x) => x.with).join(" and ")}.`
+    : "Okay. I've gone through everything you've written down so far.";
   const pain = c.idea.problem ? lower(short(c.idea.problem, 80)) : "this problem";
-  const depends = c.idea.solution ? `, especially what ${lower(short(c.idea.solution, 60))} depends on` : "";
+  const depends = c.idea.solution ? ` — especially what ${lower(short(c.idea.solution, 60))} quietly depends on` : "";
   const lines: DraftLine[] = [
-    { speaker: "problem", text: `${talked} I'm particularly interested in whether ${pain} is painful enough for people to change what they're doing.` },
-    { speaker: "business", text: "I'm going after whoever already solves it, including the things nobody calls competitors. I want to see where the money actually moves." },
-    { speaker: "technology", text: `And I'm going to try to break the technical assumptions${depends}.` },
+    { speaker: "problem", emotion: "listen", text: `${talked} What I want to understand is the people: is ${pain} painful enough that they'd actually change what they do?` },
+    { speaker: "business", emotion: "grin", text: "And I'll follow the money. The obvious competitors first — then the ones nobody calls competitors." },
+    { speaker: "technology", emotion: "think", text: `I'm going to try to break it${depends}. If it survives, I'll believe it.` },
   ];
   if (!webResearch) {
     lines.push({
       speaker: "technology",
-      text: "One thing up front: live web search isn't switched on for us right now. We'll work from what you've told us and be very clear about what we can't check.",
+      emotion: "hmm",
+      text: "One thing up front: our live web search isn't switched on right now. So we only work from what you've told us, and anything we can't check stays an open question. No guessing.",
     });
   }
-  for (const r of RESEARCH_TEAM) lines.push({ speaker: r.id, text: r.askUser });
+  lines.push(
+    { speaker: "problem", emotion: "idea", text: RESEARCH_TEAM[0].askUser },
+    { speaker: "business", emotion: "explain", text: RESEARCH_TEAM[1].askUser },
+    { speaker: "technology", emotion: "tablet", text: RESEARCH_TEAM[2].askUser },
+  );
   return lines;
 }
 
@@ -63,23 +70,23 @@ export function meetingReply(c: ResearchContext, priorities: string[], webResear
     const owner = ownerOf(p) ?? "problem";
     if (acknowledged.has(owner)) continue;
     acknowledged.add(owner);
-    const ack: Record<ResearcherId, string> = {
-      problem: `Good point. I'll look specifically at "${short(p, 60)}" — what people actually do, not just what they say.`,
-      business: `Good point. I'll trace "${short(p, 60)}" properly — who's actually paying, not just who's interested.`,
-      technology: `And I'll check "${short(p, 60)}" — that's exactly the kind of dependency that bites later.`,
+    const ack: Record<ResearcherId, DraftLine> = {
+      problem: { speaker: "problem", emotion: "determined", text: `Good. I'll look at "${short(p, 60)}" through what people actually do, not just what they say.` },
+      business: { speaker: "business", emotion: "grin", text: `Good point. I'll trace "${short(p, 60)}" properly — who's actually paying, not just who sounds interested.` },
+      technology: { speaker: "technology", emotion: "think", text: `And I'll check "${short(p, 60)}". That's exactly the kind of assumption I like to try to break early.` },
     };
-    lines.push({ speaker: owner, text: ack[owner] });
+    lines.push(ack[owner]);
   }
-  if (!priorities.length) lines.push({ speaker: "problem", text: "No problem. We'll follow the evidence and shout if we find something." });
+  if (!priorities.length) lines.push({ speaker: "problem", emotion: "listen", text: "That's fine. We'll follow the evidence and tell you when something turns up." });
   lines.push(
-    { speaker: "problem", text: "I'm going to start with how people describe the problem and work backward from the pain." },
-    { speaker: "business", text: "I'll map the obvious competitors, then go looking for the ones nobody calls competitors." },
-    { speaker: "technology", text: "I'm going to attack the technical assumptions first and see where the idea breaks." },
+    { speaker: "problem", emotion: "think", text: "I'll start with how people describe the problem in their own words, and work backward from the pain." },
+    { speaker: "business", emotion: "explain", text: "I'll map who already solves it — and what they charge, if anyone says." },
+    { speaker: "technology", emotion: "tablet", text: "I'll go after the technical assumptions first and see where it breaks." },
   );
   if (!webResearch && priorities.length) {
-    lines.push({ speaker: "business", text: "Without live search we can't check the outside world yet, so anything we can't verify stays an open question. We won't guess." });
+    lines.push({ speaker: "business", emotion: "hmm", text: "Without live search we can't check the outside world yet, so what we can't verify stays an open question. We won't guess." });
   }
-  lines.push({ speaker: "problem", text: "Alright. Give us a little while." });
+  lines.push({ speaker: "problem", emotion: "content", text: "Alright. Give us a little while." });
   void c;
   return lines;
 }
@@ -198,9 +205,9 @@ function signalScan(c: ResearchContext): MissionOutput {
     moments: [
       {
         lines: [
-          { researcherId: "problem", text: "Without live search, I can only work from what you've told us so far." },
-          { researcherId: "business", text: "Same on my side. I won't name companies I can't source." },
-          { researcherId: "technology", text: "Then let's be precise about what we'd need to check, and where. That's still useful." },
+          { researcherId: "problem", emotion: "hmm", text: "Without live search, I can only work from what you've told us so far." },
+          { researcherId: "business", emotion: "listen", text: "Same here. I'm not naming a single company I can't source." },
+          { researcherId: "technology", emotion: "sip", text: "Then we're precise about what would settle each question, and where we'd look. That's still worth something." },
         ],
         aboutFindings: [0],
       },
@@ -293,8 +300,8 @@ function ownMission(session: ResearchSession, m: ResearchMission): MissionOutput
     const other = RESEARCHER_BY_ID[echo.researcherId];
     moments.push({
       lines: [
-        { researcherId: who, text: `${other.name}, this connects to what you flagged: "${short(echo.statement, 80)}"` },
-        { researcherId: echo.researcherId, text: "Then it's not just one of us seeing it. Worth keeping together." },
+        { researcherId: who, emotion: "idea", text: `${other.name}, this connects to what you flagged: "${short(echo.statement, 80)}"` },
+        { researcherId: echo.researcherId, emotion: "think", text: "Then it's not just one of us seeing it. Let's keep those two together." },
       ],
       aboutFindings: [i],
     });
@@ -338,7 +345,11 @@ export function answerOffline(session: ResearchSession, text: string): TeamAnswe
   if (isResearchRequest(text)) {
     return {
       lines: [
-        { speaker: lead.id, text: `Good call. I'll look into that${session.webResearch ? "" : ", and I'll be upfront about anything we can't verify without live search"}.` },
+        {
+          speaker: lead.id,
+          emotion: ({ problem: "determined", business: "grin", technology: "think" } as const)[lead.id],
+          text: `${({ problem: "On it. I'll go and see what people actually say about that", business: "Ooh, good one. I'll go and find out who's actually paying for that", technology: "Noted. I'll try to break that one" } as const)[lead.id]}${session.webResearch ? "" : " — and I'll be upfront about anything we can't verify without live search"}.`,
+        },
       ],
       newMission: { researcherId: lead.id, question: text.trim() },
     };
@@ -358,19 +369,24 @@ export function answerOffline(session: ResearchSession, text: string): TeamAnswe
         : first.sourceIds.length
           ? "That's from a source you can open in the full investigation."
           : `To be clear, that's ${PROVENANCE_LABELS[first.provenance].toLowerCase()}, not something we've verified outside.`;
-    lines.push({ speaker: first.researcherId, text: `Here's what I have: ${lower(first.statement)} ${why}` });
+    lines.push({
+      speaker: first.researcherId,
+      emotion: ({ problem: "listen", business: "explain", technology: "tablet" } as const)[first.researcherId],
+      text: `Here's what I have: ${lower(first.statement)} ${why}`,
+    });
     if (second && second.researcherId !== first.researcherId) {
-      lines.push({ speaker: second.researcherId, text: `And from my side: ${lower(second.statement)}` });
+      lines.push({ speaker: second.researcherId, emotion: "think", text: `And from my side: ${lower(second.statement)}` });
     }
   } else {
     lines.push({
       speaker: lead.id,
+      emotion: "hmm",
       text: `Honestly, I haven't found anything on that yet${session.webResearch ? "" : ", and without live search I can't check it against the outside world"}. Want me to look into it? Just say "check …" and I'll add it to my list.`,
     });
   }
   if (route.also && route.also !== lead.id && !lines.some((l) => l.speaker === route.also)) {
     const also = RESEARCHER_BY_ID[route.also];
-    lines.push({ speaker: also.id, text: `That touches my side too. I'll keep it in mind while I work.` });
+    lines.push({ speaker: also.id, emotion: "think", text: `That touches my side too. I'll keep it in mind while I work.` });
   }
   return { lines };
 }

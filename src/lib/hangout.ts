@@ -10,7 +10,7 @@ import { CAST_BY_ID, hasFace, isExpression, type Expression } from "./buddies";
 import type { ChatMessage } from "./types";
 
 /** How the listener's face responds to the speaker's expression. */
-const REACTIONS: Record<string, Partial<Record<Expression, Expression>>> = {
+const REACTIONS: Record<string, Record<string, string>> = {
   kai: {
     wave: "wave",
     grin: "smug",
@@ -75,13 +75,31 @@ const REACTIONS: Record<string, Partial<Record<Expression, Expression>>> = {
     hype: "hype",
     snore: "annoyed",
   },
+  // The Research Triplets react to each other in their own ways.
+  naya: {
+    laugh: "laugh", idea: "think", explain: "listen", grin: "content", determined: "determined", hmm: "hmm",
+    surprised: "idea", think: "sip", tablet: "think", reading: "sip", laptop: "sip", cheer: "laugh",
+    listen: "content", sip: "listen", content: "listen", dreamy: "content",
+  },
+  aarini: {
+    laugh: "laugh", idea: "think", determined: "grin", hmm: "think", surprised: "reading", think: "laptop",
+    tablet: "laptop", listen: "dreamy", explain: "grin", cheer: "laugh", content: "grin", sip: "reading",
+    dreamy: "listen", grin: "explain", reading: "think", laptop: "reading",
+  },
+  vera: {
+    laugh: "laugh", idea: "think", explain: "hmm", grin: "sip", determined: "cheer", hmm: "think",
+    surprised: "surprised", think: "tablet", reading: "laptop", laptop: "tablet", listen: "sip",
+    content: "sip", dreamy: "hmm", cheer: "cheer", sip: "tablet", tablet: "think",
+  },
 };
 
 const RESTING: Record<string, Expression> = { kai: "chill", maya: "dreamy" };
 
 export function reactionFace(listener: string, speakerEmotion: string | undefined): string {
-  const e = isExpression(speakerEmotion) ? speakerEmotion : "grin";
-  return REACTIONS[listener]?.[e] ?? RESTING[listener] ?? CAST_BY_ID[listener]?.moods.usual ?? "grin";
+  const e = speakerEmotion || "grin";
+  const reacted = REACTIONS[listener]?.[e] ?? (isExpression(e) ? undefined : REACTIONS[listener]?.grin);
+  if (reacted && hasFace(listener, reacted)) return reacted;
+  return RESTING[listener] ?? CAST_BY_ID[listener]?.moods.usual ?? "grin";
 }
 
 export interface CastOnStage {

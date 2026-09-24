@@ -4,7 +4,9 @@ import { claude, claudeAvailable, claudeModel, completeJSON } from "../ai/claude
 import { contextText } from "./context";
 import type { DraftFinding, MissionOutput } from "./director";
 import type { DraftLine, TeamAnswer } from "./fallback";
-import { RESEARCH_TEAM, SIGNAL_SCAN, isResearcherId, type ResearcherId } from "./team";
+import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, TRIPLET_DYNAMIC, isResearcherId, type ResearcherId } from "./team";
+import { lineIsGrounded, quoteSupported, unsupportedNumbers } from "./grounding";
+import { CAST_BY_ID, hasFace, inferFace } from "../buddies";
 import type { ResearchContext, ResearchMission } from "./types";
 import { researchEnabled } from "./webSearch";
 
@@ -23,30 +25,53 @@ export function researchCapabilities() {
 }
 
 const TEAM = RESEARCH_TEAM.map(
-  (r) => `- ${r.name} (id "${r.id}"), ${r.title}: "${r.pitch}" ${r.personality} Owns: ${r.owns.join(", ")}.`,
+  (r) =>
+    `- ${r.name} (id "${r.id}") — ${r.title}, ${r.nickname}. Core question: "${r.coreQuestion}" Identity: "${r.oneLiner}"
+  Personality: ${r.personality} Energy: ${r.energy}
+  Strength: ${r.strength} Looks for: ${r.looksFor} Research style: ${r.researchStyle}
+  Signature trait: ${r.signatureTrait} Challenges: ${r.challenges}
+  Sounds like (tone only, never recite): ${Object.values(r.reactions).map((x) => `"${x}"`).join(" · ")}
+  Faces: ${Object.keys(CAST_BY_ID[r.castId]?.faces ?? {}).join(", ")}`,
 ).join("\n");
 
-const TEAM_SYSTEM = `You write for a three-person investigative research team the user has hired to investigate their idea. They are colleagues, not three chatbots: they know what the others are investigating, share discoveries, challenge each other, notice contradictions, avoid duplicating each other's work, and occasionally say "I'll check that with Nadia".
+const TEAM_SYSTEM = `You write for the Research Triplets — Naya, Aarini and Vera — the three-person investigative research team the user has hired to investigate their idea. The user is visiting them in their office.
 
-The team:
+The triplets:
 ${TEAM}
 
-Evidence discipline (non-negotiable):
-- Never invent sources, competitors, companies, statistics, quotes, customer opinions, prices or market sizes.
-- Every external factual claim needs a real source. Without one, it isn't said.
+${TRIPLET_DYNAMIC}
+
+ABSOLUTELY NO HALLUCINATION (non-negotiable):
+- Never invent sources, competitors, companies, products, people, statistics, numbers, quotes, customer opinions, prices, market sizes, dates or events.
+- The ONLY external facts anyone may state are ones supported by the cited excerpts you are given in this request. Without a cited excerpt, it is not said.
+- Your own knowledge of the world is NOT evidence. If you "think you remember" something, you say it needs checking — you don't state it.
 - Keep FACT / SOURCE CLAIM / USER STATEMENT / USER ASSUMPTION / AI INFERENCE / UNKNOWN clearly apart.
-- When evidence conflicts, show the conflict. Don't manufacture certainty.
+- When evidence conflicts, show the conflict. Don't manufacture certainty. Saying "we don't know yet" is always better than guessing.
 - Never decide for the user; never give a verdict on the idea.
-- Talk to the user as "you". Warm, curious, precise; short sentences; no corporate tone.`;
+- Talk to the user as "you". Warm, curious, precise; short spoken sentences; no corporate tone.
+- For every line, pick a face from THAT speaker's own face list.`;
 
-const Lines = z.object({
-  lines: z.array(z.object({ speaker: z.string().describe('"problem", "business" or "technology"'), text: z.string() })),
+const Line = z.object({
+  speaker: z.string().describe('"problem" (Naya), "business" (Aarini) or "technology" (Vera)'),
+  emotion: z.string().describe("one of that speaker's faces"),
+  text: z.string(),
 });
+const Lines = z.object({ lines: z.array(Line) });
 
-function cleanLines(lines: { speaker: string; text: string }[] | undefined): DraftLine[] {
+/**
+ * Keep lines by real triplets, with their own faces, that don't introduce any
+ * number or link absent from what the team actually knows (`corpus`).
+ */
+function cleanLines(lines: { speaker: string; emotion?: string; text: string }[] | undefined, corpus: string): DraftLine[] {
   return (lines ?? [])
-    .filter((l) => isResearcherId(l.speaker.trim().toLowerCase()) && l.text.trim())
-    .map((l) => ({ speaker: l.speaker.trim().toLowerCase() as ResearcherId, text: l.text.trim() }))
+    .map((l) => ({ ...l, speaker: l.speaker.trim().toLowerCase(), text: l.text.trim() }))
+    .filter((l) => isResearcherId(l.speaker) && l.text && lineIsGrounded(l.text, corpus))
+    .map((l) => {
+      const speaker = l.speaker as ResearcherId;
+      const castId = RESEARCHER_BY_ID[speaker].castId;
+      const face = (l.emotion ?? "").trim().toLowerCase();
+      return { speaker, text: l.text, emotion: hasFace(castId, face) ? face : inferFace(castId, l.text) };
+    })
     .slice(0, 10);
 }
 
@@ -67,12 +92,12 @@ First, each researcher says in one or two sentences what they're particularly in
     maxTokens: 1500,
     effort: "low",
   });
-  const lines = cleanLines(out?.lines);
+  const lines = cleanLines(out?.lines, contextText(c));
   return lines.length >= 3 ? lines : null;
 }
 
 const MeetingReply = z.object({
-  lines: z.array(z.object({ speaker: z.string(), text: z.string() })),
+  lines: z.array(Line),
   priorities: z.array(z.string()).describe("what the user asked the team to look into, each as a short research question; empty if nothing specific"),
 });
 
@@ -93,7 +118,7 @@ export async function liveMeetingReply(
     maxTokens: 1500,
     effort: "low",
   });
-  const lines = cleanLines(out?.lines);
+  const lines = cleanLines(out?.lines, `${contextText(c)}\n${userText}`);
   if (lines.length < 3) return null;
   return { lines, priorities: (out?.priorities ?? []).map((p) => p.trim()).filter(Boolean).slice(0, 5) };
 }
@@ -102,12 +127,15 @@ export async function liveMeetingReply(
 
 export interface SearchNotes {
   notes: string;
-  sources: { title: string; url: string }[];
+  /** Only sources the search actually *cited*, each with the excerpts it was cited for. */
+  sources: { title: string; url: string; quotes: string[] }[];
   queries: string[];
+  /** Pages the search looked at but didn't cite (for the research trail only; never evidence). */
+  consulted: string[];
 }
 
 function missionBrief(m: ResearchMission): string {
-  const who = m.researcherIds.map((id) => RESEARCH_TEAM.find((r) => r.id === id)!.name).join(", ");
+  const who = m.researcherIds.map((id) => RESEARCHER_BY_ID[id].name).join(", ");
   if (m.step === 0) {
     return `JOINT MISSION (${who} together) — ${SIGNAL_SCAN.title}: "${SIGNAL_SCAN.mission}"\nWork out: ${SIGNAL_SCAN.questions.map((q) => `${q.label} (${q.question})`).join("; ")}.`;
   }
@@ -128,7 +156,7 @@ export async function liveMissionSearch(
   const messages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `${missionBrief(m)}\n\nSearch the web and write concise research notes: what you found (with citations), where people talk about it and how they describe it, competitors or substitutes you can cite, what you looked for and did NOT find, and anything surprising that might change the idea. Only state what your sources support.`,
+      content: `${missionBrief(m)}\n\nSearch the web and write concise research notes. Every factual sentence must be backed by a citation from your search results — if you can't cite it, don't write it. Cover: what you found; where people talk about it and the exact words they use; competitors or substitutes you can cite; what you looked for and did NOT find; anything surprising that might change the idea. Do not add anything from memory.`,
     },
   ];
   try {
@@ -140,23 +168,32 @@ export async function liveMissionSearch(
     }
     if (res.stop_reason === "refusal") return null;
     const notes: string[] = [];
-    const sources = new Map<string, { title: string; url: string }>();
+    const cited = new Map<string, { title: string; url: string; quotes: string[] }>();
+    const consulted = new Set<string>();
     const queries: string[] = [];
     for (const block of res.content) {
       if (block.type === "text") {
         notes.push(block.text);
         for (const cite of block.citations ?? []) {
-          if (cite.type === "web_search_result_location") sources.set(cite.url, { title: cite.title || cite.url, url: cite.url });
+          if (cite.type !== "web_search_result_location") continue;
+          const src = cited.get(cite.url) ?? { title: cite.title || cite.url, url: cite.url, quotes: [] };
+          if (cite.cited_text && !src.quotes.includes(cite.cited_text)) src.quotes.push(cite.cited_text);
+          cited.set(cite.url, src);
         }
       } else if (block.type === "server_tool_use" && block.name === "web_search") {
         const q = (block.input as { query?: unknown })?.query;
         if (typeof q === "string") queries.push(q);
       } else if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
         // (errors arrive as an object, not a list, and are skipped)
-        for (const r of block.content) if (!sources.has(r.url)) sources.set(r.url, { title: r.title || r.url, url: r.url });
+        for (const r of block.content) consulted.add(r.url);
       }
     }
-    return { notes: notes.join("\n").trim(), sources: [...sources.values()].slice(0, 12), queries };
+    return {
+      notes: notes.join("\n").trim(),
+      sources: [...cited.values()].filter((x) => x.quotes.length).slice(0, 12),
+      queries,
+      consulted: [...consulted].filter((u) => !cited.has(u)).slice(0, 20),
+    };
   } catch {
     return null;
   }
@@ -167,16 +204,17 @@ export async function liveMissionSearch(
 const MissionSchema = z.object({
   findings: z.array(
     z.object({
-      researcherId: z.string().describe('"problem", "business" or "technology" — whose finding it is'),
+      researcherId: z.string().describe('"problem" (Naya), "business" (Aarini) or "technology" (Vera) — whose finding it is'),
       statement: z.string().describe("the finding in one plain sentence (under 30 words)"),
       detail: z.string().describe("one or two sentences of context, or empty"),
       kind: z.string().describe("signal | pattern | competitor | substitute | money | dependency | risk | gap | lead | unknown"),
-      provenance: z.string().describe("source | user_statement | ai_inference | assumption | unknown  (source ONLY with sourceIndexes)"),
+      provenance: z.string().describe("source | user_statement | ai_inference | assumption | unknown  (source ONLY with sourceIndexes AND a quote)"),
       polarity: z.string().describe("supporting | contradictory | neutral — relative to the idea"),
       dimension: z
         .string()
         .describe("problem_severity | user_need | willingness_to_pay | competition | differentiation | technical_feasibility | economics | market_opportunity | regulatory_risk | evidence_quality"),
       sourceIndexes: z.array(z.number()).describe("indexes into the numbered SOURCES list that support this; empty if none"),
+      quote: z.string().describe("for a sourced finding: a short excerpt copied VERBATIM from that source's cited excerpts; empty otherwise"),
       confidence: z.string().describe("low | medium | high"),
       surprising: z.boolean(),
       challenges: z.string().describe("the assumption or belief this challenges, or empty"),
@@ -184,17 +222,30 @@ const MissionSchema = z.object({
     }),
   ),
   moments: z
-    .array(
-      z.object({
-        lines: z.array(z.object({ researcherId: z.string(), text: z.string() })),
-        aboutFindings: z.array(z.number()).describe("indexes into findings"),
-      }),
-    )
-    .describe("researchers talking to each other — ONLY when it produces a genuine cross-domain insight; usually empty or one"),
+    .array(z.object({ lines: z.array(z.object({ researcherId: z.string(), emotion: z.string(), text: z.string() })), aboutFindings: z.array(z.number()) }))
+    .describe("the triplets talking to each other — ONLY when it produces a genuine cross-domain insight; usually empty or one"),
   rabbitHoles: z
     .array(z.object({ researcherId: z.string(), title: z.string(), why: z.string(), question: z.string(), valuable: z.boolean() }))
     .describe("at most one: something off-plan that could materially change the idea; usually empty"),
 });
+
+/**
+ * A sourced finding keeps its sources only if its quote is really in what those
+ * sources were cited for, and every number it states is in that quote.
+ * Otherwise it loses its sources (and the Director drops it if it can't stand
+ * without them).
+ */
+export function groundFinding(
+  f: { statement: string; sourceIndexes: number[]; quote?: string },
+  sources: { quotes: string[] }[],
+): { sourceIndexes: number[]; quote?: string } {
+  const idx = f.sourceIndexes.filter((i) => Number.isInteger(i) && i >= 0 && i < sources.length);
+  if (!idx.length) return { sourceIndexes: [] };
+  const excerpts = idx.flatMap((i) => sources[i].quotes);
+  if (!quoteSupported(f.quote, excerpts)) return { sourceIndexes: [] };
+  if (unsupportedNumbers(f.statement, excerpts.join("\n")).length) return { sourceIndexes: [] };
+  return { sourceIndexes: idx, quote: f.quote!.trim() };
+}
 
 export async function liveMissionExtract(
   c: ResearchContext,
@@ -203,7 +254,7 @@ export async function liveMissionExtract(
   teamSoFar: { researcherId: string; statement: string }[],
 ): Promise<MissionOutput | null> {
   const sources = search?.sources ?? [];
-  const web = Boolean(search && sources.length);
+  const web = sources.length > 0;
   const out = await completeJSON({
     system: `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}`,
     messages: [
@@ -212,12 +263,14 @@ export async function liveMissionExtract(
         content: [
           missionBrief(m),
           web
-            ? `RESEARCH NOTES (from web search):\n${search!.notes}\n\nSOURCES:\n${sources.map((s, i) => `[${i}] ${s.title} — ${s.url}`).join("\n")}`
-            : "There was NO web search for this mission. You cannot state anything about the outside world: findings may only be the team's reasoning (ai_inference), the user's own words (user_statement), untested assumptions (assumption), or explicit open questions (unknown), plus leads on exactly what would settle them. No company names, no numbers, no prices.",
+            ? `RESEARCH NOTES (from web search):\n${search!.notes}\n\nSOURCES — the only evidence you may use; each with the excerpts it was cited for:\n${sources
+                .map((s, i) => `[${i}] ${s.title} — ${s.url}\n${s.quotes.map((q) => `    "${q}"`).join("\n")}`)
+                .join("\n")}\n\nA finding may only be provenance "source" if its claim is supported by one of these excerpts: put that excerpt (verbatim) in "quote" and its index in sourceIndexes. Numbers must appear in the excerpt. Anything in the notes that isn't backed by an excerpt is NOT evidence.`
+            : "There was NO web search for this mission. You cannot state anything about the outside world: findings may only be the team's reasoning (ai_inference), the user's own words (user_statement), untested assumptions (assumption), or explicit open questions (unknown), plus leads on exactly what would settle them. No company names, no numbers, no prices, nothing from memory.",
           `WHAT TEAMMATES FOUND SO FAR (link to them, challenge them, don't duplicate them):\n${teamSoFar.map((f, i) => `(${i}) [${f.researcherId}] ${f.statement}`).join("\n") || "(nothing yet)"}`,
           `Turn this into 2–6 findings with the most information value (what changes the idea, challenges an assumption, surprises, contradicts, reveals a gap or a risk, or reduces a big uncertainty). ${
-            m.step === 0 ? "This is the joint signal scan: findings can come from any of the three, and tag each with the signal question it answers." : "Findings belong to the mission's owner unless a teammate genuinely contributed."
-          } Add a team moment only when researchers connect findings across domains. Add a rabbit hole only if something off-plan could materially change the idea.`,
+            m.step === 0 ? "This is the joint signal scan: findings can come from any of the three, and tag each with the signal question it answers." : "Findings belong to the mission's owner unless a sister genuinely contributed."
+          } Add a moment only when the triplets connect findings across their beats. Add a rabbit hole only if something off-plan could materially change the idea.`,
         ].join("\n\n"),
       },
     ],
@@ -226,30 +279,42 @@ export async function liveMissionExtract(
     effort: "medium",
   });
   if (!out) return null;
-  const findings: DraftFinding[] = out.findings.map((f) => ({
-    researcherId: f.researcherId.trim().toLowerCase(),
-    statement: f.statement,
-    detail: f.detail,
-    kind: f.kind,
-    provenance: f.provenance,
-    polarity: f.polarity,
-    dimension: f.dimension,
-    // only indexes that exist
-    sourceIndexes: web ? f.sourceIndexes.filter((i) => Number.isInteger(i) && i >= 0 && i < sources.length) : [],
-    confidence: f.confidence,
-    surprising: f.surprising,
-    challenges: f.challenges,
-    signal: f.signal,
-  }));
+  const findings: DraftFinding[] = out.findings.map((f) => {
+    const grounded = web ? groundFinding(f, sources) : { sourceIndexes: [] as number[] };
+    return {
+      researcherId: f.researcherId.trim().toLowerCase(),
+      statement: f.statement,
+      detail: f.detail,
+      kind: f.kind,
+      provenance: grounded.sourceIndexes.length ? "source" : f.provenance === "source" || f.provenance === "fact" ? "ai_inference" : f.provenance,
+      polarity: f.polarity,
+      dimension: f.dimension,
+      sourceIndexes: grounded.sourceIndexes,
+      quote: grounded.quote,
+      confidence: f.confidence,
+      surprising: f.surprising,
+      challenges: f.challenges,
+      signal: f.signal,
+    };
+  });
+  // What the triplets say among themselves can't bring in anything new either.
+  const corpus = [contextText(c), ...sources.flatMap((s) => s.quotes), ...findings.map((f) => f.statement), ...teamSoFar.map((f) => f.statement)].join("\n");
   const rh = out.rabbitHoles[0];
+  const rabbitHole =
+    rh && lineIsGrounded(`${rh.title} ${rh.why} ${rh.question}`, corpus) ? { ...rh, researcherId: rh.researcherId.trim().toLowerCase() } : undefined;
   return {
     findings,
-    sources: web ? sources : [],
-    moments: out.moments.map((mo) => ({
-      lines: mo.lines.map((l) => ({ researcherId: l.researcherId.trim().toLowerCase(), text: l.text })),
-      aboutFindings: mo.aboutFindings,
-    })),
-    rabbitHole: rh ? { ...rh, researcherId: rh.researcherId.trim().toLowerCase() } : undefined,
+    sources: sources.map((s) => ({ title: s.title, url: s.url, quotes: s.quotes })),
+    moments: out.moments
+      .map((mo) => ({
+        lines: cleanLines(
+          mo.lines.map((l) => ({ speaker: l.researcherId, emotion: l.emotion, text: l.text })),
+          corpus,
+        ).map((l) => ({ researcherId: l.speaker, text: l.text, emotion: l.emotion })),
+        aboutFindings: mo.aboutFindings,
+      }))
+      .filter((mo) => mo.lines.length >= 2),
+    rabbitHole,
     queries: search?.queries,
     webResearch: web,
   };
@@ -258,36 +323,40 @@ export async function liveMissionExtract(
 // ---- Talking to the team -----------------------------------------------------------
 
 const Answer = z.object({
-  lines: z.array(z.object({ speaker: z.string(), text: z.string() })),
+  lines: z.array(Line),
   newMission: z
     .object({ researcherId: z.string(), question: z.string() })
-    .describe('if the user asked the team to look into something new: who takes it and the question; otherwise empty strings'),
+    .describe("if the user asked the team to look into something new: who takes it and the question; otherwise empty strings"),
 });
 
 export async function liveAsk(
   c: ResearchContext,
-  findings: { id: string; researcherId: string; statement: string; provenance: string; sources: string[] }[],
+  findings: { id: string; researcherId: string; statement: string; provenance: string; sources: string[]; quote?: string }[],
   chat: { speaker: string; text: string }[],
   question: string,
   route: { lead: ResearcherId; also?: ResearcherId; findingId?: string },
   webResearch: boolean,
 ): Promise<TeamAnswer | null> {
   const name = (id: string) => RESEARCH_TEAM.find((r) => r.id === id)?.name ?? id;
+  const known = findings
+    .map((f) => `- {${f.id}} [${name(f.researcherId)}; ${f.provenance}${f.sources.length ? `; sources: ${f.sources.join(", ")}` : ""}] ${f.statement}${f.quote ? ` (source says: "${f.quote}")` : ""}`)
+    .join("\n");
   const out = await completeJSON({
-    system: `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}\n\nTHE TEAM'S FINDINGS (answer from these; cite the provenance honestly):\n${
-      findings.map((f) => `- {${f.id}} [${name(f.researcherId)}; ${f.provenance}${f.sources.length ? `; sources: ${f.sources.join(", ")}` : ""}] ${f.statement}`).join("\n") || "- (none yet)"
-    }\n\nWeb research this session: ${webResearch ? "yes" : "no — say so when it matters"}.`,
+    system: `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}\n\nTHE TEAM'S FINDINGS — the ONLY things they may state about the outside world (and only with the provenance shown):\n${
+      known || "- (none yet)"
+    }\n\nWeb research this session: ${webResearch ? "yes" : "no — say so when it matters"}. If the answer isn't in the findings, they say they don't know yet and offer to check. Never answer from memory.`,
     messages: [
       {
         role: "user",
-        content: `RECENT CONVERSATION:\n${chat.slice(-8).map((l) => `${l.speaker === "user" ? "User" : name(l.speaker)}: ${l.text}`).join("\n") || "(none)"}\n\nThe user now says: "${question}"\n\n${name(route.lead)} answers first${route.findingId ? ` (it's about their finding {${route.findingId}})` : ""}${route.also ? `; ${name(route.also)} can come in if it genuinely touches their work` : ""}. 1–3 short spoken lines in total, grounded in the findings above; say plainly what's unknown. If the user is asking the team to look into something new, the owner agrees and you fill in newMission.`,
+        content: `RECENT CONVERSATION:\n${chat.slice(-8).map((l) => `${l.speaker === "user" ? "User" : name(l.speaker)}: ${l.text}`).join("\n") || "(none)"}\n\nThe user now says: "${question}"\n\n${name(route.lead)} answers first${route.findingId ? ` (it's about their finding {${route.findingId}})` : ""}${route.also ? `; ${name(route.also)} can come in if it genuinely touches her beat` : ""}. 1–3 short spoken lines in total, grounded only in the findings above; say plainly what's unknown. If the user is asking the team to look into something new, the owner agrees and you fill in newMission.`,
       },
     ],
     schema: Answer,
     maxTokens: 1200,
     effort: "low",
   });
-  const lines = cleanLines(out?.lines);
+  const corpus = [contextText(c), known, question, ...chat.map((l) => l.text)].join("\n");
+  const lines = cleanLines(out?.lines, corpus);
   if (!lines.length) return null;
   const nm = out?.newMission;
   const who = nm?.researcherId.trim().toLowerCase();

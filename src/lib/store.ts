@@ -272,7 +272,7 @@ export const useIdeaStore = create<IdeaState>()(
           const idea = s.ideas[ideaId];
           if (!idea) return s;
           const draft: Idea = { ...idea, research: [...(idea.research ?? []), session], status: "investigating", updatedAt: now() };
-          pushJourney(draft, "investigation", "Research team hired", "Leila, Nadia and Rin met you and started investigating.", "researcher");
+          pushJourney(draft, "investigation", "Research team hired", "Naya, Aarini and Vera met you and started investigating.", "researcher");
           return { ideas: { ...s.ideas, [ideaId]: draft } };
         }),
 

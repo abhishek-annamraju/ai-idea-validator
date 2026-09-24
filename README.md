@@ -232,56 +232,72 @@ stoppingPoint}` and clamped to his faces and referral list; the offline engine
 (`lib/conversation/fallback.ts`) plays him honestly without a key. He's
 recommended right after the buddies' visit, or when the evidence pulls both ways.
 
-### Your research team (Leila, Nadia & Rin)
+### The Research Triplets (Naya, Aarini & Vera)
 
-You don't click "Research"; you **hire three investigators** (`lib/research/team.ts`):
-**Leila** (Problem & Need), **Nadia** (Business & Competition) and **Rin**
-(Technology & Operations). From the Observatory ("Meet your research team"), or
-whenever anyone points you at research, you go to `/idea/[id]/research`:
+You don't click "Research": you **visit the Research Triplets' office**
+(`/idea/[id]/research`). Their full personas live in `lib/research/team.ts`:
 
-1. **The meeting.** They've read everything already (the idea, the Observatory,
-   earlier conversations and research, evidence, assumptions, contradictions,
-   unknowns: `buildResearchContext`). Each says what they're curious about, then
-   asks what *you* want looked at. Your answer becomes research priorities, and
-   whoever owns each one acknowledges it and changes their plan. "Alright. Give
-   us a little while."
-2. **Background research.** The plan starts with the joint **🛰️ Signal scan**
-   (all three together: find the conversation, the tribe, their words, the
-   signal, outside the obvious, the first clue), then your questions, then each
-   researcher's own beat. A runner in the root layout
-   (`components/research/ResearchRunner.tsx`) works through the missions one at a
-   time while you're anywhere in the app. It resumes when you come back, and a
-   lease stops two tabs from duplicating work.
-3. **Streaming discovery.** Every mission's results go through the **Research
-   Director** (`lib/research/director.ts`):
-   - It applies evidence discipline and drops duplicates.
-   - It links findings across researchers and notices contradictions and rabbit
-     holes.
-   - It ranks findings by **information value** and keeps the synthesis current.
-   - It pushes new findings into the Observatory through the same evidence engine
-     as conversations, so the map and "What I know so far" fill in live.
-   - Progress is real (weighted missions done) and milestones are meaningful.
-4. **Notifications** (`lib/research/notify.ts`) arrive as texts from the
-   researchers, only for material moments (a major discovery, conflicting
-   evidence, a rabbit hole, the top 6, completion), at most one per step. Each
-   one opens straight into the discovery.
-5. **Top 6 → full investigation.** The six most informative findings come first.
-   Behind "Explore the full investigation" are all findings by researcher,
-   sources, conflicts, unknowns, the research trail (queries included) and
-   discarded leads. When done: what changed, what contradicts the idea, what's
-   still unknown, the biggest unknown, rabbit holes, the next best investigation,
-   and the actions (talk to the team, a customer or an expert, run an
-   experiment, continue researching).
-6. **Talk to the team** at any point. Questions go to whoever owns them
-   (competitors → Nadia, users → Leila, feasibility → Rin, "why did you say
-   that?" → whoever found it, or `@name`). "Can you check …" becomes a new
-   mission for the owner.
+- **🌱 Naya** (Problem & Need), *the Human Detective*: "Let me understand the
+  people." She notices the gap between what people say and what they do.
+- **💼 Aarini** (Business & Competition), *the Market Detective*: "Let me follow
+  the money." She never stops at the obvious competitor.
+- **🔬 Vera** (Technology & Operations), *the Reality Detective*: "Let me try to
+  break it." She breaks an idea into its real-world dependencies before
+  believing it.
 
-**Evidence discipline** is enforced in code, not just in prompts
-(`disciplineFinding`):
-- A finding is only "Source" or "Fact" with a real source behind it.
-- Unsourced numbers, companies and prices are dropped, never guessed.
-- Everything else unsourced is at most the team's inference.
+They're triplets, not three consultants. Naya finds the human truth, Aarini
+the commercial truth, Vera the practical truth, and they build on each other's
+findings.
+
+It's **in person, like your buddies' place and Remy's café**:
+- "Knock, knock 🚪" at their door (`public/scenes/research-arrival.webp`), then
+  their office (`research-office.webp`).
+- The three of them are on the same stage as the other in-person scenes
+  (`HangoutStage`, now for one, two or three people). Each has 8 expressions of
+  her own (`TRIPLET_FACES`, sprites in `public/buddies/{naya,aarini,vera}/`), and
+  the other two react while one speaks.
+- Speech bubbles appear at speaking pace. There's no chat log and no "typing".
+
+Then:
+
+1. **The meeting.** They've read everything already (`buildResearchContext`).
+   Each says what she's after, then asks what *you* want looked at. Your answer
+   becomes research priorities, and whoever owns each one acknowledges it and
+   changes her plan. "Alright. Give us a little while."
+2. **Background research.** The joint **🛰️ Signal scan** comes first (all three
+   together), then your questions, then each triplet's own beat. A runner in the
+   root layout (`components/research/ResearchRunner.tsx`) keeps them working
+   anywhere in the app and resumes after reloads. A lease stops two tabs from
+   duplicating work.
+3. **Streaming discovery.** The **Research Director** (`lib/research/director.ts`)
+   works through each mission's results:
+   - It deduplicates, links findings across the three, and spots contradictions
+     and rabbit holes.
+   - It ranks findings by **information value**.
+   - It streams them into the Observatory (the map and "What I know so far") and
+     updates progress by milestone.
+   - Their board fills in below the stage: the signal scan, each triplet's desk,
+     moments when they connect findings, and rabbit holes (Investigate / Later).
+4. **Notifications** (`lib/research/notify.ts`) are texts from them, only for
+   material moments, and each opens straight into the discovery.
+5. **Top 6 → full investigation → summary.** Each part offers next actions.
+6. **Talk to them on the stage** at any point. Questions go to whoever owns
+   them (or `@Naya` / `@Aarini` / `@Vera`), and "Can you check …" becomes new
+   work.
+
+**No hallucination: enforced in code, not just in prompts**
+(`lib/research/grounding.ts`, `disciplineFinding`, `groundFinding`):
+- Only sources the web search actually **cited** count as evidence. Pages it
+  merely looked at are listed in the research trail, never used as evidence.
+- A sourced finding must carry a **verbatim excerpt** from what that source was
+  cited for, and every number in it must appear in that excerpt. Otherwise it
+  loses its source.
+- Without a source, a finding can't be a fact, and unsourced numbers,
+  companies and prices are dropped, never guessed.
+- Everything the triplets *say* (meeting, answers, their exchanges, rabbit
+  holes) is checked too. A line that introduces a number or link that isn't in
+  what they know isn't said.
+- Sourced findings show "What the source says: '…'" with a link.
 
 **Live vs. offline.** With `ANTHROPIC_API_KEY` and `ENABLE_WEB_RESEARCH=1`, each
 mission runs as two internal workers (`lib/research/live.ts`, via

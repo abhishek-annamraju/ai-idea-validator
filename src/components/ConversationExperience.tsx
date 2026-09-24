@@ -689,8 +689,8 @@ function FarewellScene({
   );
 }
 
-/** Arriving: "Ding-dong", your friends at the door; or Remy, already at his café table. */
-function ArrivalScene({
+/** Arriving: "Ding-dong", your friends at the door; Remy, already at his café table; the triplets' office door. */
+export function ArrivalScene({
   arrival,
   onEnter,
 }: {

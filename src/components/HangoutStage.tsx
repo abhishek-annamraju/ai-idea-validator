@@ -29,6 +29,7 @@ export function HangoutStage({
   place?: string;
 }) {
   const solo = castIds.length === 1;
+  const trio = castIds.length >= 3;
   const stage = stageState(castIds, visible, { awaiting, userTyping });
   const latestLines = stage.cast
     .flatMap((c) => c.lines)
@@ -73,18 +74,39 @@ export function HangoutStage({
             key={m.id}
             message={m}
             active={m === newest}
-            tail={solo ? "center" : castIds.indexOf(m.speaker ?? "") === 0 ? "left" : "right"}
+            tail={
+              solo
+                ? "center"
+                : castIds.indexOf(m.speaker ?? "") === 0
+                  ? "left"
+                  : castIds.indexOf(m.speaker ?? "") === castIds.length - 1
+                    ? "right"
+                    : "center"
+            }
             compact
           />
         ))}
       </div>
 
-      <div className={`relative grid items-end gap-3 sm:gap-10 sm:pt-12 ${solo ? "grid-cols-1" : "grid-cols-2"}`}>
+      {/* With three of them, what you said sits above them (there's no gap between them to put it in). */}
+      {trio && stage.lastUser && (
+        <div className="hidden justify-end pt-12 sm:flex">
+          <div className="w-[34%]">
+            <YouBubble text={stage.lastUser.content} dim={latestLines.length > 0} />
+          </div>
+        </div>
+      )}
+
+      <div
+        className={`relative grid items-end gap-2 sm:pt-12 ${solo ? "grid-cols-1 sm:gap-10" : trio ? "grid-cols-3 sm:gap-5" : "grid-cols-2 sm:gap-10"} ${
+          trio && stage.lastUser ? "sm:!pt-3" : ""
+        }`}
+      >
         {stage.cast.map((c) => (
           <div key={c.id} className="flex min-w-0 flex-col items-center justify-end">
             {/* Wider screens: a bubble over each head */}
             <div
-              className={`mb-3 hidden w-full flex-col items-center gap-2 sm:flex ${solo ? "max-w-[620px]" : "max-w-[400px]"}`}
+              className={`mb-3 hidden w-full flex-col items-center gap-2 sm:flex ${solo ? "max-w-[620px]" : trio ? "max-w-[320px]" : "max-w-[400px]"}`}
               aria-hidden
             >
               {c.lines.map((m, i) => (
@@ -97,7 +119,7 @@ export function HangoutStage({
                 />
               ))}
             </div>
-            <Figure member={c} large={solo} />
+            <Figure member={c} large={solo} small={trio} />
           </div>
         ))}
       </div>
@@ -109,7 +131,7 @@ export function HangoutStage({
       )}
 
       {/* What you said — they're answering you, so it stays in view (between them, or beside them, on wider screens) */}
-      {stage.lastUser && (
+      {stage.lastUser && !trio && (
         <div
           className={`pointer-events-none absolute hidden justify-center sm:flex ${
             solo ? "bottom-24 right-0 w-[30%]" : "bottom-16 left-1/2 w-[30%] -translate-x-1/2"
@@ -135,7 +157,7 @@ function YouBubble({ text, dim }: { text: string; dim: boolean }) {
   );
 }
 
-function Figure({ member, large = false }: { member: CastOnStage; large?: boolean }) {
+function Figure({ member, large = false, small = false }: { member: CastOnStage; large?: boolean; small?: boolean }) {
   const c = CAST_BY_ID[member.id];
   const t = token(c?.token ?? "stone");
   return (
@@ -153,7 +175,11 @@ function Figure({ member, large = false }: { member: CastOnStage; large?: boolea
           alt={`${c?.name ?? "Buddy"} looking ${member.face}`}
           draggable={false}
           className={`relative z-10 w-auto max-w-full animate-pop object-contain drop-shadow-[0_10px_18px_rgba(23,32,42,0.25)] ${
-            large ? "h-[200px] sm:h-[clamp(180px,32vh,320px)]" : "h-[150px] sm:h-[clamp(140px,24vh,240px)]"
+            large
+              ? "h-[200px] sm:h-[clamp(180px,32vh,320px)]"
+              : small
+                ? "h-[112px] sm:h-[clamp(130px,22vh,220px)]"
+                : "h-[150px] sm:h-[clamp(140px,24vh,240px)]"
           }`}
         />
         {member.thinking && <ThoughtCloud />}
@@ -167,7 +193,8 @@ function Figure({ member, large = false }: { member: CastOnStage; large?: boolea
           {c?.name} <span aria-hidden>{c?.emoji}</span>
         </span>
         <span className="block text-[11px] text-navy/60">
-          {c?.occupation} · {c?.role}
+          {c?.occupation}
+          <span className={small ? "hidden lg:inline" : ""}> · {c?.role}</span>
         </span>
       </figcaption>
     </figure>

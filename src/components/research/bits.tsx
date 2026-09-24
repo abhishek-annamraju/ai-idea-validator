@@ -6,7 +6,7 @@ import { token } from "@/lib/palette";
 import { RESEARCHER_BY_ID, type ResearcherId } from "@/lib/research/team";
 import type { ResearchFinding, ResearchSession } from "@/lib/research/types";
 
-/** A researcher's face: their emoji on their colour, with a quiet pulse while they work. */
+/** A researcher's face: her portrait on her colour, with a quiet pulse while she works. */
 export function ResearcherAvatar({
   id,
   size = 44,
@@ -23,12 +23,13 @@ export function ResearcherAvatar({
   return (
     <span
       className={`relative inline-flex shrink-0 items-center justify-center rounded-full ring-2 ring-paper ${className}`}
-      style={{ width: size, height: size, backgroundColor: t.soft, fontSize: size * 0.52 }}
+      style={{ width: size, height: size, backgroundColor: t.soft }}
       title={`${r.name} · ${r.title}`}
       aria-hidden
     >
-      {working && <span className="absolute inset-0 animate-pulsering rounded-full" style={{ boxShadow: `0 0 0 2px ${t.base}` }} />}
-      {r.emoji}
+      {working && <span className="absolute inset-0 z-10 animate-pulsering rounded-full" style={{ boxShadow: `0 0 0 2px ${t.base}` }} />}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={`/buddies/${r.castId}/portrait.webp`} alt="" className="h-full w-full rounded-full object-cover object-top" />
     </span>
   );
 }
@@ -101,6 +102,11 @@ export function FindingCard({
             {conflict && <span className="chip bg-coral-soft text-coral">⚖️ conflicting evidence</span>}
             {f.answersPriority && <span className="chip bg-indigo-soft text-indigo-deep">you asked</span>}
           </div>
+          {!compact && f.quote && (
+            <blockquote className="mt-2 border-l-2 pl-3 text-xs italic text-navy/70" style={{ borderColor: `${t.base}88` }}>
+              <span className="not-italic font-semibold text-navy/55">What the source says: </span>&ldquo;{f.quote}&rdquo;
+            </blockquote>
+          )}
           {!compact && sources.length > 0 && (
             <ul className="mt-2 space-y-0.5 text-xs">
               {sources.map((s) => (

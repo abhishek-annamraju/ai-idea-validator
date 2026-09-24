@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { BackLink } from "@/components/atoms";
-import { Inline, prefersReducedMotion } from "@/components/ChatBits";
-import { SpokenText } from "@/components/HangoutStage";
+import { Inline, BuddyFace, prefersReducedMotion } from "@/components/ChatBits";
+import { HangoutStage } from "@/components/HangoutStage";
+import { ArrivalScene } from "@/components/ConversationExperience";
 import { SceneBackdrop } from "@/components/SceneBackdrop";
 import { ObservatoryPhone } from "@/components/ObservatoryPhone";
 import { VoiceButton, VoiceNote } from "@/components/VoiceButton";
@@ -13,6 +14,8 @@ import { FindingCard, ResearcherAvatar, researcherColor } from "@/components/res
 import { useIdeaStore } from "@/lib/store";
 import { useVoiceInput } from "@/lib/useVoiceInput";
 import { uid, now } from "@/lib/id";
+import { speakDuration, FIRST_LINE_PAUSE } from "@/lib/hangout";
+import { getPersona } from "@/lib/personas";
 import {
   addUserMission,
   continueResearch,
@@ -29,22 +32,27 @@ import {
 import { askTeam, openMeeting, replyInMeeting, researchCapabilities, type Capabilities } from "@/lib/research/client";
 import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, type ResearcherId } from "@/lib/research/team";
 import type { ResearchSession, TeamLine } from "@/lib/research/types";
-import type { Idea } from "@/lib/types";
+import type { ChatMessage, Idea } from "@/lib/types";
 
 /**
- * Your research team's room. It starts as a meeting — they've read everything
- * about the idea, say what they're curious about, ask what you want looked at,
- * and fold your answer into the plan — then they go to work in the background
- * and this becomes their board: the joint signal scan, each researcher's desk
- * filling up live, the moments they connect each other's findings, rabbit holes
- * for you to decide on, the top 6 once there's enough to say, the full
- * investigation behind that, and a line to talk to them at any point.
+ * Visiting the Research Triplets' office. Like your buddies' place and Remy's
+ * café, it's in person: you knock, they wave you in, and the three of them talk
+ * with you across their table — faces changing with every line, speech bubbles
+ * at speaking pace, no chat log and no "typing". First the meeting (they've read
+ * everything, say what they'll chase, ask what you want looked at, fold your
+ * answer into the plan), then they go to work in the background and their board
+ * fills in below: the joint signal scan, each triplet's desk, the moments they
+ * connect each other's findings, rabbit holes for you to decide on, the top 6,
+ * the full investigation. You can talk to them on the stage at any point.
  */
 
-/** A beat between meeting lines: enough to follow, quick enough to feel like a conversation. */
-function meetingBeat(text: string): number {
+const TRIPLETS = RESEARCH_TEAM.map((r) => r.castId);
+const office = getPersona("researcher")!.environment;
+
+/** A beat between lines: say it, then a moment to take it in (a little brisker than the sofa). */
+function officeBeat(text: string): number {
   if (prefersReducedMotion()) return 0;
-  return Math.min(5200, 1100 + text.length * 30);
+  return Math.min(8000, speakDuration(text) + 1400);
 }
 
 export function ResearchExperience({ idea }: { idea: Idea }) {
@@ -56,232 +64,238 @@ export function ResearchExperience({ idea }: { idea: Idea }) {
     created.current = true;
     startSession(idea.id, createSession(idea));
   }, [session, idea, startSession]);
+  // A fresh visit starts at their door; coming back drops you straight in.
+  const [arrived, setArrived] = useState(() => Boolean(session && (session.meeting.length || session.status !== "meeting")));
 
   return (
     <main className="relative min-h-dvh">
-      <SceneBackdrop src="/scenes/study-blur.webp" overlay="bg-gradient-to-b from-warmbg/70 via-warmbg/85 to-warmbg/95" />
-      <div className="relative z-10 mx-auto max-w-5xl px-4 pb-40 pt-5 sm:px-8">
-        <div className="flex items-center justify-between gap-2">
+      <SceneBackdrop src={office.backdropImage!} overlay="bg-gradient-to-b from-warmbg/5 via-warmbg/15 to-warmbg/70" />
+      <div className="relative z-10 mx-auto max-w-5xl px-4 pb-10 pt-4 sm:px-8 sm:pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-block rounded-full bg-paper/85 pr-3 shadow-card backdrop-blur">
             <BackLink href={`/idea/${idea.id}`}>Observatory</BackLink>
           </div>
           <p className="hidden rounded-full bg-paper/80 px-3 py-1 text-xs text-navy/70 shadow-card backdrop-blur sm:block">
-            <span aria-hidden>🔬</span> The research room · <span className="italic">a big board of clues, three desks, a lot of open tabs</span>
+            <span aria-hidden>{office.icon}</span> {office.name} · <span className="italic">{office.description}</span>
           </p>
         </div>
-        <header className="mt-4">
-          <p className="label-eyebrow">Your research team</p>
-          <h1 className="font-display text-2xl font-semibold leading-tight text-ink sm:text-3xl">{idea.structure.headline}</h1>
-        </header>
-        {session ? <Room idea={idea} session={session} /> : <div className="mt-6 h-64 animate-pulse rounded-3xl bg-stone/40" />}
+        <h1 className="sr-only">The Research Triplets: {idea.structure.headline}</h1>
+        {session && arrived ? <Room idea={idea} session={session} /> : <div className="mt-6 h-64" />}
       </div>
-      <ObservatoryPhone idea={idea} variant="pocket" />
+      {arrived && <ObservatoryPhone idea={idea} variant="pocket" />}
+      {!arrived && office.arrival && <ArrivalScene arrival={office.arrival} onEnter={() => setArrived(true)} />}
     </main>
   );
 }
 
 function Room({ idea, session }: { idea: Idea; session: ResearchSession }) {
-  const [view, setView] = useState<"meeting" | "work">(session.status === "meeting" ? "meeting" : "work");
   const [caps, setCaps] = useState<Capabilities | null>(null);
   useEffect(() => {
     void researchCapabilities().then(setCaps);
   }, []);
-  return view === "meeting" ? (
-    <Meeting idea={idea} session={session} caps={caps} onDone={() => setView("work")} />
-  ) : (
-    <Workspace idea={idea} session={session} caps={caps} />
+  return (
+    <>
+      <OfficeStage idea={idea} session={session} caps={caps} />
+      {session.status !== "meeting" && <Workspace idea={idea} session={session} caps={caps} />}
+    </>
   );
 }
 
-// ---- The meeting ------------------------------------------------------------------
+/** A triplet line as the stage speaks it. */
+function toStage(l: TeamLine): ChatMessage {
+  if (l.speaker === "user") return { id: l.id, role: "user", content: l.text, createdAt: l.createdAt };
+  return { id: l.id, role: "persona", speaker: RESEARCHER_BY_ID[l.speaker].castId, emotion: l.emotion, content: l.text, createdAt: l.createdAt };
+}
 
-function Meeting({
-  idea,
-  session,
-  caps,
-  onDone,
-}: {
-  idea: Idea;
-  session: ResearchSession;
-  caps: Capabilities | null;
-  onDone: () => void;
-}) {
+function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSession; caps: Capabilities | null }) {
   const update = useIdeaStore((s) => s.updateResearch);
-  const lines = session.meeting;
+  const set = (change: (s: ResearchSession) => ResearchSession) => update(idea.id, session.id, change);
+  const lines = useMemo(() => [...session.meeting, ...session.chat], [session.meeting, session.chat]);
   const [shown, setShown] = useState(lines.length);
   const [awaiting, setAwaiting] = useState(false);
   const [input, setInput] = useState("");
   const asked = useRef(false);
-  const scroller = useRef<HTMLDivElement | null>(null);
+  const inMeeting = session.status === "meeting";
+  const briefed = session.meeting.some((l) => l.speaker === "user");
 
-  const set = (change: (s: ResearchSession) => ResearchSession) => update(idea.id, session.id, change);
-  const append = (drafts: { speaker: TeamLine["speaker"]; text: string }[]) =>
-    set((s) => ({ ...s, meeting: [...s.meeting, ...drafts.map((d) => ({ id: uid("tl"), speaker: d.speaker, text: d.text, createdAt: now() }))] }));
+  const add = (field: "meeting" | "chat", drafts: { speaker: TeamLine["speaker"]; text: string; emotion?: string }[]) =>
+    set((s) => ({ ...s, [field]: [...s[field], ...drafts.map((d) => ({ id: uid("tl"), speaker: d.speaker, text: d.text, emotion: d.emotion, createdAt: now() }))] }));
 
-  // They open the meeting (once).
+  // They open the meeting (once), as you sit down.
   useEffect(() => {
-    if (lines.length || asked.current) return;
+    if (session.meeting.length || asked.current) return;
     asked.current = true;
     setAwaiting(true);
     void openMeeting(session)
-      .then((l) => append(l))
+      .then((l) => add("meeting", l))
       .finally(() => setAwaiting(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Lines land one after another, each after the previous has had a moment.
+  // Lines are said one after another, each after the last has landed.
   const pending = lines[shown];
+  const beat = useRef({ at: 0, wait: 0 });
   useEffect(() => {
     if (!pending) return;
     if (pending.speaker === "user") {
       setShown((n) => n + 1);
+      beat.current = { at: 0, wait: 0 };
       return;
     }
-    const prev = lines[shown - 1];
-    const t = setTimeout(() => setShown((n) => n + 1), prev && prev.speaker !== "user" ? meetingBeat(prev.text) : 500);
+    const delay = Math.max(prefersReducedMotion() ? 0 : FIRST_LINE_PAUSE, beat.current.at + beat.current.wait - Date.now());
+    const t = setTimeout(() => {
+      beat.current = { at: Date.now(), wait: officeBeat(pending.text) };
+      setShown((n) => n + 1);
+    }, delay);
     return () => clearTimeout(t);
-  }, [pending, shown, lines]);
-
-  useEffect(() => {
-    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
-  }, [shown, awaiting]);
+  }, [pending]);
 
   const revealing = shown < lines.length;
-  const userSpoke = lines.some((l) => l.speaker === "user");
-  const researching = session.status !== "meeting";
+  const visible = lines.slice(0, shown).map(toStage);
 
-  // Once they've said their plan, they go off to work.
-  useEffect(() => {
-    if (!researching || revealing || awaiting) return;
-    const t = setTimeout(onDone, prefersReducedMotion() ? 0 : 1800);
-    return () => clearTimeout(t);
-  }, [researching, revealing, awaiting, onDone]);
-
-  async function answer(text: string) {
-    if (awaiting || userSpoke) return;
-    const said = text.trim() || "Nothing specific. Go ahead.";
-    append([{ speaker: "user", text: said }]);
+  async function brief(text: string) {
+    if (awaiting || briefed) return;
+    add("meeting", [{ speaker: "user", text: text.trim() || "Nothing specific. Go ahead." }]);
+    setShown((n) => Math.max(n, lines.length));
     setInput("");
     setAwaiting(true);
     try {
       const reply = await replyInMeeting(session, text.trim());
-      append(reply.lines);
-      // The plan is made and they start working straight away (in the background).
+      add("meeting", reply.lines);
+      // The plan is made and they start straight away, in the background.
       set((s) => startResearch(s, reply.priorities));
     } finally {
       setAwaiting(false);
     }
   }
 
+  async function ask(text: string) {
+    const said = text.trim();
+    if (!said || awaiting) return;
+    add("chat", [{ speaker: "user", text: said }]);
+    setShown((n) => Math.max(n, lines.length));
+    setInput("");
+    setAwaiting(true);
+    try {
+      const latest = useIdeaStore.getState().ideas[idea.id]?.research?.find((r) => r.id === session.id) ?? session;
+      const answer = await askTeam(latest, said);
+      set((s) => {
+        let next: ResearchSession = {
+          ...s,
+          chat: [...s.chat, ...answer.lines.map((l) => ({ id: uid("tl"), speaker: l.speaker, text: l.text, emotion: l.emotion, createdAt: now() }))],
+        };
+        // "Can you check …" becomes work for whoever owns it; she gets on it in the background.
+        if (answer.newMission) next = addUserMission(next, answer.newMission.question, answer.newMission.researcherId);
+        return next;
+      });
+    } finally {
+      setAwaiting(false);
+    }
+  }
+
+  const submit = (text: string) => (inMeeting && !briefed ? brief(text) : ask(text));
   const voice = useVoiceInput((t, isFinal, engine) => {
     if (!isFinal) return;
-    if (engine === "openai") void answer([input.trim(), t].filter(Boolean).join(" "));
+    if (engine === "openai") void submit([input.trim(), t].filter(Boolean).join(" "));
     else setInput((p) => (p ? `${p} ${t}` : t));
   });
 
-  const visible = lines.slice(0, shown);
-  const speaking = [...visible].reverse().find((l) => l.speaker !== "user")?.speaker as ResearcherId | undefined;
+  const waitingForBrief = inMeeting && !briefed && session.meeting.length > 0 && !revealing && !awaiting;
+  const userTyping = input.trim().length > 0 && !awaiting && !revealing;
 
   return (
-    <section aria-label="Meeting with your research team" className="mt-5">
-      {/* The three of them, around the board */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-4">
-        {RESEARCH_TEAM.map((r) => {
-          const t = researcherColor(r.id);
-          const active = speaking === r.id && !awaiting;
-          return (
-            <div
-              key={r.id}
-              className={`rounded-2xl border bg-paper/85 p-3 text-center shadow-card backdrop-blur transition-transform duration-300 sm:p-4 ${
-                active ? "-translate-y-1" : ""
-              }`}
-              style={{ borderColor: active ? t.base : `${t.base}33` }}
-            >
-              <ResearcherAvatar id={r.id} size={52} working={awaiting} className="mx-auto" />
-              <p className="mt-2 font-semibold leading-tight" style={{ color: t.ink }}>
-                {r.name}
-              </p>
-              <p className="text-[11px] leading-tight text-navy/60 sm:text-xs">{r.title}</p>
-              <p className="mt-2 hidden text-sm italic text-ink/70 sm:block">&ldquo;{r.pitch}&rdquo;</p>
-            </div>
-          );
-        })}
-      </div>
+    <section aria-label="With the Research Triplets" className="mt-2">
+      <HangoutStage castIds={TRIPLETS} visible={visible} awaiting={awaiting} userTyping={userTyping} place={office.name.toLowerCase()} />
 
-      {/* What's said */}
-      <div className="card mt-4 bg-paper/90 p-3 backdrop-blur sm:p-5">
-        <div ref={scroller} className="scroll-slim max-h-[46dvh] space-y-3 overflow-y-auto pr-1" aria-live="polite">
-          {visible.map((l, i) => (
-            <MeetingLine key={l.id} line={l} latest={i === visible.length - 1} />
-          ))}
-          {awaiting && (
-            <p className="flex items-center gap-2 pl-1 text-sm text-navy/55">
-              <span className="flex gap-1">
-                {[0, 1, 2].map((i) => (
-                  <span key={i} className="h-1.5 w-1.5 animate-dotbounce rounded-full bg-indigo/60" style={{ animationDelay: `${i * 0.18}s` }} />
-                ))}
-              </span>
-              {userSpoke ? "They're working your points into the plan…" : "They're going through your notes…"}
+      {revealing && !awaiting && (
+        <div className="mt-2 flex justify-center">
+          <button onClick={() => setShown(lines.length)} className="rounded-full bg-paper/80 px-3 py-1 text-xs text-navy/70 shadow-card backdrop-blur hover:bg-paper">
+            ⏩ Skip ahead
+          </button>
+        </div>
+      )}
+
+      {/* Always within reach */}
+      <div className="sticky bottom-0 z-30 -mx-4 px-4 pb-3 pt-3 sm:-mx-8 sm:px-8">
+        <div className="rounded-2xl border border-stone bg-paper/95 p-3 shadow-lift backdrop-blur">
+          {waitingForBrief && (
+            <p className="px-2 pb-1 text-sm font-medium text-ink">Anything you want them to look at? A worry, a rumour, a question you&apos;ve always had.</p>
+          )}
+          <textarea
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void submit(input);
+              }
+            }}
+            rows={waitingForBrief ? 2 : 1}
+            aria-label={inMeeting && !briefed ? "What you want the triplets to look at" : "Message to the Research Triplets"}
+            placeholder={
+              inMeeting && !briefed
+                ? "e.g. I particularly want to know whether restaurant owners would actually pay for this…"
+                : awaiting
+                  ? "They're looking through their notes…"
+                  : "Ask Naya, Aarini & Vera anything, or tell them what to check…"
+            }
+            disabled={inMeeting && !waitingForBrief && !briefed}
+            className="w-full resize-none bg-transparent p-2 text-ink outline-none placeholder:text-navy/40 disabled:opacity-60"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <VoiceButton voice={voice} compact stopLabel="done" disabled={inMeeting && !waitingForBrief && !briefed} />
+              {waitingForBrief ? (
+                <button onClick={() => void brief("")} className="btn-quiet !py-2 text-sm">
+                  Nothing specific, go ahead
+                </button>
+              ) : (
+                !inMeeting && <span className="hidden text-xs text-navy/50 sm:inline">No need to say who — the right one answers (or @Naya, @Aarini, @Vera).</span>
+              )}
+            </div>
+            <button
+              onClick={() => void submit(input)}
+              disabled={!input.trim() || awaiting || (inMeeting && !waitingForBrief && !briefed)}
+              className="btn-primary !py-2"
+            >
+              {inMeeting && !briefed ? "Tell them" : "Ask"}
+            </button>
+          </div>
+          <VoiceNote voice={voice} />
+          {caps && !caps.web && (
+            <p className="px-2 pt-2 text-xs text-navy/55">
+              🔌 Live web search isn&apos;t switched on, so they can only reason from what you&apos;ve told them — and they&apos;ll say so. Nothing gets made up.
             </p>
           )}
         </div>
-        {revealing && !awaiting && (
-          <button onClick={() => setShown(lines.length)} className="btn-quiet mt-2 !px-3 !py-1 text-xs">
-            ⏩ Skip ahead
-          </button>
-        )}
-
-        {/* Your turn: what should they look at? */}
-        {!userSpoke && lines.length > 0 && !revealing && !awaiting && (
-          <div className="mt-4 border-t border-stone/70 pt-4">
-            <label htmlFor="brief" className="text-sm font-medium text-ink">
-              Anything you want them to look at? A worry, a rumour, a question you&apos;ve always had.
-            </label>
-            <textarea
-              id="brief"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void answer(input);
-                }
-              }}
-              rows={2}
-              placeholder="e.g. I particularly want to know whether hospitals would actually pay for this. I've heard a company in Germany does something similar."
-              className="mt-2 w-full resize-none rounded-xl border border-stone bg-paper p-3 text-ink outline-none placeholder:text-navy/35 focus:border-indigo/50"
-            />
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <VoiceButton voice={voice} compact stopLabel="done" />
-                <button onClick={() => void answer("")} className="btn-quiet !py-2 text-sm">
-                  Nothing specific, go ahead
-                </button>
-              </div>
-              <button onClick={() => void answer(input)} disabled={!input.trim()} className="btn-primary !py-2">
-                Tell the team
-              </button>
-            </div>
-            <VoiceNote voice={voice} />
-          </div>
-        )}
-        {researching && !revealing && !awaiting && (
-          <p className="mt-4 animate-risein text-center text-sm text-navy/60">They&apos;re off to work. Opening their board…</p>
-        )}
       </div>
-      {caps && !caps.web && (
-        <p className="mt-3 text-center text-xs text-navy/55">
-          🔌 Live web search isn&apos;t switched on, so the team can only reason from what you&apos;ve told them — and will say so.
-        </p>
-      )}
+      <Transcript lines={lines.slice(0, shown)} />
     </section>
   );
 }
 
-function MeetingLine({ line, latest }: { line: TeamLine; latest: boolean }) {
+/** Everything said so far — the stage only shows the moment. */
+function Transcript({ lines }: { lines: TeamLine[] }) {
+  if (!lines.length) return null;
+  return (
+    <details className="group rounded-2xl border border-white/50 bg-paper/80 shadow-card backdrop-blur">
+      <summary className="cursor-pointer list-none rounded-2xl px-4 py-3 text-sm font-medium text-navy/75 hover:bg-paper">
+        <span aria-hidden>📜</span> Conversation so far ({lines.length}){" "}
+        <span aria-hidden className="inline-block transition-transform group-open:rotate-180">⌄</span>
+      </summary>
+      <div className="scroll-slim max-h-[50dvh] space-y-3 overflow-y-auto border-t border-stone/60 p-4">
+        {lines.map((l) => (
+          <MeetingLine key={l.id} line={l} />
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function MeetingLine({ line }: { line: TeamLine }) {
   if (line.speaker === "user") {
     return (
-      <div className="flex animate-risein justify-end">
+      <div className="flex justify-end">
         <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-indigo px-4 py-2.5 text-paper">{line.text}</p>
       </div>
     );
@@ -289,21 +303,21 @@ function MeetingLine({ line, latest }: { line: TeamLine; latest: boolean }) {
   const r = RESEARCHER_BY_ID[line.speaker];
   const t = researcherColor(r.id);
   return (
-    <div className="flex animate-risein items-end gap-2.5">
-      <ResearcherAvatar id={r.id} size={36} />
+    <div className="flex items-end gap-2.5">
+      <BuddyFace speaker={r.castId} emotion={line.emotion} size={40} />
       <div className="max-w-[88%]">
         <p className="mb-0.5 text-xs font-semibold" style={{ color: t.ink }}>
           {r.name} <span className="font-normal text-navy/50">· {r.title}</span>
         </p>
         <div className="rounded-2xl rounded-bl-md border bg-paper px-4 py-2.5 text-ink shadow-card" style={{ borderColor: `${t.base}40` }}>
-          {latest ? <SpokenText text={line.text} /> : <Inline text={line.text} />}
+          <Inline text={line.text} />
         </div>
       </div>
     </div>
   );
 }
 
-// ---- The workspace ------------------------------------------------------------------
+// ---- The board --------------------------------------------------------------------
 
 function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSession; caps: Capabilities | null }) {
   const update = useIdeaStore((s) => s.updateResearch);
@@ -314,7 +328,6 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
   const top = useMemo(() => (session.topAnnounced || session.status === "complete" ? topFindings(session) : []), [session]);
   const p = progress(session);
   const complete = session.status === "complete";
-  const talkRef = useRef<HTMLTextAreaElement | null>(null);
 
   // A notification opens straight into its discovery.
   useEffect(() => {
@@ -413,7 +426,7 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
             {session.moments.slice(-2).map((mo) => (
               <div key={mo.id} className="space-y-2">
                 {mo.lines.map((l, i) => (
-                  <MeetingLine key={i} line={{ id: `${mo.id}-${i}`, speaker: l.researcherId, text: l.text, createdAt: mo.createdAt }} latest={false} />
+                  <MeetingLine key={i} line={{ id: `${mo.id}-${i}`, speaker: l.researcherId, text: l.text, emotion: l.emotion, createdAt: mo.createdAt }} />
                 ))}
               </div>
             ))}
@@ -488,10 +501,14 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
       {full && <FullInvestigation session={session} focusId={focusId} />}
 
       {complete && session.synthesis && (
-        <Summary idea={idea} session={session} onTalk={() => talkRef.current?.focus()} onContinue={() => set(continueResearch)} />
+        <Summary
+          idea={idea}
+          session={session}
+          onTalk={() => (document.querySelector('[aria-label="Message to the Research Triplets"]') as HTMLTextAreaElement | null)?.focus()}
+          onContinue={() => set(continueResearch)}
+        />
       )}
 
-      <TeamRoom idea={idea} session={session} inputRef={talkRef} />
     </div>
   );
 }
@@ -696,91 +713,3 @@ function SummaryList({ title, items, empty }: { title: string; items: string[]; 
   );
 }
 
-// ---- Talking to the team ----------------------------------------------------------------
-
-function TeamRoom({
-  idea,
-  session,
-  inputRef,
-}: {
-  idea: Idea;
-  session: ResearchSession;
-  inputRef: React.RefObject<HTMLTextAreaElement>;
-}) {
-  const update = useIdeaStore((s) => s.updateResearch);
-  const [input, setInput] = useState("");
-  const [awaiting, setAwaiting] = useState(false);
-  const scroller = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
-  }, [session.chat.length, awaiting]);
-
-  async function send(text: string) {
-    const said = text.trim();
-    if (!said || awaiting) return;
-    const userLine: TeamLine = { id: uid("tl"), speaker: "user", text: said, createdAt: now() };
-    update(idea.id, session.id, (s) => ({ ...s, chat: [...s.chat, userLine] }));
-    setInput("");
-    setAwaiting(true);
-    try {
-      const latest = useIdeaStore.getState().ideas[idea.id]?.research?.find((r) => r.id === session.id) ?? session;
-      const answer = await askTeam(latest, said);
-      update(idea.id, session.id, (s) => {
-        let next: ResearchSession = {
-          ...s,
-          chat: [...s.chat, ...answer.lines.map((l) => ({ id: uid("tl"), speaker: l.speaker, text: l.text, createdAt: now() }))],
-        };
-        // "Can you check …" becomes work for whoever owns it; they'll get on it in the background.
-        if (answer.newMission) next = addUserMission(next, answer.newMission.question, answer.newMission.researcherId);
-        return next;
-      });
-    } finally {
-      setAwaiting(false);
-    }
-  }
-
-  const voice = useVoiceInput((t, isFinal, engine) => {
-    if (!isFinal) return;
-    if (engine === "openai") void send([input.trim(), t].filter(Boolean).join(" "));
-    else setInput((p) => (p ? `${p} ${t}` : t));
-  });
-
-  return (
-    <section aria-label="Talk to the research team" className="sticky bottom-0 z-30 -mx-4 px-4 pb-3 sm:-mx-8 sm:px-8">
-      <div className="rounded-2xl border border-stone bg-paper/95 p-3 shadow-lift backdrop-blur">
-        {session.chat.length > 0 && (
-          <div ref={scroller} className="scroll-slim mb-2 max-h-[34dvh] space-y-2.5 overflow-y-auto border-b border-stone/60 pb-3 pr-1" aria-live="polite">
-            {session.chat.slice(-12).map((l, i, arr) => (
-              <MeetingLine key={l.id} line={l} latest={i === arr.length - 1} />
-            ))}
-          </div>
-        )}
-        <textarea
-          ref={inputRef}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              void send(input);
-            }
-          }}
-          rows={1}
-          aria-label="Message to your research team"
-          placeholder={awaiting ? "They're looking through their notes…" : "Ask the team anything, or tell them what to check…"}
-          className="w-full resize-none bg-transparent p-2 text-ink outline-none placeholder:text-navy/40"
-        />
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <VoiceButton voice={voice} compact stopLabel="done, ask" />
-            <span className="hidden text-xs text-navy/50 sm:inline">No need to say who — the right person answers (or @Leila, @Nadia, @Rin).</span>
-          </div>
-          <button onClick={() => void send(input)} disabled={!input.trim() || awaiting} className="btn-primary !py-2">
-            {awaiting ? "…" : "Ask"}
-          </button>
-        </div>
-        <VoiceNote voice={voice} />
-      </div>
-    </section>
-  );
-}

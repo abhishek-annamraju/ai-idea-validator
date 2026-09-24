@@ -19,9 +19,15 @@ export function ResearchTeamCard({ idea }: { idea: Idea }) {
   if (!session || session.status === "meeting") {
     return (
       <div className="card overflow-hidden">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/scenes/research-team.webp"
+          alt="Naya (problem & need), Aarini (business & competition) and Vera (technology & operations) at their desks"
+          className="w-full"
+        />
         <div className="bg-gradient-to-br from-teal-soft via-paper to-indigo-soft p-5">
-          <p className="label-eyebrow">🔬 Research team</p>
-          <p className="mt-1 font-display text-lg font-semibold leading-snug text-ink">Three investigators, ready when you are.</p>
+          <p className="label-eyebrow">🔬 The Research Triplets</p>
+          <p className="mt-1 font-display text-lg font-semibold leading-snug text-ink">Naya finds the human truth. Aarini, the commercial truth. Vera, the practical truth.</p>
           <ul className="mt-3 space-y-2">
             {RESEARCH_TEAM.map((r) => (
               <li key={r.id} className="flex items-start gap-2.5 text-sm">
@@ -31,13 +37,13 @@ export function ResearchTeamCard({ idea }: { idea: Idea }) {
                     {r.name}
                   </span>{" "}
                   <span className="text-navy/60">· {r.title}</span>
-                  <span className="block text-ink/75">{r.pitch}</span>
+                  <span className="block text-ink/75">&ldquo;{r.oneLiner}&rdquo;</span>
                 </span>
               </li>
             ))}
           </ul>
           <Link href={href} className="btn-primary mt-4 w-full justify-center">
-            {session ? "Back to the meeting →" : "Meet your research team →"}
+            {session ? "Back to their office →" : "Visit the research triplets →"}
           </Link>
         </div>
       </div>

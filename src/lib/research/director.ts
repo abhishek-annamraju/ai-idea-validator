@@ -282,9 +282,9 @@ export function resumeInterrupted(session: ResearchSession): ResearchSession {
 /** What an engine (live or offline) hands back for one mission. */
 export interface MissionOutput {
   findings: DraftFinding[];
-  sources: { title: string; url?: string }[];
+  sources: { title: string; url?: string; quotes?: string[] }[];
   /** Researchers talking among themselves about what they found. */
-  moments: { lines: { researcherId: string; text: string }[]; aboutFindings: number[] }[];
+  moments: { lines: { researcherId: string; text: string; emotion?: string }[]; aboutFindings: number[] }[];
   rabbitHole?: { researcherId: string; title: string; why: string; question: string; valuable: boolean };
   queries?: string[];
   /** A real web search happened for this mission. */
@@ -301,6 +301,8 @@ export interface DraftFinding {
   dimension?: string;
   /** Indexes into MissionOutput.sources. */
   sourceIndexes: number[];
+  /** Verbatim excerpt from a cited source backing a sourced finding. */
+  quote?: string;
   confidence: string;
   surprising?: boolean;
   challenges?: string;
@@ -371,6 +373,7 @@ export function disciplineFinding(
       surprising: Boolean(d.surprising),
       challenges: d.challenges?.trim() || undefined,
       signal: SIGNAL_KEYS.includes(d.signal as SignalKey) ? (d.signal as SignalKey) : undefined,
+      quote: sourced ? d.quote?.trim() || undefined : undefined,
     },
   };
 }
@@ -414,7 +417,7 @@ export function ingestMission(session: ResearchSession, missionId: string, out: 
       return;
     }
     const id = uid("src");
-    s.sources.push({ id, title: src.title || src.url || "Source", url: src.url, missionId });
+    s.sources.push({ id, title: src.title || src.url || "Source", url: src.url, missionId, quotes: src.quotes });
     sourceIdByIndex[i] = id;
     newSources++;
   });
@@ -501,7 +504,7 @@ export function ingestMission(session: ResearchSession, missionId: string, out: 
   for (const mo of out.moments) {
     const lines = mo.lines
       .filter((l) => isResearcherId(l.researcherId) && l.text.trim())
-      .map((l) => ({ researcherId: l.researcherId as ResearcherId, text: l.text.trim() }));
+      .map((l) => ({ researcherId: l.researcherId as ResearcherId, text: l.text.trim(), emotion: l.emotion }));
     const findingIds = mo.aboutFindings.map((i) => idByDraftIndex[i]).filter(Boolean) as string[];
     if (lines.length >= 2) s.moments.push({ id: uid("tm"), lines: lines.slice(0, 4), findingIds, createdAt: ts });
   }
@@ -671,7 +674,7 @@ export function nextBestInvestigation(s: ResearchSession): ResearchSynthesis["ne
   const onDemand = s.findings.find((f) => f.polarity === "contradictory" && (f.dimension === "user_need" || f.dimension === "problem_severity" || f.dimension === "willingness_to_pay"));
   if (onDemand) return { label: "Talk to a customer", personaId: "end_user", reason: "The evidence on whether people want this pulls both ways. Only the people themselves can settle it." };
   const tech = s.findings.find((f) => f.researcherId === "technology" && (f.kind === "dependency" || f.kind === "risk"));
-  if (tech) return { label: "Talk to an expert", personaId: "tech_expert", reason: `Rin found something that needs a builder's eye: ${tech.statement}` };
+  if (tech) return { label: "Talk to an expert", personaId: "tech_expert", reason: `Vera found something that needs a builder's eye: ${tech.statement}` };
   if (!s.webResearch) return { label: "Run an experiment", personaId: "experiment_designer", reason: "Without live research the biggest questions are still open. The cheapest real test beats more guessing." };
   return { label: "Talk to a customer", personaId: "end_user", reason: "The research points at who to talk to. Hearing it from them is the next level of evidence." };
 }
@@ -752,7 +755,7 @@ export function continueResearch(s: ResearchSession): ResearchSession {
 // ---- Talking to the team -----------------------------------------------------
 
 /**
- * Who answers. "@Nadia" always wins; "why did you say that" goes to whoever
+ * Who answers. "@Aarini" always wins; "why did you say that" goes to whoever
  * said it; otherwise the question goes to whoever owns its subject, and a
  * question that spans two beats brings the second one in.
  */

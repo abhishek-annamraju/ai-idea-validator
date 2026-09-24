@@ -138,8 +138,76 @@ export const REMY: CastMember = {
   moods: { usual: "listen", pondering: "think", listening: "listen", greeting: "warm" },
 };
 
+/** The Research Triplets' faces (each has her own set, from her sprite sheet). */
+export const TRIPLET_FACES: Record<"naya" | "aarini" | "vera", Record<string, string>> = {
+  naya: {
+    listen: "chin on her hands, warmly listening to you",
+    laugh: "laughing, genuinely amused",
+    think: "pen up, eyes up: working out what people really mean",
+    idea: "finger up: \"wait, this keeps coming up\"",
+    sip: "mug in hand, calmly taking it in",
+    determined: "fists up: \"let's follow this\"",
+    hmm: "hand on chin, quietly skeptical: \"I'm not seeing real pain yet\"",
+    content: "eyes closed, pleased: something clicked",
+  },
+  aarini: {
+    listen: "hand on cheek, sizing it up",
+    laugh: "laughing, mischievous",
+    laptop: "head down in the numbers",
+    think: "pen in hand, working out who pays",
+    explain: "open hands: \"here's where the money moves\"",
+    reading: "reading a report or pricing page",
+    grin: "sly smile: \"I found another one\"",
+    dreamy: "looking up, imagining the gap",
+  },
+  vera: {
+    tablet: "reading the documentation on her tablet",
+    laugh: "hands behind her head, laughing",
+    laptop: "heads-down, testing something",
+    surprised: "\"oh — I found something we haven't accounted for\"",
+    think: "pen to her lip, working out where it breaks",
+    sip: "calm, eyes closed with her mug: it holds up",
+    cheer: "a fist up: \"the core holds up\"",
+    hmm: "chin in hand, unconvinced",
+  },
+};
+
+function triplet(
+  id: "naya" | "aarini" | "vera",
+  occupation: string,
+  role: string,
+  vibe: string,
+  token: string,
+  emoji: string,
+  moods: CastMember["moods"],
+): CastMember {
+  return { id, name: id.charAt(0).toUpperCase() + id.slice(1), occupation, role, vibe, sayings: [], token, emoji, texting: "Brief, specific research updates.", faces: TRIPLET_FACES[id], moods };
+}
+
+/** Your research team, in their office (their full personas live in lib/research/team.ts). */
+export const TRIPLETS: CastMember[] = [
+  triplet("naya", "problem & need", "the human detective", "Curious, empathetic, observant, quietly skeptical.", "coral", "🌱", {
+    usual: "listen",
+    pondering: "think",
+    listening: "listen",
+    greeting: "listen",
+  }),
+  triplet("aarini", "business & competition", "the market detective", "Sharp, energetic, commercially curious, persistent.", "amber", "💼", {
+    usual: "listen",
+    pondering: "reading",
+    listening: "listen",
+    greeting: "grin",
+  }),
+  triplet("vera", "technology & operations", "the reality detective", "Calm, methodical, technically sophisticated, practical.", "teal", "🔬", {
+    usual: "hmm",
+    pondering: "think",
+    listening: "sip",
+    greeting: "tablet",
+  }),
+];
+
 /** Everyone you can meet in person. */
-export const CAST: CastMember[] = [...BUDDY_CAST, REMY];
+export const CAST: CastMember[] = [...BUDDY_CAST, REMY, ...TRIPLETS];
 
 export const CAST_BY_ID: Record<string, CastMember> = Object.fromEntries(CAST.map((c) => [c.id, c]));
 
@@ -244,8 +312,42 @@ const TO_REMY: Partial<Record<Expression, keyof typeof REMY_FACES>> = {
   grin: "listen",
 };
 
+/** For cast members with their own face set: the buddies' expression → the closest faces they have. */
+const NEAREST: Partial<Record<Expression, string[]>> = {
+  laugh: ["laugh"],
+  surprised: ["surprised", "idea"],
+  amazed: ["surprised", "idea"],
+  idea: ["idea", "surprised", "explain"],
+  point: ["determined", "grin", "explain", "cheer"],
+  sideeye: ["hmm"],
+  annoyed: ["hmm"],
+  nervous: ["hmm", "think"],
+  cheer: ["cheer", "determined", "laugh"],
+  hype: ["cheer", "determined"],
+  smug: ["grin", "content"],
+  awkward: ["laugh", "content"],
+  love: ["content", "dreamy"],
+  hug: ["content", "listen"],
+  nerd: ["explain", "reading", "laptop", "tablet"],
+  laptop: ["laptop", "tablet", "reading"],
+  study: ["reading", "tablet", "laptop"],
+  thumbsup: ["cheer", "grin", "content"],
+  think: ["think"],
+  hmm: ["hmm", "think"],
+  confused: ["think", "hmm"],
+  dreamy: ["dreamy", "content", "listen"],
+  sip: ["sip", "listen"],
+  grin: ["listen", "grin"],
+};
+
 /** Best-effort face for a line from a given cast member. */
 export function inferFace(speaker: string, text: string): string {
+  const member = CAST_BY_ID[speaker];
+  if (member && member.faces !== EXPRESSIONS && speaker !== "remy") {
+    if (/\b(i don'?t know|not sure|can'?t (say|tell|check))\b/i.test(text)) return hasFace(speaker, "hmm") ? "hmm" : member.moods.usual;
+    const options = NEAREST[inferExpression(text)] ?? [];
+    return options.find((f) => hasFace(speaker, f)) ?? member.moods.usual;
+  }
   if (speaker !== "remy") return inferExpression(text);
   if (/\b(i don'?t know|not sure|i might be wrong|outside my (area|expertise)|beats me)\b/i.test(text)) return "shrug";
   if (/(give (that|it) a (minute|moment)|don'?t answer too quickly|sit with)/i.test(text)) return "calm";
