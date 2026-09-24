@@ -106,13 +106,16 @@ async function envAdmin(username: string, password: string): Promise<void> {
     return;
   }
   const current = await verifyPassword(envPass, String(r.password_hash));
-  if (!current || r.role !== "admin") {
+  if (!current) {
+    // Only if nobody else just did it: two logins at once must not bump the version twice
+    // (the browser would keep the older session and be logged straight out).
     await q(
-      "update app_users set role = 'admin', failed_attempts = 0, locked_until = null" +
-        (current ? "" : ", password_hash = $2, token_version = token_version + 1") +
-        " where id = $1",
-      current ? [r.id] : [r.id, await hashPassword(envPass)],
+      `update app_users set role = 'admin', failed_attempts = 0, locked_until = null, password_hash = $2, token_version = token_version + 1
+       where id = $1 and password_hash = $3`,
+      [r.id, await hashPassword(envPass), r.password_hash],
     );
+  } else if (r.role !== "admin") {
+    await q("update app_users set role = 'admin', failed_attempts = 0, locked_until = null where id = $1", [r.id]);
   } else {
     await q("update app_users set failed_attempts = 0, locked_until = null where id = $1", [r.id]);
   }

@@ -57,6 +57,17 @@ run("accounts (Postgres)", async () => {
     expect(now.ok && now.user.tokenVersion).toBe(2);
   });
 
+  it("two logins at once after the setting changed don't leave one of them logged out", async () => {
+    process.env.ADMIN_PASSWORD = "the-first-value-1";
+    await accounts.login("founder", "the-first-value-1");
+    process.env.ADMIN_PASSWORD = "a-newer-value-22";
+    const [a, b] = await Promise.all([accounts.login("founder", "a-newer-value-22"), accounts.login("founder", "a-newer-value-22")]);
+    expect(a.ok && b.ok).toBe(true);
+    const [{ token_version }] = (await pool!.query("select token_version from app_users where username = 'founder'")).rows;
+    expect(a.ok && a.user.tokenVersion).toBe(token_version);
+    expect(b.ok && b.user.tokenVersion).toBe(token_version);
+  });
+
   it("ignores stray spaces, newlines and quotes around the values in Vercel", async () => {
     process.env.ADMIN_USERNAME = " Founder\n";
     process.env.ADMIN_PASSWORD = '"a-long-admin-secret"\n';

@@ -25,6 +25,7 @@ export default function AdminPage() {
   const [range, setRange] = useState<Range>("7d");
   const [data, setData] = useState<UsageReport | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [relogin, setRelogin] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -32,7 +33,11 @@ export default function AdminPage() {
     setLoading(true);
     fetch(`/api/admin/usage?range=${range}`)
       .then(async (r) => {
-        if (!r.ok) throw new Error(r.status === 404 ? "Not found." : ((await r.json().catch(() => ({}))) as { error?: string }).error ?? "Couldn't load usage.");
+        if (!r.ok) {
+          const body = (await r.json().catch(() => ({}))) as { error?: string; relogin?: boolean };
+          if (live) setRelogin(Boolean(body.relogin));
+          throw new Error(r.status === 404 ? "Not found." : body.error ?? `Couldn't load usage (${r.status}).`);
+        }
         return (await r.json()) as UsageReport;
       })
       .then((d) => live && (setData(d), setError(null)))
@@ -68,7 +73,22 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {error && <p className="card mt-6 p-5 text-sm text-[#8A3B2E]">{error}</p>}
+        {error && (
+          <div className="card mt-6 flex flex-wrap items-center justify-between gap-3 p-5 text-sm text-[#8A3B2E]">
+            <p>{error}</p>
+            {relogin && (
+              <button
+                onClick={async () => {
+                  await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+                  window.location.assign("/login?next=%2Fadmin");
+                }}
+                className="btn-primary"
+              >
+                Log in again
+              </button>
+            )}
+          </div>
+        )}
         {!error && !data && <p className="mt-6 text-sm text-navy/60">Loading…</p>}
 
         {t && data && (

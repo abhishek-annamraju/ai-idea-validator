@@ -10,12 +10,30 @@ export function authConfigured(): boolean {
 
 /** The signed-in user, checked against the database (so a removed user or a changed password ends the session). */
 export async function currentUser(req: NextRequest): Promise<User | null> {
+  const r = await checkSession(req);
+  return r.ok ? r.user : null;
+}
+
+export type SessionCheck =
+  | { ok: true; user: User }
+  | { ok: false; reason: "not_configured" | "no_session" | "stale" | "db_error"; detail?: string };
+
+/** Like currentUser, but says why not (for pages that should explain it). */
+export async function checkSession(req: NextRequest): Promise<SessionCheck> {
   const secret = authSecret();
-  if (!secret || !databaseUrl()) return null;
+  if (!secret || !databaseUrl()) return { ok: false, reason: "not_configured" };
   const claims = await verifySession(req.cookies.get(SESSION_COOKIE)?.value, secret);
-  if (!claims) return null;
-  const user = await userById(claims.uid).catch(() => null);
-  return user && user.tokenVersion === claims.v ? user : null;
+  if (!claims) return { ok: false, reason: "no_session" };
+  let user: User | null;
+  try {
+    user = await userById(claims.uid);
+  } catch (err) {
+    console.warn(`[auth] session check failed: ${(err as Error)?.message ?? "unknown error"}`);
+    return { ok: false, reason: "db_error", detail: (err as Error)?.message };
+  }
+  // Removed, or the password changed since this login.
+  if (!user || user.tokenVersion !== claims.v) return { ok: false, reason: "stale" };
+  return { ok: true, user };
 }
 
 const secure = () => process.env.NODE_ENV === "production" && process.env.AUTH_INSECURE_COOKIES !== "1";
