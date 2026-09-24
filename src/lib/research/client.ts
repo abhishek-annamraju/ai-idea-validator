@@ -1,9 +1,9 @@
 "use client";
 
 import { redactPii } from "../pii";
-import { routeQuestion, type MissionOutput } from "./director";
-import { answerOffline, meetingOpen, meetingReply, prioritiesFrom, runMissionOffline, type DraftLine, type TeamAnswer } from "./fallback";
-import type { SearchNotes } from "./live";
+import { droppablePlan, routeQuestion, type MissionOutput } from "./director";
+import { answerOffline, LEAVING_LINES, meetingOpen, meetingReply, planFeedback, runMissionOffline, type DraftLine, type TeamAnswer } from "./fallback";
+import type { PlanItem, SearchNotes } from "./live";
 import type { ResearchContext, ResearchMission, ResearchSession } from "./types";
 
 /**
@@ -47,30 +47,44 @@ async function post<T>(body: Record<string, unknown>): Promise<T | null> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function openMeeting(session: ResearchSession): Promise<DraftLine[]> {
+/** The plan as the meeting talks about it (what each triplet will do; the joint scan is implied). */
+function planItems(plan: ResearchMission[]): PlanItem[] {
+  return droppablePlan(plan).map((m) => ({ researcherId: m.researcherIds[0], title: m.title, question: m.question }));
+}
+
+/** Their opening: what they understood, the plan, and one question (any changes?). */
+export async function openMeeting(session: ResearchSession, plan: ResearchMission[]): Promise<DraftLine[]> {
   const { live, web } = await researchCapabilities();
   if (live) {
-    const res = await post<{ lines: DraftLine[] | null }>({ action: "meeting_open", context: safeContext(session.context) });
+    const res = await post<{ lines: DraftLine[] | null }>({ action: "meeting_open", context: safeContext(session.context), plan: planItems(plan) });
     if (res?.lines?.length) return res.lines;
   }
   await sleep(900);
-  return meetingOpen(session.context, web);
+  return meetingOpen(session.context, web, plan);
 }
 
-export async function replyInMeeting(session: ResearchSession, text: string): Promise<{ lines: DraftLine[]; priorities: string[] }> {
+export interface PlanReply {
+  lines: DraftLine[];
+  priorities: string[];
+  skip: string[];
+}
+
+/** Your answer to "any changes?": what they add, what they drop, and how they leave you. */
+export async function replyInMeeting(session: ResearchSession, text: string, plan: ResearchMission[]): Promise<PlanReply> {
   const { live, web } = await researchCapabilities();
   const said = redactPii(text).redacted;
-  if (live) {
-    const res = await post<{ reply: { lines: DraftLine[]; priorities: string[] } | null }>({
+  if (live && said.trim()) {
+    const res = await post<{ reply: PlanReply | null }>({
       action: "meeting_reply",
       context: safeContext(session.context),
       text: said,
+      plan: planItems(plan),
     });
-    if (res?.reply?.lines.length) return res.reply;
+    if (res?.reply?.lines.length) return { ...res.reply, lines: [...res.reply.lines, ...LEAVING_LINES] };
   }
   await sleep(1100);
-  const priorities = prioritiesFrom(said);
-  return { lines: meetingReply(session.context, priorities, web), priorities };
+  const feedback = planFeedback(said, plan);
+  return { lines: meetingReply(session.context, feedback, web, plan), ...feedback };
 }
 
 function teamSoFar(session: ResearchSession) {

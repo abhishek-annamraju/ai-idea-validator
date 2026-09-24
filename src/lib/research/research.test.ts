@@ -16,11 +16,12 @@ import {
   observatoryUpdate,
   progress,
   routeQuestion,
+  planResearch,
   startResearch,
   topFindings,
   type MissionOutput,
 } from "./director";
-import { answerOffline, meetingOpen, meetingReply, prioritiesFrom, runMissionOffline } from "./fallback";
+import { answerOffline, meetingOpen, meetingReply, planFeedback, prioritiesFrom, runMissionOffline } from "./fallback";
 import { RESEARCH_TEAM } from "./team";
 import type { ResearchSession } from "./types";
 
@@ -125,23 +126,47 @@ describe("research context", () => {
 });
 
 describe("the meeting", () => {
-  it("each researcher says what they'll look at, then asks what you want looked at", () => {
-    const lines = meetingOpen(buildResearchContext(idea()), false);
-    for (const r of RESEARCH_TEAM) expect(lines.filter((l) => l.speaker === r.id).length).toBeGreaterThanOrEqual(2);
+  it("they don't quiz you: one line of what they understood, the plan, then one question", () => {
+    const s = createSession(idea());
+    const lines = meetingOpen(s.context, false, planResearch(s));
+    expect(lines[0].text).toMatch(/^So here's what we understood:/);
+    for (const r of RESEARCH_TEAM) expect(lines.some((l) => l.speaker === r.id)).toBe(true);
+    expect(lines.map((l) => l.text).join(" ")).toMatch(/signal scan/);
     expect(lines.map((l) => l.text).join(" ")).toMatch(/web search isn't switched on/);
+    const questions = lines.filter((l) => /\?\s*$/.test(l.text));
+    expect(questions).toHaveLength(1);
+    expect(lines[lines.length - 1]).toBe(questions[0]);
+    expect(questions[0].text).toMatch(/change, add or drop/);
   });
 
   it("your answer becomes priorities; 'go ahead' becomes none", () => {
     expect(prioritiesFrom("go ahead")).toEqual([]);
+    expect(prioritiesFrom("Looks good. Go ahead.")).toEqual([]);
     expect(prioritiesFrom("I want to know whether hospitals would actually pay for this. I'm worried the data isn't available.")).toHaveLength(2);
   });
 
-  it("acknowledges your input with the right person, states the plan, then leaves", () => {
+  it("reads changes to the plan: additions become priorities, 'skip …' drops that item", () => {
+    const s = createSession(idea());
+    const plan = planResearch(s);
+    const fb = planFeedback("Also check whether hospitals would actually pay for this. Skip the competitor part, I know it well.", plan);
+    expect(fb.priorities).toEqual(["Also check whether hospitals would actually pay for this."]);
+    expect(fb.skip).toEqual(["Who already solves this"]);
+    const started = startResearch(s, fb.priorities, fb.skip);
+    expect(started.missions.find((m) => m.title === "Who already solves this")?.status).toBe("skipped");
+    expect(started.missions.some((m) => m.origin === "user")).toBe(true);
+    expect(started.missions.find((m) => m.step === 0)?.status).toBe("pending");
+  });
+
+  it("acknowledges changes with the right person, then says it takes a while and you needn't wait", () => {
     const c = buildResearchContext(idea());
-    const lines = meetingReply(c, ["Would hospitals actually pay for this?", "I'm worried the data isn't available."], true);
+    const lines = meetingReply(c, { priorities: ["Would hospitals actually pay for this?", "I'm worried the data isn't available."], skip: [] }, true);
     expect(lines.find((l) => /hospitals/.test(l.text))?.speaker).toBe("business");
     expect(lines.find((l) => /data isn't available/.test(l.text))?.speaker).toBe("technology");
-    expect(lines[lines.length - 1].text).toMatch(/Give us a little while/);
+    const tail = lines.slice(-3).map((l) => l.text).join(" ");
+    expect(tail).toMatch(/takes a while/);
+    expect(tail).toMatch(/don't have to wait/);
+    expect(lines.some((l) => /\?\s*$/.test(l.text))).toBe(false);
+    expect(meetingReply(c, { priorities: [], skip: [] }, true)[0].text).toMatch(/plan as it is/);
   });
 });
 

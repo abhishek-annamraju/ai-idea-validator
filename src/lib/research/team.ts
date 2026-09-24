@@ -50,8 +50,6 @@ export interface Researcher {
   cues: RegExp;
   /** What they're doing, in a few words, while they work (rotates). */
   activities: string[];
-  /** Their first question to you in the meeting. */
-  askUser: string;
 }
 
 /**
@@ -93,7 +91,6 @@ export const RESEARCH_TEAM: Researcher[] = [
     dimensions: ["problem_severity", "user_need"],
     cues: /\b(users?|people|customers?|care|pain(ful)?|problem|need|complain\w*|behaviou?r|habit|workaround|frustrat\w*|who (feels|has)|tribe|communit(y|ies))\b/i,
     activities: ["Reading forums and reviews", "Listening to how people describe it", "Tracing workarounds", "Looking for the people who feel it most"],
-    askUser: "Before we disappear into the rabbit hole — anything you particularly want us to look at?",
   },
   {
     id: "business",
@@ -129,7 +126,6 @@ export const RESEARCH_TEAM: Researcher[] = [
     dimensions: ["competition", "differentiation", "willingness_to_pay", "market_opportunity", "economics"],
     cues: /\b(compet\w*|rivals?|alternatives?|substitutes?|market|pay|paying|price|pricing|money|revenue|budget|buy|buyers?|sell|sales|companies|company|startups?|incumbents?|failed|tried before|business model|margins?)\b/i,
     activities: ["Mapping competitors", "Following the money", "Reading pricing pages", "Digging into failed attempts"],
-    askUser: "Anything you've always wondered about this market?",
   },
   {
     id: "technology",
@@ -165,7 +161,6 @@ export const RESEARCH_TEAM: Researcher[] = [
     dimensions: ["technical_feasibility", "regulatory_risk"],
     cues: /\b(build|built|technical(ly)?|tech|feasib\w*|data|dataset|api|integrat\w*|infrastructure|model|ai|accuracy|reliab\w*|scale|operations?|deploy\w*|security|privacy|regulat\w*|complian\w*|dependenc\w*|bottleneck)\b/i,
     activities: ["Reading the documentation", "Tracing dependencies", "Checking where the data comes from", "Trying to break it"],
-    askUser: "Or anything you think we might be getting wrong technically?",
   },
 ];
 

@@ -22,7 +22,9 @@ import {
   createSession,
   domainStatus,
   investigateRabbitHole,
+  droppablePlan,
   meaningfulFindings,
+  planResearch,
   plural,
   postponeRabbitHole,
   progress,
@@ -38,9 +40,11 @@ import type { ChatMessage, Idea } from "@/lib/types";
  * Visiting the Research Triplets' office. Like your buddies' place and Remy's
  * café, it's in person: you knock, they wave you in, and the three of them talk
  * with you across their table — faces changing with every line, speech bubbles
- * at speaking pace, no chat log and no "typing". First the meeting (they've read
- * everything, say what they'll chase, ask what you want looked at, fold your
- * answer into the plan), then they go to work in the background and their board
+ * at speaking pace, no chat log and no "typing". First the meeting: they've read
+ * everything, so they don't quiz you; one says in a line what they understood,
+ * each lays out her part of the plan, and they ask once whether you'd change
+ * anything. Your answer adjusts the plan; then they go to work in the background
+ * (you're free to leave; they'll text you) and their board
  * fills in below: the joint signal scan, each triplet's desk, the moments they
  * connect each other's findings, rabbit holes for you to decide on, the top 6,
  * the full investigation. You can talk to them on the stage at any point.
@@ -117,6 +121,9 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
   const asked = useRef(false);
   const inMeeting = session.status === "meeting";
   const briefed = session.meeting.some((l) => l.speaker === "user");
+  // The plan they've prepared from everything they know (your answer can change it).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const plan = useMemo(() => planResearch(session), [session.id]);
 
   const add = (field: "meeting" | "chat", drafts: { speaker: TeamLine["speaker"]; text: string; emotion?: string }[]) =>
     set((s) => ({ ...s, [field]: [...s[field], ...drafts.map((d) => ({ id: uid("tl"), speaker: d.speaker, text: d.text, emotion: d.emotion, createdAt: now() }))] }));
@@ -126,7 +133,7 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
     if (session.meeting.length || asked.current) return;
     asked.current = true;
     setAwaiting(true);
-    void openMeeting(session)
+    void openMeeting(session, plan)
       .then((l) => add("meeting", l))
       .finally(() => setAwaiting(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -151,7 +158,10 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
   }, [pending]);
 
   const revealing = shown < lines.length;
-  const visible = lines.slice(0, shown).map(toStage);
+  // Coming back while they work (or after they've finished): they look up and say hi.
+  const [welcome] = useState(() => (lines.length && session.status !== "meeting" ? { at: lines.length, line: welcomeBack(session) } : null));
+  const said = lines.slice(0, shown).map(toStage);
+  const visible = welcome && shown >= welcome.at ? [...said.slice(0, welcome.at), welcome.line, ...said.slice(welcome.at)] : said;
 
   async function brief(text: string) {
     if (awaiting || briefed) return;
@@ -160,10 +170,10 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
     setInput("");
     setAwaiting(true);
     try {
-      const reply = await replyInMeeting(session, text.trim());
+      const reply = await replyInMeeting(session, text.trim(), plan);
       add("meeting", reply.lines);
-      // The plan is made and they start straight away, in the background.
-      set((s) => startResearch(s, reply.priorities));
+      // The plan is settled and they start straight away, in the background.
+      set((s) => startResearch(s, reply.priorities, reply.skip));
     } finally {
       setAwaiting(false);
     }
@@ -215,11 +225,14 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
         </div>
       )}
 
+      {waitingForBrief && <PlanCard plan={plan} />}
+
       {/* Always within reach */}
       <div className="sticky bottom-0 z-30 -mx-4 px-4 pb-3 pt-3 sm:-mx-8 sm:px-8">
         <div className="rounded-2xl border border-stone bg-paper/95 p-3 shadow-lift backdrop-blur">
+          {!inMeeting && !revealing && <WhileTheyWork idea={idea} session={session} />}
           {waitingForBrief && (
-            <p className="px-2 pb-1 text-sm font-medium text-ink">Anything you want them to look at? A worry, a rumour, a question you&apos;ve always had.</p>
+            <p className="px-2 pb-1 text-sm font-medium text-ink">Anything you&apos;d change, add or drop? Or let them get started.</p>
           )}
           <textarea
             value={input}
@@ -231,10 +244,10 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
               }
             }}
             rows={waitingForBrief ? 2 : 1}
-            aria-label={inMeeting && !briefed ? "What you want the triplets to look at" : "Message to the Research Triplets"}
+            aria-label={inMeeting && !briefed ? "Changes to the research plan" : "Message to the Research Triplets"}
             placeholder={
               inMeeting && !briefed
-                ? "e.g. I particularly want to know whether restaurant owners would actually pay for this…"
+                ? "e.g. Also check whether restaurant owners would actually pay for this. Skip what's been tried before…"
                 : awaiting
                   ? "They're looking through their notes…"
                   : "Ask Naya, Aarini & Vera anything, or tell them what to check…"
@@ -246,8 +259,8 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
             <div className="flex items-center gap-2">
               <VoiceButton voice={voice} compact stopLabel="done" disabled={inMeeting && !waitingForBrief && !briefed} />
               {waitingForBrief ? (
-                <button onClick={() => void brief("")} className="btn-quiet !py-2 text-sm">
-                  Nothing specific, go ahead
+                <button onClick={() => void brief("Looks good. Go ahead.")} className="btn-quiet !py-2 text-sm">
+                  👍 Looks good, start
                 </button>
               ) : (
                 !inMeeting && <span className="hidden text-xs text-navy/50 sm:inline">No need to say who — the right one answers (or @Naya, @Aarini, @Vera).</span>
@@ -258,7 +271,7 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
               disabled={!input.trim() || awaiting || (inMeeting && !waitingForBrief && !briefed)}
               className="btn-primary !py-2"
             >
-              {inMeeting && !briefed ? "Tell them" : "Ask"}
+              {inMeeting && !briefed ? "Suggest changes" : "Ask"}
             </button>
           </div>
           <VoiceNote voice={voice} />
@@ -271,6 +284,99 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
       </div>
       <Transcript lines={lines.slice(0, shown)} />
     </section>
+  );
+}
+
+/** What they say when you walk back in while they're working (or done). Not stored: it's just hello. */
+function welcomeBack(session: ResearchSession): ChatMessage {
+  const p = progress(session);
+  const n = meaningfulFindings(session).length;
+  const done = session.status === "complete";
+  const speaker = done ? "business" : "problem";
+  const r = RESEARCHER_BY_ID[speaker];
+  const content = done
+    ? `Oh, you're back! We're done: ${plural(n, "meaningful finding")}. The ones that matter most are on the board below.`
+    : `Oh, hi! We're still at it, about ${p.pct}% of the way. ${n ? `${plural(n, "finding")} so far, all on the board below.` : "Nothing solid yet, but the board below fills up as we go."}`;
+  return { id: `welcome-${session.id}`, role: "persona", speaker: r.castId, emotion: done ? "grin" : "listen", content, createdAt: now() };
+}
+
+/** The plan they just laid out, on paper, while you decide whether to change it. */
+function PlanCard({ plan }: { plan: ReturnType<typeof planResearch> }) {
+  const items = droppablePlan(plan);
+  return (
+    <section aria-label="Their research plan" className="card mt-3 animate-pop bg-paper/90 p-4 backdrop-blur sm:p-5">
+      <p className="label-eyebrow">📋 Their plan</p>
+      <ol className="mt-2 space-y-2 text-sm">
+        <li className="flex gap-2">
+          <span aria-hidden className="w-5 shrink-0 text-center">{SIGNAL_SCAN.emoji}</span>
+          <span>
+            <span className="font-semibold text-ink">All three, together:</span> <span className="text-navy/75">{SIGNAL_SCAN.title}. {SIGNAL_SCAN.mission}</span>
+          </span>
+        </li>
+        {RESEARCH_TEAM.map((r) => {
+          const mine = items.filter((m) => m.researcherIds[0] === r.id);
+          if (!mine.length) return null;
+          const t = researcherColor(r.id);
+          return (
+            <li key={r.id} className="flex gap-2">
+              <ResearcherAvatar id={r.id} size={20} className="mt-0.5" />
+              <span>
+                <span className="font-semibold" style={{ color: t.ink }}>
+                  {r.name}:
+                </span>{" "}
+                <span className="text-navy/75">{mine.map(planLabel).join(" · ")}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/** A plan item's short name (an assumption test names the assumption). */
+function planLabel(m: ReturnType<typeof planResearch>[number]): string {
+  if (m.title === "Test an assumption") {
+    const a = m.question.match(/"(.+)"/)?.[1];
+    return a ? `Test: “${short(a, 48)}”` : m.title;
+  }
+  return m.title.replace(/[?.]$/, "");
+}
+
+/** Once they've started: it runs in the background, so you're free to go (always in view, on the composer). */
+function WhileTheyWork({ idea, session }: { idea: Idea; session: ResearchSession }) {
+  const p = progress(session);
+  if (session.status === "complete") {
+    return (
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-moss-soft/80 px-3 py-2 text-sm">
+        <span className="font-medium text-ink">✅ {p.milestone}</span>
+        <a href="#top" className="font-medium text-indigo underline-offset-2 hover:underline">
+          See the top findings ↓
+        </a>
+      </div>
+    );
+  }
+  return (
+    <div className="mb-2 rounded-xl bg-warmbg/80 px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+        <p className="text-ink">
+          <span aria-hidden className="mr-1 inline-block animate-pulse">🔎</span>
+          <span className="font-medium">Researching in the background</span> <span className="text-navy/60">· {p.pct}%</span>
+        </p>
+        <span className="flex gap-3 text-xs font-medium">
+          <a href="#board" className="text-navy/70 underline-offset-2 hover:underline">
+            Watch the board ↓
+          </a>
+          <Link href={`/idea/${idea.id}`} className="text-indigo underline-offset-2 hover:underline">
+            Back to the Observatory →
+          </Link>
+        </span>
+      </div>
+      <p className="text-xs text-navy/60">No need to wait here. Go anywhere in the app; they&apos;ll text you when something turns up.</p>
+      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-stone/60" aria-hidden>
+        <div className="h-full rounded-full bg-gradient-to-r from-coral via-indigo to-teal transition-[width] duration-700" style={{ width: `${Math.max(p.pct, 4)}%` }} />
+      </div>
+    </div>
   );
 }
 
@@ -349,7 +455,7 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
   const noWeb = caps ? !caps.web : !session.webResearch;
 
   return (
-    <div className="mt-5 space-y-6">
+    <div id="board" className="mt-5 scroll-mt-4 space-y-6">
       {/* Where they are: real progress, meaningful milestones */}
       <section aria-label="Research progress" className="card bg-paper/90 p-4 backdrop-blur sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -520,6 +626,7 @@ function Desk({ id, session, focusId }: { id: ResearcherId; session: ResearchSes
   const t = researcherColor(id);
   const status = domainStatus(session, id);
   const mine = session.findings.filter((f) => f.researcherId === id).reverse();
+  const leftOut = session.missions.filter((m) => m.researcherIds[0] === id && m.skippedBecause === "You asked us to leave this out.");
   const [more, setMore] = useState(false);
   const shown = more ? mine : mine.slice(0, 3);
   return (
@@ -546,6 +653,11 @@ function Desk({ id, session, focusId }: { id: ResearcherId; session: ResearchSes
           <button onClick={() => setMore((v) => !v)} className="btn-quiet w-full justify-center !py-1 text-xs">
             {more ? "Show fewer" : `+${mine.length - 3} more`}
           </button>
+        )}
+        {leftOut.length > 0 && (
+          <p className="px-1 text-xs text-navy/50">
+            <span aria-hidden>✂️ </span>Left out, as you asked: {leftOut.map(planLabel).join(", ")}
+          </p>
         )}
       </div>
     </div>

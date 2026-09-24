@@ -59,7 +59,7 @@ export function similarity(a: string, b: string): number {
 
 const isDuplicate = (a: string, b: string) => similarity(a, b) >= 0.8;
 
-function sharedWords(a: string, b: string): number {
+export function sharedWords(a: string, b: string): number {
   const B = keywords(b);
   return [...keywords(a)].filter((w) => B.has(w)).length;
 }
@@ -236,15 +236,28 @@ export function planResearch(session: ResearchSession): ResearchMission[] {
   return missions;
 }
 
-/** After the meeting: note your priorities, make the plan, get going. */
-export function startResearch(session: ResearchSession, priorities: string[]): ResearchSession {
+/** Titles of the plan's items (the joint scan can't be dropped: everyone starts there). */
+export function droppablePlan(plan: ResearchMission[]): ResearchMission[] {
+  return plan.filter((m) => m.step > 0 && m.status !== "skipped");
+}
+
+/**
+ * After the meeting: fold in what you added, drop what you asked them to leave
+ * out, and get going.
+ */
+export function startResearch(session: ResearchSession, priorities: string[], skip: string[] = []): ResearchSession {
   const s: ResearchSession = {
     ...session,
     status: "researching",
     context: { ...session.context, userPriorities: priorities.filter(Boolean) },
     updatedAt: now(),
   };
-  s.missions = planResearch(s);
+  const drop = new Set(skip.map((t) => t.trim().toLowerCase()));
+  s.missions = planResearch(s).map((m) =>
+    m.step > 0 && m.origin === "plan" && m.status === "pending" && drop.has(m.title.toLowerCase())
+      ? { ...m, status: "skipped", skippedBecause: "You asked us to leave this out." }
+      : m,
+  );
   s.events = [...s.events, event("RESEARCH_STARTED", "The team started investigating.")];
   return s;
 }

@@ -1,6 +1,6 @@
 import { PROVENANCE_LABELS } from "../types";
-import { isResearchRequest, ownerOf, routeQuestion, similarity, type DraftFinding, type MissionOutput } from "./director";
-import { RESEARCH_TEAM, RESEARCHER_BY_ID, type ResearcherId } from "./team";
+import { droppablePlan, isResearchRequest, ownerOf, routeQuestion, sharedWords, similarity, type DraftFinding, type MissionOutput } from "./director";
+import { RESEARCHER_BY_ID, type ResearcherId } from "./team";
 import type { ResearchContext, ResearchMission, ResearchSession } from "./types";
 
 /**
@@ -25,17 +25,68 @@ const short = (t: string, n = 70) => {
 const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 
 // ---- The meeting ----------------------------------------------------------------
+//
+// They don't open with questions. One of them says, in a line, what they
+// understood; then each lays out her part of the plan; then one question: any
+// changes before we start? Your answer adjusts the plan, and they go to work in
+// the background, telling you there's no need to wait around.
 
-export function meetingOpen(c: ResearchContext, webResearch: boolean): DraftLine[] {
-  const talked = c.conversations.length
-    ? `Okay. I've gone through everything, including your chats with ${c.conversations.map((x) => x.with).join(" and ")}.`
-    : "Okay. I've gone through everything you've written down so far.";
-  const pain = c.idea.problem ? lower(short(c.idea.problem, 80)) : "this problem";
-  const depends = c.idea.solution ? ` — especially what ${lower(short(c.idea.solution, 60))} quietly depends on` : "";
+/** What they understood, in one line (their own words, from what you've said). */
+export function understoodLine(c: ResearchContext): string {
+  if (c.idea.understanding) return lower(short(c.idea.understanding, 200));
+  const who = c.idea.users ? short(c.idea.users, 50) : "people";
+  const pain = c.idea.problem ? lower(short(c.idea.problem, 80)) : lower(short(c.idea.headline, 80));
+  const fix = c.idea.solution ? `, and you want to fix it with ${lower(short(c.idea.solution, 70))}` : "";
+  return `${who} struggle with ${pain}${fix}`;
+}
+
+/** How a plan item sounds when she says it out loud. */
+const SPOKEN: Record<string, string> = {
+  "Is the pain real?": "whether the pain is real: who feels it most, and what they do about it today",
+  "Say vs. do": "where what people say and what they actually do disagree",
+  "Who already solves this": "who already solves this, including the substitutes nobody calls competitors",
+  "What's been tried": "who's tried this before and what happened to them",
+  "What it depends on": "what it depends on to work: data, integrations, infrastructure",
+  "Real-world operation": "what running it every day actually takes",
+};
+
+export function spokenPlanItem(m: ResearchMission): string {
+  if (m.origin === "user") return `"${short(m.question, 70)}", since you asked`;
+  if (m.title === "Test an assumption") {
+    const a = m.question.match(/"(.+)"/)?.[1];
+    return a ? `whether your assumption that "${lower(short(a, 70))}" holds up` : "one of the assumptions you're leaning on";
+  }
+  return SPOKEN[m.title] ?? lower(m.title.replace(/[?.]$/, ""));
+}
+
+const joinAnd = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join("; ")}; and ${xs[xs.length - 1]}`);
+
+/** Each researcher's part of the plan, as she'd say it. */
+function planLines(plan: ResearchMission[]): DraftLine[] {
+  const own = (id: ResearcherId) => droppablePlan(plan).filter((m) => m.researcherIds[0] === id).map(spokenPlanItem);
   const lines: DraftLine[] = [
-    { speaker: "problem", emotion: "listen", text: `${talked} What I want to understand is the people: is ${pain} painful enough that they'd actually change what they do?` },
-    { speaker: "business", emotion: "grin", text: "And I'll follow the money. The obvious competitors first — then the ones nobody calls competitors." },
-    { speaker: "technology", emotion: "think", text: `I'm going to try to break it${depends}. If it survives, I'll believe it.` },
+    { speaker: "business", emotion: "explain", text: "Here's the plan. We start together, with a quick signal scan to see whether this shows up in the world at all." },
+  ];
+  const naya = own("problem");
+  const aarini = own("business");
+  const vera = own("technology");
+  if (naya.length) lines.push({ speaker: "problem", emotion: "determined", text: `Then I'll dig into ${joinAnd(naya)}.` });
+  if (aarini.length) lines.push({ speaker: "business", emotion: "laptop", text: `I'll follow the money: ${joinAnd(aarini)}.` });
+  if (vera.length) lines.push({ speaker: "technology", emotion: "tablet", text: `And I'll try to break it: ${joinAnd(vera)}. If it survives, I'll believe it.` });
+  return lines;
+}
+
+export const PLAN_QUESTION: DraftLine = {
+  speaker: "problem",
+  emotion: "idea",
+  text: "That's the plan. Anything you'd change, add or drop before we start?",
+};
+
+export function meetingOpen(c: ResearchContext, webResearch: boolean, plan: ResearchMission[]): DraftLine[] {
+  const read = c.conversations.length ? ` We've read everything, including your chats with ${c.conversations.map((x) => x.with).join(" and ")}.` : "";
+  const lines: DraftLine[] = [
+    { speaker: "problem", emotion: "listen", text: `So here's what we understood: ${understoodLine(c)}.${read}` },
+    ...planLines(plan),
   ];
   if (!webResearch) {
     lines.push({
@@ -44,18 +95,16 @@ export function meetingOpen(c: ResearchContext, webResearch: boolean): DraftLine
       text: "One thing up front: our live web search isn't switched on right now. So we only work from what you've told us, and anything we can't check stays an open question. No guessing.",
     });
   }
-  lines.push(
-    { speaker: "problem", emotion: "idea", text: RESEARCH_TEAM[0].askUser },
-    { speaker: "business", emotion: "explain", text: RESEARCH_TEAM[1].askUser },
-    { speaker: "technology", emotion: "tablet", text: RESEARCH_TEAM[2].askUser },
-  );
+  lines.push(PLAN_QUESTION);
   return lines;
 }
+
+const GO_AHEAD = /^(no|nope|nothing( specific)?|none|all good|go ahead|go|start|yes|yep|sure|ok(ay)?|perfect|great|sounds (good|great)|looks (good|great)|go for it|not really|no changes?|let'?s go)([,.! ]+(go ahead|start|thanks|thank you|let'?s go|go for it))*[.! ]*$/i;
 
 /** Your answer in the meeting → what you want looked at (empty if "go ahead"). */
 export function prioritiesFrom(text: string): string[] {
   const t = text.trim();
-  if (!t || /^(no|nope|nothing( specific)?|all good|go ahead|sounds good|looks good|go for it|not really)[.! ]*$/i.test(t)) return [];
+  if (!t || GO_AHEAD.test(t)) return [];
   return t
     .split(/(?<=[.!?])\s+|\n+/)
     .map((x) => x.trim())
@@ -63,32 +112,80 @@ export function prioritiesFrom(text: string): string[] {
     .slice(0, 4);
 }
 
-export function meetingReply(c: ResearchContext, priorities: string[], webResearch: boolean): DraftLine[] {
+/** Other words you might use for a plan item when asking to drop it. */
+const ALIASES: Record<string, string> = {
+  "Is the pain real?": "pain problem severity",
+  "Say vs. do": "behaviour behavior habits workarounds",
+  "Who already solves this": "competition competitors competitive market alternatives landscape",
+  "What's been tried": "history past failed attempts tried before",
+  "What it depends on": "technical tech technology data integrations dependencies feasibility",
+  "Real-world operation": "technical tech technology operations operational daily running scale",
+};
+
+const DROP = /\b(skip|drop|leave out|don'?t (bother|need|look|worry)|no need|not interested|ignore|forget( about)?|cut|remove)\b/i;
+
+/**
+ * Your answer to "any changes?" → what to add and what to drop. A sentence that
+ * asks to leave something out drops the plan item it names; anything else is
+ * something to add.
+ */
+export function planFeedback(text: string, plan: ResearchMission[]): { priorities: string[]; skip: string[] } {
+  const skip: string[] = [];
+  const priorities: string[] = [];
+  for (const sentence of prioritiesFrom(text)) {
+    if (DROP.test(sentence)) {
+      const scored = droppablePlan(plan).map((m) => ({ m, n: sharedWords(sentence, `${m.title} ${spokenPlanItem(m)} ${ALIASES[m.title] ?? ""}`) }));
+      const best = Math.max(0, ...scored.map((x) => x.n));
+      if (best > 0) {
+        for (const x of scored) if (x.n === best && !skip.includes(x.m.title)) skip.push(x.m.title);
+        continue;
+      }
+    }
+    priorities.push(sentence);
+  }
+  return { priorities, skip };
+}
+
+/** How they leave you: it takes a while, you don't have to wait, they'll text you. */
+export const LEAVING_LINES: DraftLine[] = [
+  { speaker: "business", emotion: "grin", text: "Right, we're starting. Fair warning: this takes a while. Real research does." },
+  { speaker: "technology", emotion: "laptop", text: "You don't have to wait here. Go do other things, and we'll text you the moment we find something worth knowing." },
+  { speaker: "problem", emotion: "content", text: "And it'll all be on the board when you come back. Or stay and watch it fill up. Your call." },
+];
+
+export function meetingReply(
+  c: ResearchContext,
+  feedback: { priorities: string[]; skip: string[] },
+  webResearch: boolean,
+  plan: ResearchMission[] = [],
+): DraftLine[] {
   const lines: DraftLine[] = [];
   const acknowledged = new Set<ResearcherId>();
-  for (const p of priorities) {
+  for (const p of feedback.priorities) {
     const owner = ownerOf(p) ?? "problem";
     if (acknowledged.has(owner)) continue;
     acknowledged.add(owner);
     const ack: Record<ResearcherId, DraftLine> = {
-      problem: { speaker: "problem", emotion: "determined", text: `Good. I'll look at "${short(p, 60)}" through what people actually do, not just what they say.` },
-      business: { speaker: "business", emotion: "grin", text: `Good point. I'll trace "${short(p, 60)}" properly — who's actually paying, not just who sounds interested.` },
-      technology: { speaker: "technology", emotion: "think", text: `And I'll check "${short(p, 60)}". That's exactly the kind of assumption I like to try to break early.` },
+      problem: { speaker: "problem", emotion: "determined", text: `Good. I'm adding "${short(p, 60)}", and I'll look at it through what people actually do, not just what they say.` },
+      business: { speaker: "business", emotion: "grin", text: `Good point. "${short(p, 60)}" goes on my list: who's actually paying, not just who sounds interested.` },
+      technology: { speaker: "technology", emotion: "think", text: `I'll take "${short(p, 60)}". That's exactly the kind of assumption I like to try to break early.` },
     };
     lines.push(ack[owner]);
   }
-  if (!priorities.length) lines.push({ speaker: "problem", emotion: "listen", text: "That's fine. We'll follow the evidence and tell you when something turns up." });
-  lines.push(
-    { speaker: "problem", emotion: "think", text: "I'll start with how people describe the problem in their own words, and work backward from the pain." },
-    { speaker: "business", emotion: "explain", text: "I'll map who already solves it — and what they charge, if anyone says." },
-    { speaker: "technology", emotion: "tablet", text: "I'll go after the technical assumptions first and see where it breaks." },
-  );
-  if (!webResearch && priorities.length) {
-    lines.push({ speaker: "business", emotion: "hmm", text: "Without live search we can't check the outside world yet, so what we can't verify stays an open question. We won't guess." });
+  if (feedback.skip.length) {
+    const owner = plan.find((m) => m.title === feedback.skip[0])?.researcherIds[0] ?? "business";
+    const face: Record<ResearcherId, string> = { problem: "content", business: "listen", technology: "sip" };
+    const names = feedback.skip.map((t) => `"${t.replace(/[?.]$/, "")}"`).join(" and ");
+    lines.push({ speaker: owner, emotion: face[owner], text: `Fine by me. I'll leave out ${names}, and put that time into the rest.` });
   }
-  lines.push({ speaker: "problem", emotion: "content", text: "Alright. Give us a little while." });
+  if (!feedback.priorities.length && !feedback.skip.length) {
+    lines.push({ speaker: "problem", emotion: "content", text: "Then we go with the plan as it is." });
+  }
+  if (!webResearch && feedback.priorities.length) {
+    lines.push({ speaker: "technology", emotion: "hmm", text: "Without live search we can't check the outside world yet, so what we can't verify stays an open question. We won't guess." });
+  }
   void c;
-  return lines;
+  return [...lines, ...LEAVING_LINES];
 }
 
 // ---- Missions ---------------------------------------------------------------------

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sanitizeForExternal } from "@/lib/pii";
-import { liveAsk, liveMeetingOpen, liveMeetingReply, liveMissionExtract, liveMissionSearch, researchCapabilities, type SearchNotes } from "@/lib/research/live";
+import { liveAsk, liveMeetingOpen, liveMeetingReply, liveMissionExtract, liveMissionSearch, researchCapabilities, type PlanItem, type SearchNotes } from "@/lib/research/live";
 import { isResearcherId } from "@/lib/research/team";
 import type { ResearchContext, ResearchMission } from "@/lib/research/types";
 
@@ -28,13 +28,21 @@ function scrub<T>(value: T): T {
   return value;
 }
 
+function cleanPlan(plan: unknown): PlanItem[] {
+  if (!Array.isArray(plan)) return [];
+  return plan
+    .filter((m): m is PlanItem => Boolean(m) && isResearcherId((m as PlanItem).researcherId) && typeof (m as PlanItem).title === "string")
+    .map((m) => ({ researcherId: m.researcherId, title: m.title.slice(0, 120), question: String(m.question ?? "").slice(0, 400) }))
+    .slice(0, 12);
+}
+
 export async function GET() {
   return NextResponse.json(researchCapabilities());
 }
 
 type Body =
-  | { action: "meeting_open"; context: ResearchContext }
-  | { action: "meeting_reply"; context: ResearchContext; text: string }
+  | { action: "meeting_open"; context: ResearchContext; plan: PlanItem[] }
+  | { action: "meeting_reply"; context: ResearchContext; text: string; plan: PlanItem[] }
   | { action: "mission_search"; context: ResearchContext; mission: ResearchMission; teamSoFar: { researcherId: string; statement: string }[] }
   | {
       action: "mission_extract";
@@ -67,9 +75,9 @@ export async function POST(req: NextRequest) {
   const body = scrub(raw);
   switch (body.action) {
     case "meeting_open":
-      return NextResponse.json({ ...caps, lines: await liveMeetingOpen(body.context, caps.web) });
+      return NextResponse.json({ ...caps, lines: await liveMeetingOpen(body.context, caps.web, cleanPlan(body.plan)) });
     case "meeting_reply":
-      return NextResponse.json({ ...caps, reply: await liveMeetingReply(body.context, body.text ?? "", caps.web) });
+      return NextResponse.json({ ...caps, reply: await liveMeetingReply(body.context, body.text ?? "", caps.web, cleanPlan(body.plan)) });
     case "mission_search":
       return NextResponse.json({ ...caps, search: caps.web ? await liveMissionSearch(body.context, body.mission, body.teamSoFar ?? []) : null });
     case "mission_extract":

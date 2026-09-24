@@ -3,7 +3,7 @@ import { z } from "zod/v4";
 import { claude, claudeAvailable, claudeModel, completeJSON } from "../ai/claude";
 import { contextText } from "./context";
 import type { DraftFinding, MissionOutput } from "./director";
-import type { DraftLine, TeamAnswer } from "./fallback";
+import { PLAN_QUESTION, type DraftLine, type TeamAnswer } from "./fallback";
 import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, TRIPLET_DYNAMIC, isResearcherId, type ResearcherId } from "./team";
 import { lineIsGrounded, quoteSupported, unsupportedNumbers } from "./grounding";
 import { CAST_BY_ID, hasFace, inferFace } from "../buddies";
@@ -77,50 +77,86 @@ function cleanLines(lines: { speaker: string; emotion?: string; text: string }[]
 
 // ---- The meeting ----------------------------------------------------------------
 
-export async function liveMeetingOpen(c: ResearchContext, web: boolean): Promise<DraftLine[] | null> {
+/** A plan item as the meeting needs it. */
+export interface PlanItem {
+  researcherId: ResearcherId;
+  title: string;
+  question: string;
+}
+
+function planText(plan: PlanItem[]): string {
+  return [
+    `0. ALL THREE TOGETHER — ${SIGNAL_SCAN.title}: "${SIGNAL_SCAN.mission}"`,
+    ...plan.map((m, i) => `${i + 1}. ${RESEARCHER_BY_ID[m.researcherId]?.name ?? m.researcherId} — "${m.title}": ${m.question}`),
+  ].join("\n");
+}
+
+/**
+ * The opening never questions the user: one line of what they understood, each
+ * triplet's part of the plan, and exactly one closing question (any changes?).
+ * Stray questions are dropped and the closing question is guaranteed.
+ */
+function oneQuestionAtTheEnd(lines: DraftLine[]): DraftLine[] {
+  const body = lines.filter((l, i) => i === lines.length - 1 || !/\?\s*$/.test(l.text));
+  const last = body[body.length - 1];
+  if (!last || !/\?\s*$/.test(last.text)) body.push(PLAN_QUESTION);
+  return body;
+}
+
+export async function liveMeetingOpen(c: ResearchContext, web: boolean, plan: PlanItem[]): Promise<DraftLine[] | null> {
   const out = await completeJSON({
-    system: `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}`,
+    system: `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}\n\nTHE RESEARCH PLAN THEY'VE PREPARED:\n${planText(plan)}`,
     messages: [
       {
         role: "user",
-        content: `[The user just joined the team's workspace. Write the start of the meeting.]
-First, each researcher says in one or two sentences what they're particularly interested in investigating, referring to what's already known (earlier conversations, assumptions, unknowns) — like colleagues talking the idea over. Then each turns to the user with one short question inviting their input (what they want looked at / what they've always wondered about the market / what we might be getting wrong technically).${web ? "" : "\nLive web search is NOT available right now: one of them says so plainly, and that they'll be clear about what they can't check."}
-6–7 lines in total, in order.`,
+        content: `[The user just sat down in the triplets' office. Write the start of the meeting. They do NOT ask the user questions about the idea — they've already read everything.]
+1. One of them says, in ONE sentence, what the team understood about the idea (problem, who has it, the solution), in plain words, from what's known. No new facts.
+2. They lay out the plan above, conversationally: first that all three start together with the signal scan, then each researcher says her own part in one sentence, in her own voice (only items from the plan; don't invent new ones; don't list titles robotically).${web ? "" : "\n3. Live web search is NOT available right now: one of them says so plainly, and that anything they can't check stays an open question."}
+Last line: ONE short question asking whether the user wants to change, add or drop anything before they start. That is the only question in the whole opening.
+5–7 lines in total, in order.`,
       },
     ],
     schema: Lines,
     maxTokens: 1500,
     effort: "low",
   });
-  const lines = cleanLines(out?.lines, contextText(c));
-  return lines.length >= 3 ? lines : null;
+  const lines = cleanLines(out?.lines, `${contextText(c)}\n${planText(plan)}`);
+  return lines.length >= 3 ? oneQuestionAtTheEnd(lines) : null;
 }
 
 const MeetingReply = z.object({
   lines: z.array(Line),
-  priorities: z.array(z.string()).describe("what the user asked the team to look into, each as a short research question; empty if nothing specific"),
+  priorities: z.array(z.string()).describe("what the user asked the team to ADD to the plan, each as a short research question; empty if nothing"),
+  skip: z.array(z.string()).describe("exact titles of plan items the user asked to drop; empty if none"),
 });
 
 export async function liveMeetingReply(
   c: ResearchContext,
   userText: string,
   web: boolean,
-): Promise<{ lines: DraftLine[]; priorities: string[] } | null> {
+  plan: PlanItem[],
+): Promise<{ lines: DraftLine[]; priorities: string[]; skip: string[] } | null> {
   const out = await completeJSON({
-    system: `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}`,
+    system: `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}\n\nTHE RESEARCH PLAN THEY LAID OUT:\n${planText(plan)}`,
     messages: [
       {
         role: "user",
-        content: `[In the meeting, the team asked the user what they'd like investigated. The user answered:]\n"${userText}"\n\nExtract the user's research priorities (short questions). Then write the team's reply: whoever owns each priority acknowledges it naturally and says how it changes what they'll do; then each researcher states their plan in one sentence (conversational, not a list); then one of them closes with "Alright. Give us a little while."${web ? "" : " (Web search is off, so anything they can't verify will stay an open question; one of them may say so briefly.)"}`,
+        content: `[The team asked whether the user wants to change, add or drop anything in the plan. The user answered:]\n"${userText}"\n\nWork out what to ADD (priorities, as short research questions) and what to DROP (exact titles from the plan; the joint signal scan can't be dropped). Then write the team's reply, 1–3 lines: whoever owns each change acknowledges it naturally and says how it changes what she'll do; if nothing changes, one of them says they'll go with the plan as it is.${web ? "" : " (Web search is off, so anything they can't verify will stay an open question; one of them may say so briefly.)"}
+Do NOT say goodbye, and do NOT say they're starting or ask the user to wait: that part comes next. No questions.`,
       },
     ],
     schema: MeetingReply,
     maxTokens: 1500,
     effort: "low",
   });
-  const lines = cleanLines(out?.lines, `${contextText(c)}\n${userText}`);
-  if (lines.length < 3) return null;
-  return { lines, priorities: (out?.priorities ?? []).map((p) => p.trim()).filter(Boolean).slice(0, 5) };
+  const lines = cleanLines(out?.lines, `${contextText(c)}\n${planText(plan)}\n${userText}`).filter((l) => !/\?\s*$/.test(l.text));
+  if (!lines.length) return null;
+  const titles = new Set(plan.map((m) => m.title.toLowerCase()));
+  return {
+    lines,
+    priorities: (out?.priorities ?? []).map((p) => p.trim()).filter(Boolean).slice(0, 5),
+    skip: (out?.skip ?? []).map((t) => t.trim()).filter((t) => titles.has(t.toLowerCase())),
+  };
 }
 
 // ---- Missions: search worker ------------------------------------------------------

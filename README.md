@@ -260,10 +260,15 @@ It's **in person, like your buddies' place and Remy's café**:
 
 Then:
 
-1. **The meeting.** They've read everything already (`buildResearchContext`).
-   Each says what she's after, then asks what *you* want looked at. Your answer
-   becomes research priorities, and whoever owns each one acknowledges it and
-   changes her plan. "Alright. Give us a little while."
+1. **The meeting.** They've read everything already (`buildResearchContext`),
+   so they don't quiz you. Naya says in one line what they understood; they
+   lay out the plan (the joint signal scan, then each triplet's part, shown on
+   a "Their plan" card); and they ask one question: anything you'd change, add
+   or drop? Additions become priorities for whoever owns them; "skip …" drops
+   that plan item (`planFeedback`, `startResearch(…, skip)`). Then they tell
+   you it takes a while and that you don't have to wait: go anywhere in the
+   app, and they'll text you. Come back and they look up and say hi, with the
+   board below; there's no second knock at the door.
 2. **Background research.** The joint **🛰️ Signal scan** comes first (all three
    together), then your questions, then each triplet's own beat. A runner in the
    root layout (`components/research/ResearchRunner.tsx`) keeps them working
