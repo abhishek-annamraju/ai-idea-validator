@@ -1,19 +1,10 @@
 import type { SearchNotes } from "./live";
-import { SIGNAL_SCAN, type SignalKey } from "./team";
-
-/**
- * The signal scan asks six questions. One search covering all of them runs past
- * the server's time limit and skims, so each question that needs the web gets
- * its own search, all side by side, and their notes are merged here. ("Build
- * the first clue" has no search of its own: it's pieced together from the rest.)
- */
-export const SIGNAL_SCAN_GROUPS: SignalKey[][] = SIGNAL_SCAN.questions.filter((q) => q.hunt).map((q) => [q.key]);
 
 /** One search's result as the browser got it: the notes, or nothing if the request itself didn't come back. */
 export type SearchPart = SearchNotes | null;
 
 /**
- * Merge parallel searches: all their cited sources (one per URL, excerpts
+ * Merge a mission's search layers (they run side by side): all their cited sources (one per URL, excerpts
  * combined), notes, queries and pages looked at. It only counts as failed if
  * none of them brought anything back.
  */

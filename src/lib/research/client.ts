@@ -5,8 +5,8 @@ import { usageHeaders, type UsageTag } from "../usageTags";
 import { droppablePlan, routeQuestion, type MissionOutput } from "./director";
 import { answerOffline, LEAVING_LINES, meetingOpen, meetingReply, planFeedback, runMissionOffline, type DraftLine, type TeamAnswer } from "./fallback";
 import type { PlanItem, SearchNotes } from "./live";
-import { mergeSearchNotes, SIGNAL_SCAN_GROUPS } from "./mergeSearch";
-import { scanDomains, type SignalKey } from "./team";
+import { mergeSearchNotes } from "./mergeSearch";
+import { missionLayerIds } from "./playbook";
 import type { ResearchContext, ResearchMission, ResearchSession } from "./types";
 
 /**
@@ -111,23 +111,17 @@ export async function runMission(session: ResearchSession, mission: ResearchMiss
     let search: SearchNotes | null = null;
     let searchIssue: string | undefined;
     if (web) {
-      const searchOnce = async (focus?: SignalKey[], open = false) => {
+      const pastQueries = session.missions.flatMap((x) => x.queries ?? []).slice(-40);
+      const searchLayer = async (layer: string) => {
         const res = await post<{ search: SearchNotes | null }>(
-          { action: "mission_search", context, mission, teamSoFar: teamSoFar(session), ...(focus ? { focus } : {}), ...(open ? { open } : {}) },
+          { action: "mission_search", context, mission, teamSoFar: teamSoFar(session), layer, pastQueries },
           tagOf(session),
         );
         // No answer at all usually means the server hit its time limit mid-search.
         return res ? (res.search ?? null) : null;
       };
-      // A scan question that searches only where people talk gets one more go on the open web if that found nothing.
-      const scanPart = async (focus: SignalKey[]) => {
-        const first = await searchOnce(focus);
-        if (first?.sources.length || !scanDomains(focus)) return first;
-        const wider = await searchOnce(focus, true);
-        return wider?.sources.length ? wider : (first ?? wider);
-      };
-      // The signal scan is split into smaller searches that run side by side, so each finishes in time.
-      const parts = mission.step === 0 ? await Promise.all(SIGNAL_SCAN_GROUPS.map(scanPart)) : [await searchOnce()];
+      // One complete search in layers that run side by side (the open web AND where people talk), each its own request.
+      const parts = await Promise.all(missionLayerIds(mission).map(searchLayer));
       search = mergeSearchNotes(parts);
       searchIssue = search?.failed ?? (!search ? "the web search didn't come back (the server probably hit its time limit)" : undefined);
       if (!search) search = { notes: "", sources: [], queries: [], consulted: [], failed: searchIssue };

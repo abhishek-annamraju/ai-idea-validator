@@ -38,6 +38,14 @@ export function researcherColor(id: ResearcherId) {
   return token(RESEARCHER_BY_ID[id].token);
 }
 
+/** What kind of source backs a finding, in words (research playbook tiers). */
+export const TIER_BADGE: Record<string, string> = {
+  primary: "official source",
+  secondary: "industry source",
+  community: "people talking",
+  low: "weak source",
+};
+
 const KIND_BADGE: Partial<Record<ResearchFinding["kind"], string>> = {
   competitor: "competitor",
   substitute: "substitute",
@@ -97,6 +105,7 @@ export function FindingCard({
             </span>
             <ProvenanceTag kind={f.provenance} />
             {KIND_BADGE[f.kind] && <span className="chip bg-warmbg text-navy/70">{KIND_BADGE[f.kind]}</span>}
+            {f.sourceTier && TIER_BADGE[f.sourceTier] && <span className="chip bg-teal-soft/70 text-navy/70">{TIER_BADGE[f.sourceTier]}</span>}
             {f.surprising && <span className="chip bg-amber-soft text-[#7A5418]">✨ surprising</span>}
             {f.challenges && <span className="chip bg-coral-soft text-coral">challenges an assumption</span>}
             {conflict && <span className="chip bg-coral-soft text-coral">⚖️ conflicting evidence</span>}

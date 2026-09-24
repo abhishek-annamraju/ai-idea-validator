@@ -87,33 +87,41 @@ describe("the live search worker", () => {
     expect(out?.failed).toMatch(/unavailable/);
   });
 
-  it("searches only the signal-scan question it was given, where people talk about it", async () => {
+  it("runs a scan layer by the playbook: people's sites for the people layer, with the research question first", async () => {
     create.mockResolvedValueOnce({ stop_reason: "end_turn", content: [{ type: "text", text: "Nothing." }] });
     const scan = { ...mission, step: 0 };
-    await liveMissionSearch(context, scan, [], ["conversation"]);
+    await liveMissionSearch(context, scan, [], "people", ["RFP software", "RFP software"]);
     const req = create.mock.calls[0][0];
     expect(req.tools[0].max_uses).toBe(3);
-    const prompt = req.messages[0].content as string;
-    // Where to hunt, and that it's people talking, not companies selling.
-    expect(prompt).toMatch(/Find the conversation/);
-    expect(prompt).not.toMatch(/Find the tribe/);
-    expect(prompt).toMatch(/Reddit, LinkedIn posts/);
-    expect(prompt).toMatch(/the PROBLEM and the field the way people who live it would type it/);
-    expect(prompt).not.toMatch(/site:/);
-    // It only searches where people talk.
     expect(req.tools[0].allowed_domains).toEqual(expect.arrayContaining(["reddit.com", "linkedin.com", "quora.com"]));
+    // The playbook comes first in the (cached) system prompt.
+    expect(req.system[0].text).toMatch(/^RESEARCH WEB SEARCH PLAYBOOK/);
+    expect(req.system[0].cache_control).toEqual({ type: "ephemeral" });
+    const prompt = req.messages[0].content as string;
+    expect(prompt).toMatch(/THIS SEARCH — Where people talk/);
+    expect(prompt).toMatch(/Find the conversation/);
+    expect(prompt).toMatch(/QUESTION, WHY, CURRENT BELIEF, UNKNOWN, WHAT WOULD CHANGE/);
+    expect(prompt).toMatch(/CONTRADICTIONS, SURPRISES, GAPS/);
+    // Searches already run aren't repeated.
+    expect(prompt.match(/- RFP software/g)).toHaveLength(1);
   });
 
-  it("searches the open web for questions that need it, and when a people-only search is retried", async () => {
+  it("searches the open web for the other layers, and for missions after the scan", async () => {
     create.mockResolvedValue({ stop_reason: "end_turn", content: [{ type: "text", text: "Nothing." }] });
     const scan = { ...mission, step: 0 };
-    await liveMissionSearch(context, scan, [], ["signal"]);
+    await liveMissionSearch(context, scan, [], "discovery");
     expect(create.mock.calls[0][0].tools[0].allowed_domains).toBeUndefined();
-    await liveMissionSearch(context, scan, [], ["conversation"], true);
-    expect(create.mock.calls[1][0].tools[0].allowed_domains).toBeUndefined();
-    expect(create.mock.calls[1][0].messages[0].content).toMatch(/search the wider web now/);
-    // Other missions: open web, as before.
-    await liveMissionSearch(context, mission, []);
+    await liveMissionSearch(context, scan, [], "contradiction");
+    expect(create.mock.calls[1][0].messages[0].content).toMatch(/DISPROVE/);
+    await liveMissionSearch(context, mission, [], "evidence");
     expect(create.mock.calls[2][0].tools[0].allowed_domains).toBeUndefined();
+    // Aarini's mission searches her own ecosystem (money and competitors).
+    expect(create.mock.calls[2][0].messages[0].content).toMatch(/BUSINESS, MARKET AND COMPETITORS/);
+  });
+
+  it("goes lighter on a hobby idea", async () => {
+    create.mockResolvedValueOnce({ stop_reason: "end_turn", content: [{ type: "text", text: "Nothing." }] });
+    await liveMissionSearch({ ...context, idea: { ...context.idea, mode: "hobby" } }, mission, [], "evidence");
+    expect(create.mock.calls[0][0].tools[0].max_uses).toBe(2);
   });
 });

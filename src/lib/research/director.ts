@@ -11,6 +11,7 @@ import type {
   ResearchProgress,
   ResearchSession,
   ResearchSynthesis,
+  SourceTier,
 } from "./types";
 
 /**
@@ -388,6 +389,7 @@ export interface DraftFinding {
   surprising?: boolean;
   challenges?: string;
   signal?: string;
+  sourceTier?: string;
 }
 
 const KINDS: FindingKind[] = ["signal", "pattern", "competitor", "substitute", "money", "dependency", "risk", "gap", "lead", "unknown"];
@@ -405,6 +407,7 @@ const DIMENSION_KEYS: DimensionKey[] = [
   "evidence_quality",
 ];
 const SIGNAL_KEYS = SIGNAL_SCAN.questions.map((q) => q.key) as SignalKey[];
+const SOURCE_TIERS: SourceTier[] = ["primary", "secondary", "community", "low"];
 const NUMBERISH = /\d|%|\$|€|£|\b(million|billion|thousand|percent)\b/i;
 
 function pickOne<T extends string>(allowed: readonly T[], v: string | undefined, fallback: T): T {
@@ -455,6 +458,7 @@ export function disciplineFinding(
       challenges: d.challenges?.trim() || undefined,
       signal: SIGNAL_KEYS.includes(d.signal as SignalKey) ? (d.signal as SignalKey) : undefined,
       quote: sourced ? d.quote?.trim() || undefined : undefined,
+      sourceTier: sourced && (SOURCE_TIERS as string[]).includes(d.sourceTier ?? "") ? (d.sourceTier as SourceTier) : undefined,
     },
   };
 }

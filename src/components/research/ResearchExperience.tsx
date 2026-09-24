@@ -10,7 +10,7 @@ import { ArrivalScene } from "@/components/ConversationExperience";
 import { SceneBackdrop } from "@/components/SceneBackdrop";
 import { ObservatoryPhone } from "@/components/ObservatoryPhone";
 import { VoiceButton, VoiceNote } from "@/components/VoiceButton";
-import { FindingCard, ResearcherAvatar, researcherColor } from "@/components/research/bits";
+import { FindingCard, ResearcherAvatar, researcherColor, TIER_BADGE } from "@/components/research/bits";
 import { useIdeaStore } from "@/lib/store";
 import { useVoiceInput } from "@/lib/useVoiceInput";
 import { uid, now } from "@/lib/id";
@@ -729,6 +729,7 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
                           {sourceLabel(src.url)} ↗
                         </a>
                       )}
+                      {hit.sourceTier && TIER_BADGE[hit.sourceTier] && <span>{TIER_BADGE[hit.sourceTier]}</span>}
                       {on.length > 1 && <span>+{on.length - 1} more below</span>}
                     </p>
                   </>

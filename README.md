@@ -322,6 +322,13 @@ mission runs as two internal workers (`lib/research/live.ts`, via
 extraction worker that turns them into findings, team moments and rabbit holes.
 They're separate requests so each stays within serverless time limits.
 
+Searches follow the research playbook (`docs/research-playbook.md`; the working
+rules are in `lib/research/playbook.ts`). A mission's search runs as layers side
+by side, each its own request, and together they're one complete search: the
+signal scan runs open-web discovery, where people talk (Reddit, LinkedIn,
+forums), reviews and workarounds, trend, and a contradiction search; later
+missions run their researcher's own source ecosystem plus a challenge layer.
+
 With a key but no web search, the team reasons from your notes. With neither, the
 offline team (`lib/research/fallback.ts`) still holds the meeting, plans, works
 and answers. It says plainly that it can't see the outside world, and turns every

@@ -112,8 +112,12 @@ export interface ResearchFinding {
   answersPriority?: string;
   /** The verbatim excerpt from a cited source that backs it (sourced findings only). */
   quote?: string;
+  /** What kind of source backs it (research playbook tiers): official/primary, industry publication, people talking, or low-confidence. */
+  sourceTier?: SourceTier;
   createdAt: number;
 }
+
+export type SourceTier = "primary" | "secondary" | "community" | "low";
 
 export interface ResearchContradiction {
   id: string;

@@ -4,7 +4,8 @@ import { claude, claudeAvailable, completeJSON, conversationModel, researchModel
 import { contextText } from "./context";
 import type { DraftFinding, MissionOutput } from "./director";
 import { PLAN_QUESTION, type DraftLine, type TeamAnswer } from "./fallback";
-import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, TRIPLET_DYNAMIC, isResearcherId, scanDomains, type ResearcherId, type SignalKey } from "./team";
+import { layerFor, SEARCH_PLAYBOOK, searchBudget, type SearchLayer } from "./playbook";
+import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, TRIPLET_DYNAMIC, isResearcherId, type ResearcherId, type SignalKey } from "./team";
 import { lineIsGrounded, quoteSupported, unsupportedNumbers } from "./grounding";
 import { CAST_BY_ID, hasFace, inferFace } from "../buddies";
 import type { ResearchContext, ResearchMission } from "./types";
@@ -177,14 +178,13 @@ export interface SearchNotes {
   failed?: string;
 }
 
-function missionBrief(m: ResearchMission, focus?: SignalKey[]): string {
+function missionBrief(m: ResearchMission, layer?: SearchLayer): string {
   const who = m.researcherIds.map((id) => RESEARCHER_BY_ID[id].name).join(", ");
   if (m.step === 0) {
-    const qs = SIGNAL_SCAN.questions.filter((q) => !focus?.length || focus.includes(q.key));
-    const brief = `JOINT MISSION (${who} together) — ${SIGNAL_SCAN.title}: "${SIGNAL_SCAN.mission}"\nWork out: ${qs.map((q) => `${q.label} (${q.question})`).join("; ")}.`;
-    // One part of the scan: say exactly where to hunt.
-    const hunts = focus?.length ? qs.filter((q) => q.hunt).map((q) => `Look for ${q.hunt}`) : [];
-    return hunts.length ? `${brief}\n${hunts.join("\n")}` : brief;
+    const brief = `JOINT MISSION (${who} together) — ${SIGNAL_SCAN.title}: "${SIGNAL_SCAN.mission}"\nThe six questions: ${SIGNAL_SCAN.questions.map((q) => `${q.label} (${q.question})`).join("; ")}.`;
+    // One layer of the scan: what its questions need.
+    const hunts = layer?.covers ? SIGNAL_SCAN.questions.filter((q) => layer.covers!.includes(q.key) && q.hunt).map((q) => `- ${q.label}: ${q.hunt}`) : [];
+    return hunts.length ? `${brief}\nThis search mainly feeds:\n${hunts.join("\n")}` : brief;
   }
   return `MISSION for ${who}: ${m.question}\nWhy: ${m.why}`;
 }
@@ -196,31 +196,38 @@ export async function liveMissionSearch(
   c: ResearchContext,
   m: ResearchMission,
   teamSoFar: { researcherId: string; statement: string }[],
-  /** Signal scan only: just these questions (the scan is split across parallel searches so each finishes in time). */
-  focus?: SignalKey[],
-  /** Signal scan only: search the whole web, even for a question that normally sticks to where people talk (the retry when that found nothing). */
-  open = false,
+  /** Which layer of the mission this search is (see playbook.ts); the layers run side by side and together make the whole search. */
+  layerId?: string,
+  /** Searches the team has already run this session (so they aren't repeated). */
+  pastQueries: string[] = [],
 ): Promise<SearchNotes | null> {
   const client = claude();
   if (!client || !researchEnabled()) return null;
   const model = researchModel();
-  const system = `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}\n\nWHAT THE TEAM HAS FOUND SO FAR (don't repeat it; build on it or challenge it):\n${
-    teamSoFar.map((f) => `- [${f.researcherId}] ${f.statement}`).join("\n") || "- (nothing yet)"
-  }`;
-  const scanPart = m.step === 0 && Boolean(focus?.length);
-  const domains = scanPart && !open ? scanDomains(focus!) : undefined;
-  const tools: Anthropic.ToolUnion[] = [webSearchTool(model, 3, { allowedDomains: domains })];
-  const where = domains
-    ? "This search only reaches forums, social media, community sites and practitioner blogs, so everything you find is people talking."
-    : scanPart
-      ? "A search limited to forums and social media found nothing citable, so search the wider web now (blogs, industry sites, news), still looking for what people who live this problem say."
-      : "";
-  const how = scanPart
-    ? `Search for the PROBLEM and the field the way people who live it would type it, not for the product idea or its buzzwords. Start broad (for example "issues in <their field>", "<their task> is so painful", "<their role> frustrations", "how do you deal with <their task>"), then go narrower with the words you see them use. ${where} Collect specific posts: who is posting (role, company size, industry), where (which subreddit, group or forum), and what they actually say. If a search brings back vendor or marketing pages, rephrase it the way a practitioner would; don't settle for them.
-
-Write concise research notes. Cite the search result for every sentence you write: every factual sentence must be backed by a citation from your search results — if you can't cite it, don't write it. Cover who is talking and where, what they say in their own words, how often and how recently it comes up, and anything surprising that might change the idea. Only write about what you found, not about your searching. Do not add anything from memory.`
-    : `Search the web and write concise research notes. Cite the search result for every sentence you write: every factual sentence must be backed by a citation from your search results — if you can't cite it, don't write it. Cover: what you found; where people talk about it and the exact words they use; competitors or substitutes you can cite; what you looked for and did NOT find; anything surprising that might change the idea. Do not add anything from memory. Be quick: a few well-aimed searches, then the notes.`;
-  const messages: Anthropic.MessageParam[] = [{ role: "user", content: `${missionBrief(m, focus)}\n\n${how}` }];
+  const layer = layerFor(m, layerId);
+  // The playbook and the team come first so every search shares the same cached prefix.
+  const system: Anthropic.TextBlockParam[] = [
+    { type: "text", text: `${SEARCH_PLAYBOOK}\n\n${TEAM_SYSTEM}`, cache_control: { type: "ephemeral" } },
+    {
+      type: "text",
+      text: `WHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}\n\nWHAT THE TEAM HAS FOUND SO FAR (don't repeat it; build on it or challenge it):\n${
+        teamSoFar.map((f) => `- [${f.researcherId}] ${f.statement}`).join("\n") || "- (nothing yet)"
+      }`,
+    },
+  ];
+  const budget = searchBudget(c.idea.mode);
+  const tools: Anthropic.ToolUnion[] = [webSearchTool(model, budget, { allowedDomains: layer?.domains })];
+  const already = [...new Set(pastQueries)].slice(-30);
+  const how = [
+    layer ? `THIS SEARCH — ${layer.label}. ${layer.strategy}` : "",
+    `You have up to ${budget} searches; make each one a different intent or wording, and spend them where the answer could change the idea.`,
+    already.length ? `Searches the team has already run (don't repeat them):\n${already.map((q) => `- ${q}`).join("\n")}` : "",
+    `Before searching, state the research question in five short lines: QUESTION, WHY, CURRENT BELIEF, UNKNOWN, WHAT WOULD CHANGE.`,
+    `Then search, and write concise notes under these headings: FINDINGS (who, where, when, which segment and country, and what the source says; name the kind of source: official/primary, industry publication, community post, review…), CONTRADICTIONS, SURPRISES, GAPS (what couldn't be established), NEXT SEARCH (what to investigate next, and why). Cite the search result for every factual sentence — if you can't cite it, don't write it. Do not add anything from memory.`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  const messages: Anthropic.MessageParam[] = [{ role: "user", content: `${missionBrief(m, layer)}\n\n${how}` }];
   const started = Date.now();
   const content: Anthropic.ContentBlock[] = [];
   const toolErrors: string[] = [];
@@ -254,7 +261,7 @@ Write concise research notes. Cite the search result for every sentence you writ
     }
   } catch (err) {
     failed = describeSearchError(err);
-    console.warn(`[research] web search failed (${m.step === 0 ? "signal scan" : "mission"}): ${failed}`);
+    console.warn(`[research] web search failed (${m.step === 0 ? "signal scan" : "mission"}${layer ? `, ${layer.id}` : ""}): ${failed}`);
   }
 
   const notes: string[] = [];
@@ -280,8 +287,8 @@ Write concise research notes. Cite the search result for every sentence you writ
     }
   }
   const sources = [...cited.values()].filter((x) => x.quotes.length).slice(0, 12);
-  // A scan part's notes say which question they answer, so the write-up can tag them.
-  const label = scanPart ? SIGNAL_SCAN.questions.filter((q) => focus!.includes(q.key)).map((q) => q.label).join(" / ") : "";
+  // Each layer's notes say which layer they're from, so the write-up can weigh and tag them.
+  const label = layer?.label ?? "";
   if (!failed && !sources.length && toolErrors.length && !consulted.size) {
     failed = `the search tool returned an error (${[...new Set(toolErrors)].join(", ")})`;
     console.warn(`[research] web search tool error: ${failed}`);
@@ -316,6 +323,9 @@ const MissionSchema = z.object({
       surprising: z.boolean(),
       challenges: z.string().describe("the assumption or belief this challenges, or empty"),
       signal: z.string().describe("for the joint signal scan only: conversation | tribe | words | signal | outside | clue; otherwise empty"),
+      sourceTier: z
+        .string()
+        .describe("for a sourced finding, the kind of source: primary (official site, pricing page, government, filing, original research, case study) | secondary (respected industry publication or research organisation) | community (Reddit, forums, reviews, social posts) | low (SEO content, unsourced listicle, anonymous blog); empty if not sourced"),
     }),
   ),
   moments: z
@@ -371,6 +381,7 @@ export async function liveMissionExtract(
                 .join("\n")}\n\nA finding may only be provenance "source" if its claim is supported by one of these excerpts: put that excerpt (verbatim) in "quote" and its index in sourceIndexes. Numbers must appear in the excerpt. Anything in the notes that isn't backed by an excerpt is NOT evidence.`
             : noSources,
           `WHAT TEAMMATES FOUND SO FAR (link to them, challenge them, don't duplicate them):\n${teamSoFar.map((f, i) => `(${i}) [${f.researcherId}] ${f.statement}`).join("\n") || "(nothing yet)"}`,
+          `HOW TO WEIGH THE EVIDENCE (research playbook): classify every source by tier (primary, secondary, community, low) and never base a finding on a low-tier source (SEO content, unsourced listicles, anonymous or AI-written pages). Community posts are excellent for pain, behaviour and language but aren't proof of scale: one comment is "one buyer on r/… says", not "users believe"; say "several threads describe…" only when several sources do. Ten articles repeating one press release are one signal. Keep the segment and geography behind a signal in the finding (role, company size, industry, country) and don't generalise from one segment or country to another. Mixed evidence stays mixed. Prefer findings that could change the idea: the target customer, whether the problem is real, a major competitor or failed attempt, pricing, or a technical or regulatory barrier; skip generic industry descriptions.`,
           m.step === 0
             ? `This is the joint signal scan: findings can come from any of the three. Turn this into 6–12 findings, tagged in "signal" with the question each answers: ${SIGNAL_SCAN.questions.map((q) => `${q.key} (${q.question})`).join("; ")}. Cover as many of the six as the sources allow; several findings on one question are fine.
 - Every finding states something CONCRETE the sources show: who said what, and where, in under 30 words, with the verbatim excerpt in "quote". For example: "On r/procurement, a buyer on a small team says the job feels like '80% chasing people', not buying."
@@ -409,6 +420,7 @@ Add a moment only when the triplets connect findings across their beats. Add a r
       surprising: f.surprising,
       challenges: f.challenges,
       signal: f.signal,
+      sourceTier: f.sourceTier,
     };
   });
   // What the triplets say among themselves can't bring in anything new either.

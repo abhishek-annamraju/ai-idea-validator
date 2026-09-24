@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { mergeSearchNotes, SIGNAL_SCAN_GROUPS } from "./mergeSearch";
+import { mergeSearchNotes } from "./mergeSearch";
+import { missionLayerIds } from "./playbook";
 import type { SearchNotes } from "./live";
 
 const part = (p: Partial<SearchNotes>): SearchNotes => ({ notes: "", sources: [], queries: [], consulted: [], ...p });
 
 describe("merging the parallel signal-scan searches", () => {
-  it("gives each question that needs the web its own search (the first clue is pieced together from the rest)", () => {
-    expect(SIGNAL_SCAN_GROUPS).toEqual([["conversation"], ["tribe"], ["words"], ["signal"], ["outside"]]);
+  it("searches in layers: the open web and where people talk, all of them, every time", () => {
+    const m = { id: "m", step: 0, researcherIds: ["problem"], title: "", question: "", why: "", origin: "plan", status: "pending", weight: 1 } as const;
+    expect(missionLayerIds({ ...m, researcherIds: ["problem"] })).toEqual(["discovery", "people", "reviews", "trend", "contradiction"]);
+    expect(missionLayerIds({ ...m, step: 1, researcherIds: ["business"] })).toEqual(["evidence", "challenge"]);
   });
 
   it("keeps one source per URL, with all its excerpts", () => {

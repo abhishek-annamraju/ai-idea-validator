@@ -30,11 +30,8 @@ function scrub<T>(value: T): T {
 }
 
 /** Only real signal-scan question keys. */
-function signalFocus(focus: unknown): SignalKey[] | undefined {
-  if (!Array.isArray(focus)) return undefined;
-  const keys = new Set<string>(SIGNAL_SCAN.questions.map((q) => q.key));
-  const out = focus.filter((k): k is SignalKey => typeof k === "string" && keys.has(k));
-  return out.length ? out : undefined;
+function cleanQueries(q: unknown): string[] {
+  return Array.isArray(q) ? q.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 200)).slice(-40) : [];
 }
 
 function cleanPlan(plan: unknown): PlanItem[] {
@@ -80,10 +77,10 @@ type Body =
       context: ResearchContext;
       mission: ResearchMission;
       teamSoFar: { researcherId: string; statement: string }[];
-      /** Signal scan only: which of its questions this search covers. */
-      focus?: string[];
-      /** Signal scan only: search the whole web (the retry when a people-only search found nothing). */
-      open?: boolean;
+      /** Which layer of the mission's search this is (see playbook.ts). */
+      layer?: string;
+      /** Searches already run this session, so they aren't repeated. */
+      pastQueries?: string[];
     }
   | {
       action: "mission_extract";
@@ -123,7 +120,7 @@ async function handle(req: NextRequest) {
     case "mission_search":
       return NextResponse.json({
         ...caps,
-        search: caps.web ? await liveMissionSearch(body.context, body.mission, body.teamSoFar ?? [], signalFocus(body.focus), body.open === true) : null,
+        search: caps.web ? await liveMissionSearch(body.context, body.mission, body.teamSoFar ?? [], typeof body.layer === "string" ? body.layer : undefined, cleanQueries(body.pastQueries)) : null,
       });
     case "mission_extract":
       return NextResponse.json({ ...caps, output: await liveMissionExtract(body.context, body.mission, body.search ?? null, body.teamSoFar ?? []) });
