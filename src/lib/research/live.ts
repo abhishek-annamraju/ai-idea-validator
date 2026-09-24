@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod/v4";
-import { claude, claudeAvailable, completeJSON, researchModel, supportsEffort } from "../ai/claude";
+import { claude, claudeAvailable, completeJSON, conversationModel, researchModel, supportsEffort } from "../ai/claude";
 import { contextText } from "./context";
 import type { DraftFinding, MissionOutput } from "./director";
 import { PLAN_QUESTION, type DraftLine, type TeamAnswer } from "./fallback";
@@ -118,6 +118,7 @@ Last line: ONE short question asking whether the user wants to change, add or dr
       },
     ],
     schema: Lines,
+    model: conversationModel(),
     maxTokens: 1500,
     effort: "low",
   });
@@ -147,6 +148,7 @@ Do NOT say goodbye, and do NOT say they're starting or ask the user to wait: tha
       },
     ],
     schema: MeetingReply,
+    model: conversationModel(),
     maxTokens: 1500,
     effort: "low",
   });
@@ -434,6 +436,7 @@ export async function liveAsk(
       },
     ],
     schema: Answer,
+    model: conversationModel(),
     maxTokens: 1200,
     effort: "low",
   });

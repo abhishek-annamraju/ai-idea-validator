@@ -74,6 +74,10 @@ try {
     expect(r.byModel.map((g) => g.key).sort()).toEqual(["claude-opus-5", "claude-sonnet-5", "gpt-transcribe"]);
     // Sonnet 5 for Maya: (6500 × $2 + 1000 × $10) / 1M + 2 searches × $0.01
     expect(byUser.maya.cost).toBeCloseTo((6500 * 2 + 1000 * 10) / 1e6 + 0.02, 6);
+    // Which models each group's calls went to.
+    expect(byUser.kai.models.map((m) => m.model).sort()).toEqual(["claude-opus-5", "gpt-transcribe"]);
+    expect(byUser.kai.models.find((m) => m.model === "gpt-transcribe")?.cost).toBeNull();
+    expect(idea1.models).toEqual([{ model: "claude-sonnet-5", calls: 3, cost: expect.any(Number) }]);
     expect(r.recent).toHaveLength(5);
     expect(r.recent[0].agent).toBe("speech-to-text");
   });

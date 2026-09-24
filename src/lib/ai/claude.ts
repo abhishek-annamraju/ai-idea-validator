@@ -27,13 +27,18 @@ export function claude(): Anthropic | null {
 }
 
 /**
- * Two models: an everyday one for conversations and small jobs (the buddies,
- * Remy, talking with the triplets, idea capture, Nex, phone texts), and a
- * stronger one only for the triplets' background research (web search and
- * turning sources into findings), where accuracy matters most.
+ * Three models, each set in the environment: an everyday one for small jobs
+ * (idea capture, Nex, phone texts, the "what changed" summary), one for the
+ * chats (buddies, Remy, the triplets), and one for the triplets' background
+ * research (web search and turning sources into findings).
  */
 export function claudeModel(): string {
   return process.env.ANTHROPIC_MODEL?.trim() || "claude-haiku-4-5";
+}
+
+/** The chats: your buddies, Remy, and talking with the research triplets. */
+export function conversationModel(): string {
+  return process.env.ANTHROPIC_CONVERSATION_MODEL?.trim() || "claude-haiku-4-5";
 }
 
 export function researchModel(): string {

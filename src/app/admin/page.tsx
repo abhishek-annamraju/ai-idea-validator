@@ -114,7 +114,7 @@ export default function AdminPage() {
                   <Table title="By agent · voice" rows={data.bySpeaker} compact />
                 </div>
                 <Table title="By conversation / research session" rows={data.bySession} showWhen />
-                <Table title="By model" rows={data.byModel} />
+                <Table title="By model" rows={data.byModel} hideModels />
                 <Recent rows={data.recent} />
               </>
             )}
@@ -135,7 +135,36 @@ function Stat({ label, value, sub, strong = false }: { label: string; value: str
   );
 }
 
-function Table({ title, rows, showWhen = false, compact = false }: { title: string; rows: Group[]; showWhen?: boolean; compact?: boolean }) {
+/** "haiku-4-5 ×7 · sonnet-5 ×2", with each model's estimated cost on hover. */
+function Models({ models }: { models: Group["models"] }) {
+  return (
+    <span className="flex flex-wrap gap-1">
+      {models.map((m) => (
+        <span
+          key={m.model}
+          title={`${m.model}: ${m.calls} call${m.calls === 1 ? "" : "s"}${m.cost === null ? " (no price known)" : `, ≈ ${usd(m.cost)}`}`}
+          className="chip whitespace-nowrap bg-warmbg !px-2 !py-0.5 text-[11px] text-navy/75"
+        >
+          {m.model.replace(/^claude-/, "").replace(/^gpt-/, "gpt ")} ×{m.calls}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Table({
+  title,
+  rows,
+  showWhen = false,
+  compact = false,
+  hideModels = false,
+}: {
+  title: string;
+  rows: Group[];
+  showWhen?: boolean;
+  compact?: boolean;
+  hideModels?: boolean;
+}) {
   return (
     <section className="card overflow-hidden">
       <h2 className="border-b border-stone/70 px-4 py-3 font-display text-lg font-semibold text-ink">{title}</h2>
@@ -143,10 +172,11 @@ function Table({ title, rows, showWhen = false, compact = false }: { title: stri
         <p className="px-4 py-4 text-sm text-navy/55">Nothing yet.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className={`w-full ${hideModels ? "min-w-[640px]" : "min-w-[800px]"} text-sm`}>
             <thead className="bg-warmbg/60 text-left text-[11px] uppercase tracking-wider text-navy/55">
               <tr>
                 <th className="px-4 py-2 font-semibold">Name</th>
+                {!hideModels && <th className="px-3 py-2 font-semibold">Models</th>}
                 <th className="px-3 py-2 text-right font-semibold">Calls</th>
                 <th className="px-3 py-2 text-right font-semibold">Input</th>
                 <th className="px-3 py-2 text-right font-semibold">Output</th>
@@ -165,12 +195,17 @@ function Table({ title, rows, showWhen = false, compact = false }: { title: stri
                     </p>
                     {g.detail && g.detail !== g.label && <p className="truncate text-xs text-navy/50">{g.detail}</p>}
                   </td>
+                  {!hideModels && (
+                    <td className="px-3 py-2">
+                      <Models models={g.models} />
+                    </td>
+                  )}
                   <td className="px-3 py-2 text-right tabular-nums">{num(g.calls)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{num(g.inputTokens)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{num(g.outputTokens)}</td>
                   {!compact && <td className="px-3 py-2 text-right tabular-nums">{num(g.cacheReadTokens)}</td>}
                   {!compact && <td className="px-3 py-2 text-right tabular-nums">{num(g.webSearches)}</td>}
-                  <td className="px-3 py-2 text-right font-medium tabular-nums">{usd(g.cost, g.costPartial)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums">{usd(g.cost, g.costPartial)}</td>
                   {showWhen && <td className="whitespace-nowrap px-4 py-2 text-xs text-navy/60">{when(g.first)} → {when(g.last)}</td>}
                 </tr>
               ))}

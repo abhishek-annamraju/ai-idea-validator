@@ -17,11 +17,14 @@ export function BeforeAfter({
   personaName,
   onApply,
   onDiscard,
+  discardLabel = "Keep talking",
 }: {
   result: InvestigationResult;
   personaName: string;
   onApply: () => void;
   onDiscard: () => void;
+  /** What "don't apply" means here ("Keep talking" in the room; something else once you've left). */
+  discardLabel?: string;
 }) {
   return (
     <div
@@ -129,7 +132,7 @@ export function BeforeAfter({
               Update my idea
             </button>
             <button onClick={onDiscard} className="btn-quiet">
-              Keep talking
+              {discardLabel}
             </button>
           </div>
         </div>

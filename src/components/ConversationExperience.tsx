@@ -188,7 +188,9 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
 
   // Heading off on purpose: say so, hear their goodbyes, then the parting scene.
   const farewell = env.farewell;
-  const [leaving, setLeaving] = useState<"no" | "saying" | "scene" | "gone">("no");
+  // Once you've said goodbye you've left: the doorstep scene stays until you head somewhere else.
+  const [leaving, setLeaving] = useState<"no" | "saying" | "scene">("no");
+  const [discarded, setDiscarded] = useState(false);
   async function sayGoodbye() {
     if (!farewell || awaiting || leaving !== "no") return;
     speech.cancel();
@@ -368,7 +370,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   // If you left to meet someone, they're the obvious next step.
   const nextUp = leaving !== "no" && farewell?.next ? getPersona(farewell.next) : undefined;
   const completion =
-    applied && rec ? (
+    applied && rec && leaving === "no" ? (
       <div className="card mt-4 animate-risein p-6">
         {group && (
           <div className="mb-3 flex gap-2">
@@ -399,6 +401,40 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
         </div>
       </div>
     ) : null;
+
+  // You've left and dealt with what changed: where next, right there on the doorstep.
+  const leftAndDone = leaving === "scene" && !result && (applied || discarded);
+  const leaveNext = leftAndDone ? (
+    <div className="mx-auto max-w-md animate-risein rounded-3xl bg-paper/95 p-6 text-left text-ink shadow-lift">
+      <p className="label-eyebrow">{applied ? "Your idea evolved" : "Nothing saved"}</p>
+      <h2 className="mt-1 font-display text-2xl font-semibold">Where to next?</h2>
+      <p className="mt-1 text-sm text-navy/70">
+        {applied && rec ? (
+          <>
+            The biggest remaining uncertainty is <span className="font-medium text-ink">{rec.uncertaintyLabel.toLowerCase()}</span>. {rec.reason}
+          </>
+        ) : (
+          "Nothing from this chat was saved to your idea."
+        )}
+      </p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        {nextUp ? (
+          <Link href={`/idea/${idea.id}/talk/${nextUp.id}`} className="btn-primary">
+            {nextUp.emoji} Off to meet {callName(nextUp)} →
+          </Link>
+        ) : (
+          rec && (
+            <Link href={`/idea/${idea.id}/talk/${rec.primary.id}`} className="btn-primary">
+              {rec.primary.emoji} Talk to {callName(rec.primary)}
+            </Link>
+          )
+        )}
+        <Link href={`/idea/${idea.id}`} className="btn-ghost">
+          Back to the Observatory
+        </Link>
+      </div>
+    </div>
+  ) : null;
 
   // They noticed a natural stopping point. You decide: keep going, see what changed, or go elsewhere.
   // (Offered once they've finished saying it, not mid-sentence.)
@@ -461,14 +497,22 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
           goodbyes={messages
             .slice(messages.map((m) => m.role === "user" && m.content === farewell.userLine).lastIndexOf(true) + 1)
             .filter((m) => m.role === "persona")}
-          onContinue={() => {
-            setLeaving("gone");
-            void wrapUp();
-          }}
+          busy={awaiting && !result}
+          onContinue={() => void wrapUp()}
+          after={leftAndDone ? leaveNext : undefined}
         />
       )}
       {result && (
-        <BeforeAfter result={result} personaName={persona.name} onApply={applyResult} onDiscard={() => setResult(null)} />
+        <BeforeAfter
+          result={result}
+          personaName={persona.name}
+          onApply={applyResult}
+          discardLabel={leaving !== "no" ? "Not now, don't update" : undefined}
+          onDiscard={() => {
+            setResult(null);
+            if (leaving !== "no") setDiscarded(true);
+          }}
+        />
       )}
     </>
   );
@@ -640,17 +684,23 @@ function FarewellScene({
   farewell,
   goodbyes,
   onContinue,
+  busy = false,
+  after,
 }: {
   farewell: NonNullable<PersonaEnvironment["farewell"]>;
   goodbyes: ChatMessage[];
   onContinue: () => void;
+  /** Nex is writing up what changed. */
+  busy?: boolean;
+  /** Where to next, once that's done (replaces the button). */
+  after?: React.ReactNode;
 }) {
   const button = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     button.current?.focus();
   }, []);
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="farewell-title" className="fixed inset-0 z-50 overflow-hidden bg-charcoal">
+    <div role="dialog" aria-modal="true" aria-label={farewell.title} className="fixed inset-0 z-50 overflow-hidden bg-charcoal">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={farewell.image} alt={farewell.alt} className="absolute inset-0 h-full w-full animate-kenburns object-cover object-[45%_center]" />
       <div className="absolute inset-0 bg-gradient-to-t from-charcoal/90 via-charcoal/20 to-transparent" />
@@ -677,20 +727,33 @@ function FarewellScene({
         })}
       </div>
       <div className="absolute inset-x-0 bottom-0 mx-auto max-w-2xl px-6 pb-10 text-center text-paper sm:pb-14">
-        <p id="farewell-title" className="animate-risein font-display text-4xl font-semibold sm:text-5xl">
-          {farewell.title}
-        </p>
-        <p className="mt-3 animate-risein text-lg text-paper/85 text-balance" style={{ animationDelay: "0.15s" }}>
-          {farewell.subtitle}
-        </p>
-        <button
-          ref={button}
-          onClick={onContinue}
-          className="btn-primary mt-7 animate-risein !px-7 !py-3 text-base"
-          style={{ animationDelay: "0.3s" }}
-        >
-          {farewell.action}
-        </button>
+        {after ?? (
+          <>
+            <p id="farewell-title" className="animate-risein font-display text-4xl font-semibold sm:text-5xl">
+              {farewell.title}
+            </p>
+            <p className="mt-3 animate-risein text-lg text-paper/85 text-balance" style={{ animationDelay: "0.15s" }}>
+              {farewell.subtitle}
+            </p>
+            <button
+              ref={button}
+              onClick={onContinue}
+              disabled={busy}
+              aria-busy={busy}
+              className="btn-primary mt-7 animate-risein !px-7 !py-3 text-base disabled:opacity-90"
+              style={{ animationDelay: "0.3s" }}
+            >
+              {busy ? (
+                <>
+                  <span aria-hidden className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                  Nex is writing up what changed…
+                </>
+              ) : (
+                farewell.action
+              )}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

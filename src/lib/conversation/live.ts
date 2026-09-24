@@ -3,7 +3,7 @@ import { z } from "zod/v4";
 import { getPersona, UNIVERSAL_RULES, type PersonaDefinition } from "../personas";
 import { applyTurnShape, pickTurnShape, turnDirection } from "./turnShape";
 import { BUDDY_CAST, CAST_BY_ID, EXPRESSIONS, EXPRESSION_NAMES, hasFace, inferFace } from "../buddies";
-import { completeJSON, completeText } from "../ai/claude";
+import { completeJSON, completeText, conversationModel } from "../ai/claude";
 import { uid, now } from "../id";
 import { DIMENSIONS, type ChatMessage, type DimensionKey, type InvestigationResult } from "../types";
 import type { ConversationSuggestion, ConverseRequest, ConverseResponse, IdeaSnapshot } from "./contract";
@@ -73,6 +73,29 @@ function toApiMessages(messages: ChatMessage[], opening: string): Anthropic.Mess
   return out;
 }
 
+/**
+ * The conversation so far, cache-marked at its end, plus this turn's stage
+ * direction after the mark. Every turn's history is then an exact prefix of
+ * the next turn's, so Claude can serve it from cache (read at 10% of the
+ * price) once it's long enough; the direction changes every turn and so
+ * stays outside the cached part. The system prompt (persona + idea) never
+ * changes within a conversation and is cached as well.
+ */
+export function withDirection(messages: Anthropic.MessageParam[], direction: string): Anthropic.MessageParam[] {
+  const out = messages.map((m) => ({ ...m }));
+  const i = out.length - 1;
+  const last = out[i];
+  const text = typeof last.content === "string" ? last.content : last.content.map((b) => ("text" in b ? b.text : "")).join("\n\n");
+  const marked: Anthropic.TextBlockParam = { type: "text", text, cache_control: { type: "ephemeral" } };
+  if (last.role === "user") {
+    out[i] = { role: "user", content: direction ? [marked, { type: "text", text: direction }] : [marked] };
+  } else {
+    out[i] = { role: "assistant", content: [marked] };
+    out.push({ role: "user", content: direction || "[Carry on.]" });
+  }
+  return out;
+}
+
 /** Split a reply into 1–3 text-message bubbles so it reads like a chat, not an essay. */
 function toBubbles(text: string): ChatMessage[] {
   const parts = text
@@ -88,7 +111,7 @@ function toBubbles(text: string): ChatMessage[] {
   return bubbles.map((content) => ({ id: uid("m"), role: "persona" as const, content, createdAt: now() }));
 }
 
-/** Added to the system prompt when you're heading off and they say goodbye. */
+/** Added after the conversation (not to the system prompt, which stays cacheable) when you're heading off. */
 const FAREWELL_DIRECTION = `[Stage direction: the user is heading off now to meet their mentor, Remy, so this is goodbye for today. Say a short, warm goodbye in character, with one last parting thought about the idea (a nudge or a question worth taking to the mentor, never a verdict). Use emojis like 👋 🫶 ✨. Keep it to one short line each.]`;
 
 // ---- Single persona ---------------------------------------------------------
@@ -97,10 +120,11 @@ async function singleTurn(p: PersonaDefinition, req: ConverseRequest): Promise<C
   const opening =
     "[Stage direction: the user just walked in to talk through their idea with you. Open the conversation naturally, in character. If you're a simulated or research persona, say so honestly in one short clause.]";
   const text = await completeText({
-    system: systemFor(p, req.idea) + (req.action === "farewell" ? `\n\n${FAREWELL_DIRECTION}` : ""),
-    messages: toApiMessages(req.action === "open" ? [] : req.messages, opening),
+    system: systemFor(p, req.idea),
+    messages: withDirection(toApiMessages(req.action === "open" ? [] : req.messages, opening), req.action === "farewell" ? FAREWELL_DIRECTION : ""),
     maxTokens: 1500,
     effort: "low",
+    model: conversationModel(),
   });
   return text ? toBubbles(text) : null;
 }
@@ -183,17 +207,18 @@ async function groupTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ch
     "[Stage direction: Kai and Maya just arrived at the user's place — Kai waved from the door, Maya brought flowers and a box of something from Kai's kitchen. They're settling onto the sofa. They ALREADY KNOW the idea — the user told them about it (see the idea context), so don't ask what it is. Open by greeting and reacting to the idea itself: Kai's gut reaction, Maya's first read.]";
   const farewell =
     req.action === "farewell"
-      ? `\n\n${FAREWELL_DIRECTION} Both friends say goodbye: exactly one line each, faces like wave, hug, thumbsup or cheer.`
+      ? `${FAREWELL_DIRECTION} Both friends say goodbye: exactly one line each, faces like wave, hug, thumbsup or cheer.`
       : "";
   // On an ordinary reply, decide who talks (often just one of them) and hold them to it.
   const shape = req.action === "reply" ? pickTurnShape(req.messages, p.cast ?? []) : ({ kind: "both" } as const);
-  const direction = req.action === "reply" ? `\n\n${turnDirection(shape, (id) => CAST_BY_ID[id]?.name ?? id)}` : "";
+  const direction = req.action === "reply" ? turnDirection(shape, (id) => CAST_BY_ID[id]?.name ?? id) : "";
   const burst = await completeJSON({
-    system: groupSystem(p, req.idea) + farewell + direction,
-    messages: toApiMessages(req.action === "open" ? [] : req.messages, opening),
+    system: groupSystem(p, req.idea),
+    messages: withDirection(toApiMessages(req.action === "open" ? [] : req.messages, opening), [farewell, direction].filter(Boolean).join("\n\n")),
     schema: GroupBurst,
     maxTokens: 1500,
     effort: "low",
+    model: conversationModel(),
   });
   const lines = applyTurnShape(normalizeBurst(burst?.lines ?? []), shape);
   return lines.length ? lines : null;
@@ -293,14 +318,15 @@ async function soloStageTurn(
     "[Stage direction: the user just walked into the café and sat down with you. You've already read the notes they shared (see the idea context), so don't ask what the idea is. Greet them warmly and briefly, then open naturally: no questionnaire, no verdict.]";
   const farewell =
     req.action === "farewell"
-      ? "\n\n[Stage direction: the user has to go now. Say a short, warm goodbye with one parting thought worth carrying (a question, never a verdict).]"
+      ? "[Stage direction: the user has to go now. Say a short, warm goodbye with one parting thought worth carrying (a question, never a verdict).]"
       : "";
   const burst = await completeJSON({
-    system: soloSystem(p, req.idea, castId) + farewell,
-    messages: toApiMessages(req.action === "open" ? [] : req.messages, opening),
+    system: soloSystem(p, req.idea, castId),
+    messages: withDirection(toApiMessages(req.action === "open" ? [] : req.messages, opening), farewell),
     schema: SoloBurst,
     maxTokens: 1500,
     effort: "low",
+    model: conversationModel(),
   });
   const lines = normalizeBurst(
     (burst?.lines ?? []).map((l) => ({ ...l, speaker: castId })),

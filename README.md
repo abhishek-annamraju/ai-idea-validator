@@ -384,10 +384,20 @@ present. To enable it, copy `.env.example` to `.env.local` and set:
 
 ```
 ANTHROPIC_API_KEY=sk-ant-...
-ANTHROPIC_MODEL=claude-haiku-4-5          # optional: chats and small jobs (default)
-ANTHROPIC_RESEARCH_MODEL=claude-sonnet-5  # optional: the triplets' background research (default)
-ENABLE_WEB_RESEARCH=1             # optional; enables real web search (1/true/yes/on)
+ANTHROPIC_MODEL=claude-haiku-4-5               # optional: small jobs (default)
+ANTHROPIC_CONVERSATION_MODEL=claude-haiku-4-5  # optional: chats with buddies, Remy, the triplets (default)
+ANTHROPIC_RESEARCH_MODEL=claude-sonnet-5       # optional: the triplets' background research (default)
+ENABLE_WEB_RESEARCH=1                          # optional; enables real web search (1/true/yes/on)
 ```
+
+**Chats are cache-friendly.** The API keeps no memory between calls, so each
+reply resends the persona, the idea and the chat so far. The system prompt
+never changes within a conversation, the chat history is cache-marked at its
+end, and each turn's stage direction comes after that mark; so every turn's
+history is an exact prefix of the next and is read from cache at 10% of the
+price, once the prompt passes the model's caching minimum (Sonnet 5: 1,024
+tokens, i.e. from the second message; Haiku 4.5: 4,096). Caches last 5 minutes
+between messages.
 
 **Is web search actually working?** Open `/api/research/check` for the
 configuration, or `/api/research/check?run=1` to run one small fixed test

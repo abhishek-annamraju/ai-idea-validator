@@ -30,6 +30,8 @@ export interface Group extends Totals {
   key: string;
   label: string;
   detail?: string;
+  /** Which models the calls went to (most expensive first). */
+  models: { model: string; calls: number; cost: number | null }[];
 }
 
 export interface UsageReport {
@@ -129,11 +131,23 @@ async function grouped(
   const map = new Map<string, Group>();
   for (const r of rows) {
     const key = String(r.key ?? "—");
-    const g = map.get(key) ?? { ...empty(), key, label: label(r), detail: detail?.(r) };
+    const g = map.get(key) ?? { ...empty(), key, label: label(r), detail: detail?.(r), models: [] };
     add(g, r);
+    g.models.push({
+      model: String(r.model),
+      calls: Number(r.calls),
+      cost: estimateCost(String(r.model), {
+        inputTokens: Number(r.input_tokens),
+        outputTokens: Number(r.output_tokens),
+        cacheReadTokens: Number(r.cache_read_tokens),
+        cacheWriteTokens: Number(r.cache_write_tokens),
+        webSearches: Number(r.web_searches),
+      }),
+    });
     if (!g.detail && detail) g.detail = detail(r);
     map.set(key, g);
   }
+  for (const g of map.values()) g.models.sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1) || b.calls - a.calls);
   return [...map.values()].sort((a, b) => b.cost - a.cost || b.inputTokens + b.outputTokens - (a.inputTokens + a.outputTokens)).slice(0, 50);
 }
 

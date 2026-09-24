@@ -7,6 +7,7 @@ vi.mock("../ai/claude", () => ({
   claudeAvailable: () => true,
   claudeModel: () => "claude-haiku-4-5",
   researchModel: () => "claude-sonnet-5",
+  conversationModel: () => "claude-haiku-4-5",
   supportsEffort: (m: string) => /sonnet-5/.test(m),
   completeJSON: vi.fn(),
 }));
