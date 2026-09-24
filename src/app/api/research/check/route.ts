@@ -57,7 +57,7 @@ async function check(req: NextRequest) {
     let citations = 0;
     const toolErrors: string[] = [];
     for (const b of res.content) {
-      if (b.type === "server_tool_use") searches++;
+      if (b.type === "server_tool_use" && b.name === "web_search") searches++;
       if (b.type === "web_search_tool_result" && !Array.isArray(b.content)) toolErrors.push((b.content as { error_code?: string }).error_code ?? "error");
       if (b.type === "text") citations += (b.citations ?? []).length;
     }

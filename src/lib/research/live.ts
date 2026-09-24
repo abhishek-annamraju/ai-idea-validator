@@ -1,10 +1,10 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod/v4";
-import { claude, claudeAvailable, completeJSON, conversationModel, researchModel, supportsEffort } from "../ai/claude";
+import { claude, claudeAvailable, completeJSON, conversationModel, researchModel, supportsEffort, thinkingParam } from "../ai/claude";
 import { contextText } from "./context";
 import type { DraftFinding, MissionOutput } from "./director";
 import { PLAN_QUESTION, type DraftLine, type TeamAnswer } from "./fallback";
-import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, TRIPLET_DYNAMIC, isResearcherId, type ResearcherId } from "./team";
+import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, TRIPLET_DYNAMIC, isResearcherId, type ResearcherId, type SignalKey } from "./team";
 import { lineIsGrounded, quoteSupported, unsupportedNumbers } from "./grounding";
 import { CAST_BY_ID, hasFace, inferFace } from "../buddies";
 import type { ResearchContext, ResearchMission } from "./types";
@@ -177,10 +177,11 @@ export interface SearchNotes {
   failed?: string;
 }
 
-function missionBrief(m: ResearchMission): string {
+function missionBrief(m: ResearchMission, focus?: SignalKey[]): string {
   const who = m.researcherIds.map((id) => RESEARCHER_BY_ID[id].name).join(", ");
   if (m.step === 0) {
-    return `JOINT MISSION (${who} together) — ${SIGNAL_SCAN.title}: "${SIGNAL_SCAN.mission}"\nWork out: ${SIGNAL_SCAN.questions.map((q) => `${q.label} (${q.question})`).join("; ")}.`;
+    const qs = SIGNAL_SCAN.questions.filter((q) => !focus?.length || focus.includes(q.key));
+    return `JOINT MISSION (${who} together) — ${SIGNAL_SCAN.title}: "${SIGNAL_SCAN.mission}"\nWork out: ${qs.map((q) => `${q.label} (${q.question})`).join("; ")}.`;
   }
   return `MISSION for ${who}: ${m.question}\nWhy: ${m.why}`;
 }
@@ -192,6 +193,8 @@ export async function liveMissionSearch(
   c: ResearchContext,
   m: ResearchMission,
   teamSoFar: { researcherId: string; statement: string }[],
+  /** Signal scan only: just these questions (the scan is split across parallel searches so each finishes in time). */
+  focus?: SignalKey[],
 ): Promise<SearchNotes | null> {
   const client = claude();
   if (!client || !researchEnabled()) return null;
@@ -199,11 +202,11 @@ export async function liveMissionSearch(
   const system = `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}\n\nWHAT THE TEAM HAS FOUND SO FAR (don't repeat it; build on it or challenge it):\n${
     teamSoFar.map((f) => `- [${f.researcherId}] ${f.statement}`).join("\n") || "- (nothing yet)"
   }`;
-  const tools: Anthropic.ToolUnion[] = [webSearchTool(model, m.step === 0 ? 4 : 3)];
+  const tools: Anthropic.ToolUnion[] = [webSearchTool(model, focus?.length ? 2 : m.step === 0 ? 4 : 3)];
   const messages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `${missionBrief(m)}\n\nSearch the web and write concise research notes. Every factual sentence must be backed by a citation from your search results — if you can't cite it, don't write it. Cover: what you found; where people talk about it and the exact words they use; competitors or substitutes you can cite; what you looked for and did NOT find; anything surprising that might change the idea. Do not add anything from memory. Be quick: a few well-aimed searches, then the notes.`,
+      content: `${missionBrief(m, focus)}\n\nSearch the web and write concise research notes. Cite the search result for every sentence you write: every factual sentence must be backed by a citation from your search results — if you can't cite it, don't write it. Cover: what you found; where people talk about it and the exact words they use; competitors or substitutes you can cite; what you looked for and did NOT find; anything surprising that might change the idea. Do not add anything from memory. Be quick: a few well-aimed searches, then the notes.`,
     },
   ];
   const started = Date.now();
@@ -223,6 +226,8 @@ export async function liveMissionSearch(
           tools,
           messages,
           ...(supportsEffort(model) ? { output_config: { effort: "low" as const } } : {}),
+          // Gathering cited notes needs no deliberation (and thinking is slow and billed); judging them is the extraction step.
+          ...thinkingParam(model, "off"),
         },
         { timeout: left, maxRetries: 0 },
       );

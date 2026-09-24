@@ -20,10 +20,21 @@ describe("web research configuration", () => {
     }
   });
 
-  it("uses the web search tool version the model supports", () => {
-    expect((webSearchTool("claude-sonnet-5", 3) as { type: string }).type).toBe("web_search_20260209");
-    expect((webSearchTool("claude-opus-5", 3) as { type: string }).type).toBe("web_search_20260209");
-    expect((webSearchTool("claude-haiku-4-5", 3) as { type: string }).type).toBe("web_search_20250305");
+  it("uses the basic web search by default, and dynamic filtering only when asked", () => {
+    const type = (m: string) => (webSearchTool(m, 3) as { type: string }).type;
+    const before = process.env.ANTHROPIC_WEB_SEARCH_TOOL;
+    try {
+      delete process.env.ANTHROPIC_WEB_SEARCH_TOOL;
+      expect(type("claude-sonnet-5")).toBe("web_search_20250305");
+      expect(type("claude-opus-5")).toBe("web_search_20250305");
+      process.env.ANTHROPIC_WEB_SEARCH_TOOL = "dynamic";
+      expect(type("claude-sonnet-5")).toBe("web_search_20260209");
+      expect(type("claude-opus-5")).toBe("web_search_20260209");
+      expect(type("claude-haiku-4-5")).toBe("web_search_20250305");
+    } finally {
+      if (before === undefined) delete process.env.ANTHROPIC_WEB_SEARCH_TOOL;
+      else process.env.ANTHROPIC_WEB_SEARCH_TOOL = before;
+    }
     expect(supportsEffort("claude-haiku-4-5")).toBe(false);
     expect(supportsEffort("claude-sonnet-5")).toBe(true);
   });

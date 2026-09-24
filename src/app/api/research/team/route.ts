@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sanitizeForExternal } from "@/lib/pii";
 import { liveAsk, liveMeetingOpen, liveMeetingReply, liveMissionExtract, liveMissionSearch, researchCapabilities, type PlanItem, type SearchNotes } from "@/lib/research/live";
-import { RESEARCHER_BY_ID, isResearcherId } from "@/lib/research/team";
+import { RESEARCHER_BY_ID, SIGNAL_SCAN, isResearcherId, type SignalKey } from "@/lib/research/team";
 import type { ResearchContext, ResearchMission } from "@/lib/research/types";
 import { tagUsage, withUsage } from "@/lib/usage/context";
 
@@ -27,6 +27,14 @@ function scrub<T>(value: T): T {
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, /^(id|.*Id|.*Ids|status|kind|provenance|polarity|dimension|origin)$/.test(k) ? v : scrub(v)])) as T;
   }
   return value;
+}
+
+/** Only real signal-scan question keys. */
+function signalFocus(focus: unknown): SignalKey[] | undefined {
+  if (!Array.isArray(focus)) return undefined;
+  const keys = new Set<string>(SIGNAL_SCAN.questions.map((q) => q.key));
+  const out = focus.filter((k): k is SignalKey => typeof k === "string" && keys.has(k));
+  return out.length ? out : undefined;
 }
 
 function cleanPlan(plan: unknown): PlanItem[] {
@@ -67,7 +75,14 @@ export async function GET() {
 type Body =
   | { action: "meeting_open"; context: ResearchContext; plan: PlanItem[] }
   | { action: "meeting_reply"; context: ResearchContext; text: string; plan: PlanItem[] }
-  | { action: "mission_search"; context: ResearchContext; mission: ResearchMission; teamSoFar: { researcherId: string; statement: string }[] }
+  | {
+      action: "mission_search";
+      context: ResearchContext;
+      mission: ResearchMission;
+      teamSoFar: { researcherId: string; statement: string }[];
+      /** Signal scan only: which of its questions this search covers. */
+      focus?: string[];
+    }
   | {
       action: "mission_extract";
       context: ResearchContext;
@@ -104,7 +119,10 @@ async function handle(req: NextRequest) {
     case "meeting_reply":
       return NextResponse.json({ ...caps, reply: await liveMeetingReply(body.context, body.text ?? "", caps.web, cleanPlan(body.plan)) });
     case "mission_search":
-      return NextResponse.json({ ...caps, search: caps.web ? await liveMissionSearch(body.context, body.mission, body.teamSoFar ?? []) : null });
+      return NextResponse.json({
+        ...caps,
+        search: caps.web ? await liveMissionSearch(body.context, body.mission, body.teamSoFar ?? [], signalFocus(body.focus)) : null,
+      });
     case "mission_extract":
       return NextResponse.json({ ...caps, output: await liveMissionExtract(body.context, body.mission, body.search ?? null, body.teamSoFar ?? []) });
     case "ask": {

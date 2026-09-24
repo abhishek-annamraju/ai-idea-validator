@@ -28,13 +28,15 @@ export function researchEnabled(): boolean {
 }
 
 /**
- * The web search tool for the configured model: the dynamic-filtering version
- * on models that support it, the basic one otherwise (older models reject the
- * newer type with a 400).
+ * The web search tool. The basic version by default: it returns search results
+ * straight to the model, which cites them, and the research only counts cited,
+ * quoted sources. The "dynamic filtering" version (ANTHROPIC_WEB_SEARCH_TOOL=
+ * dynamic, on models that support it) has Claude filter results with code
+ * first, which is slower and tends to come back without citations.
  */
 export function webSearchTool(model: string, maxUses: number): Anthropic.ToolUnion {
-  const modern = /(opus-4-[6-9]|opus-5|sonnet-4-6|sonnet-5|fable|mythos)/.test(model);
-  return modern
+  const dynamic = /^dynamic$/i.test(process.env.ANTHROPIC_WEB_SEARCH_TOOL?.trim() ?? "") && /(opus-4-[6-9]|opus-5|sonnet-4-6|sonnet-5|fable|mythos)/.test(model);
+  return dynamic
     ? { type: "web_search_20260209", name: "web_search", max_uses: maxUses }
     : { type: "web_search_20250305", name: "web_search", max_uses: maxUses };
 }

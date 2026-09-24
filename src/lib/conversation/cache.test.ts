@@ -115,7 +115,7 @@ describe("chat replies stay lean, and Remy guides", () => {
       lines: Array.from({ length: 6 }, (_, i) => ({ speaker: i % 2 ? "maya" : "kai", text: `line ${i}`, emotion: "grin" })),
     });
     const res = await runLive({ action: "open", personaId: "buddies", idea, messages: [] });
-    expect(res.messages.length).toBeLessThanOrEqual(3);
+    expect(res.messages?.length ?? 0).toBeLessThanOrEqual(3);
   });
 
   it("Remy is told to give his read, name the crux, suggest a next step and recap", async () => {

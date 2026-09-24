@@ -388,6 +388,7 @@ ANTHROPIC_MODEL=claude-haiku-4-5               # optional: small jobs (default)
 ANTHROPIC_CONVERSATION_MODEL=claude-haiku-4-5  # optional: chats with buddies, Remy, the triplets (default)
 ANTHROPIC_RESEARCH_MODEL=claude-sonnet-5       # optional: the triplets' background research (default)
 ENABLE_WEB_RESEARCH=1                          # optional; enables real web search (1/true/yes/on)
+ANTHROPIC_WEB_SEARCH_TOOL=                     # optional; "dynamic" = slower filtered search (cites less)
 ```
 
 **Chats are cache-friendly.** The API keeps no memory between calls, so each
