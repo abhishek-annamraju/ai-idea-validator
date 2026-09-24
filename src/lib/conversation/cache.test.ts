@@ -98,3 +98,36 @@ describe("chats are cache-friendly", () => {
     expect(cachedPrefix(calls[1].messages).startsWith(cachedPrefix(calls[0].messages).slice(0, -1))).toBe(true);
   });
 });
+
+describe("chat replies stay lean, and Remy guides", () => {
+  it("the buddies skip thinking and have a tight cap; Remy keeps thinking with a bit more room", async () => {
+    completeJSON.mockReset().mockResolvedValue({ lines: [{ speaker: "kai", text: "Ha.", emotion: "laugh" }], referTo: "", stoppingPoint: false });
+    await runLive({ action: "open", personaId: "buddies", idea, messages: [] });
+    await runLive({ action: "open", personaId: "mentor", idea, messages: [] });
+    const [buddies, remy] = completeJSON.mock.calls.map((c) => c[0] as { thinking?: string; maxTokens: number });
+    expect(buddies).toMatchObject({ thinking: "off", maxTokens: 700 });
+    expect(remy.thinking).toBeUndefined();
+    expect(remy.maxTokens).toBe(900);
+  });
+
+  it("the buddies say at most three lines a turn", async () => {
+    completeJSON.mockReset().mockResolvedValue({
+      lines: Array.from({ length: 6 }, (_, i) => ({ speaker: i % 2 ? "maya" : "kai", text: `line ${i}`, emotion: "grin" })),
+    });
+    const res = await runLive({ action: "open", personaId: "buddies", idea, messages: [] });
+    expect(res.messages.length).toBeLessThanOrEqual(3);
+  });
+
+  it("Remy is told to give his read, name the crux, suggest a next step and recap", async () => {
+    completeJSON.mockReset().mockResolvedValue({ lines: [{ text: "Welcome.", emotion: "listen" }], referTo: "", stoppingPoint: false });
+    await runLive({ action: "open", personaId: "mentor", idea, messages: [] });
+    const call = completeJSON.mock.calls[0][0] as { system: string; messages: Anthropic.MessageParam[] };
+    expect(call.system).toMatch(/you GUIDE/);
+    expect(call.system).toMatch(/My read/);
+    expect(call.system).toMatch(/crux/);
+    expect(call.system).toMatch(/If I were you, I'd start with/);
+    expect(call.system).toMatch(/So far: …\. The open question is/);
+    expect(call.system).not.toMatch(/let the user find the insight/);
+    expect(JSON.stringify(call.messages)).toMatch(/give your first read/);
+  });
+});

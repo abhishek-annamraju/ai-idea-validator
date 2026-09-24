@@ -45,6 +45,15 @@ export function researchModel(): string {
   return process.env.ANTHROPIC_RESEARCH_MODEL?.trim() || "claude-sonnet-5";
 }
 
+/**
+ * Thinking off, on models that accept `{ type: "disabled" }`. Haiku 4.5 doesn't
+ * think unless asked; the newest Opus/Fable models reject "disabled", so they
+ * keep their default.
+ */
+export function thinkingParam(model: string, thinking: "off" | undefined): { thinking?: { type: "disabled" } } {
+  return thinking === "off" && /(sonnet-5|sonnet-4-6|opus-4-[78])/.test(model) ? { thinking: { type: "disabled" } } : {};
+}
+
 /** Models that take `output_config.effort` (Haiku 4.5 rejects it). */
 export function supportsEffort(model: string): boolean {
   return /(opus-4-[5-9]|opus-5|sonnet-4-6|sonnet-5|fable|mythos)/.test(model);
@@ -83,6 +92,8 @@ export async function completeText(opts: {
   effort?: Effort;
   /** Defaults to the everyday model. */
   model?: string;
+  /** "off": skip the model's thinking where that's allowed (chats that don't need it; thinking is billed as output). */
+  thinking?: "off";
 }): Promise<string | null> {
   const c = claude();
   if (!c) return null;
@@ -91,6 +102,7 @@ export async function completeText(opts: {
     max_tokens: opts.maxTokens ?? 1200,
     system: systemBlocks(opts.system),
     messages: opts.messages,
+    ...thinkingParam(opts.model ?? claudeModel(), opts.thinking),
   };
   try {
     const res = await c.messages.create({
@@ -131,6 +143,8 @@ export async function completeJSON<T>(opts: {
   effort?: Effort;
   /** Defaults to the everyday model. */
   model?: string;
+  /** "off": skip the model's thinking where that's allowed (chats that don't need it; thinking is billed as output). */
+  thinking?: "off";
 }): Promise<T | null> {
   const c = claude();
   if (!c) return null;
@@ -139,6 +153,7 @@ export async function completeJSON<T>(opts: {
     max_tokens: opts.maxTokens ?? 2000,
     system: systemBlocks(opts.system),
     messages: opts.messages,
+    ...thinkingParam(opts.model ?? claudeModel(), opts.thinking),
   };
   try {
     const res = await c.messages.parse({

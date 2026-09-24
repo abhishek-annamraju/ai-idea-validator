@@ -119,7 +119,8 @@ Last line: ONE short question asking whether the user wants to change, add or dr
     ],
     schema: Lines,
     model: conversationModel(),
-    maxTokens: 1500,
+    thinking: "off",
+    maxTokens: 800,
     effort: "low",
   });
   const lines = cleanLines(out?.lines, `${contextText(c)}\n${planText(plan)}`);
@@ -149,7 +150,8 @@ Do NOT say goodbye, and do NOT say they're starting or ask the user to wait: tha
     ],
     schema: MeetingReply,
     model: conversationModel(),
-    maxTokens: 1500,
+    thinking: "off",
+    maxTokens: 800,
     effort: "low",
   });
   const lines = cleanLines(out?.lines, `${contextText(c)}\n${planText(plan)}\n${userText}`).filter((l) => !/\?\s*$/.test(l.text));
@@ -437,7 +439,8 @@ export async function liveAsk(
     ],
     schema: Answer,
     model: conversationModel(),
-    maxTokens: 1200,
+    thinking: "off",
+    maxTokens: 700,
     effort: "low",
   });
   const corpus = [contextText(c), known, question, ...chat.map((l) => l.text)].join("\n");

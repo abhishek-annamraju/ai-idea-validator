@@ -58,3 +58,13 @@ describe("which model each call uses", () => {
     expect(researchModel()).toBe("claude-opus-5");
   });
 });
+
+describe("thinking off, only where the model accepts it", () => {
+  it("disables thinking on Sonnet 5 and leaves Haiku and the newest models alone", async () => {
+    const { thinkingParam } = await import("./claude");
+    expect(thinkingParam("claude-sonnet-5", "off")).toEqual({ thinking: { type: "disabled" } });
+    expect(thinkingParam("claude-haiku-4-5-20251001", "off")).toEqual({});
+    expect(thinkingParam("claude-opus-5-5", "off")).toEqual({});
+    expect(thinkingParam("claude-sonnet-5", undefined)).toEqual({});
+  });
+});

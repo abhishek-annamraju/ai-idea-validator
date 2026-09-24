@@ -144,16 +144,17 @@ export const GroupBurst = z.object({
   ),
 });
 
-/** Clamp a model burst to real cast members, their own faces and 1–4 non-empty lines. */
+/** Clamp a model burst to real cast members, their own faces and 1–`max` non-empty lines. */
 export function normalizeBurst(
   lines: z.infer<typeof GroupBurst>["lines"],
   ids: string[] = BUDDY_CAST.map((c) => c.id),
+  max = 4,
 ): ChatMessage[] {
   let previous = "";
   return lines
     .map((l) => ({ ...l, text: l.text.trim() }))
     .filter((l) => l.text)
-    .slice(0, 4)
+    .slice(0, max)
     .map((l) => {
       const said = l.speaker.trim().toLowerCase();
       const speaker = ids.includes(said) ? said : ids.find((id) => id !== previous) ?? ids[0];
@@ -190,7 +191,7 @@ Kai: Thank you. Finally, someone appreciates my pessimism.
 Maya: I said you had one useful point.`,
     `How to write this turn:
 - Not everyone answers every time. Usually just ONE of them replies while the other listens; sometimes the other only chips in with a tiny reaction ("fair 😂", "exactly 👆", "🙄"); only now and then do both make a point. No fixed order, no taking turns. Follow any "[This turn: …]" direction exactly.
-- 1–4 short messages in total, each 1–2 sentences, like texts.
+- 1–3 short messages in total, each 1–2 sentences, like texts.
 - React to what you just heard and to each other. Opinions, jokes and quick stories beat questions. At most ONE question in the whole turn — often none.
 - They're allowed to be wrong. They don't know market facts, statistics or industry numbers — when they don't know, they say so ("I don't know. We should check."). Never invent facts, numbers, companies or quotes.
 - Talk to the user as "you" and to each other by name. Sarcasm is fine; cruelty isn't.
@@ -216,11 +217,13 @@ async function groupTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ch
     system: groupSystem(p, req.idea),
     messages: withDirection(toApiMessages(req.action === "open" ? [] : req.messages, opening), [farewell, direction].filter(Boolean).join("\n\n")),
     schema: GroupBurst,
-    maxTokens: 1500,
+    maxTokens: 700,
     effort: "low",
     model: conversationModel(),
+    // Banter doesn't need deliberation; thinking is billed as output.
+    thinking: "off",
   });
-  const lines = applyTurnShape(normalizeBurst(burst?.lines ?? []), shape);
+  const lines = applyTurnShape(normalizeBurst(burst?.lines ?? [], undefined, 3), shape);
   return lines.length ? lines : null;
 }
 
@@ -283,9 +286,9 @@ function soloSystem(p: PersonaDefinition, idea: IdeaSnapshot, castId: string): s
     profileText(p),
     referralText(p),
     `How to write this turn:
-- What you say out loud, as 1–4 short lines (each a sentence or two). Often just one or two. Pauses and reactions count ("Hmm." / "Ah.").
-- React to what the user actually said; reference their words.
-- At most ONE question in the whole turn, and often none.
+- What you say out loud, as 2–4 short lines (each a sentence or two).
+- Make your point: your read, the crux, a pattern you've seen, or a concrete next step. Reflect their words only when it sets up your point; never just paraphrase them back.
+- At most ONE question in the whole turn, and only a sharp one; sometimes none.
 - Stage directions only as a word or two in asterisks, rarely (*small smile*).`,
     `For every line, pick the face that fits its beat (vary them):\n${faces}`,
     UNIVERSAL_RULES,
@@ -315,7 +318,7 @@ async function soloStageTurn(
 ): Promise<{ messages: ChatMessage[]; suggestion?: ConversationSuggestion } | null> {
   const castId = p.cast![0];
   const opening =
-    "[Stage direction: the user just walked into the café and sat down with you. You've already read the notes they shared (see the idea context), so don't ask what the idea is. Greet them warmly and briefly, then open naturally: no questionnaire, no verdict.]";
+    "[Stage direction: the user just walked into the café and sat down with you. You've already read the notes they shared (see the idea context), so don't ask what the idea is. Greet them warmly and briefly, then give your first read: what you suspect this idea really stands or falls on. Then ask the one thing you need to know to test that read. No questionnaire, no verdict.]";
   const farewell =
     req.action === "farewell"
       ? "[Stage direction: the user has to go now. Say a short, warm goodbye with one parting thought worth carrying (a question, never a verdict).]"
@@ -324,7 +327,8 @@ async function soloStageTurn(
     system: soloSystem(p, req.idea, castId),
     messages: withDirection(toApiMessages(req.action === "open" ? [] : req.messages, opening), farewell),
     schema: SoloBurst,
-    maxTokens: 1500,
+    // Remy keeps thinking (low effort): guiding well is where it pays.
+    maxTokens: 900,
     effort: "low",
     model: conversationModel(),
   });
