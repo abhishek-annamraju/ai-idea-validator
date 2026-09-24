@@ -1,4 +1,4 @@
-import { databaseUrl, db } from "../auth/db";
+import { createIfMissing, databaseUrl, db } from "../auth/db";
 import { currentUsageContext, type UsageContext } from "./context";
 
 /**
@@ -24,7 +24,9 @@ let tableReady: Promise<void> | null = null;
 /** The usage table, created on first use. */
 export async function usageTable() {
   const q = await db();
-  tableReady ??= q(`
+  tableReady ??= createIfMissing(
+    q,
+    `
     create table if not exists usage_events (
       id bigserial primary key,
       at timestamptz not null default now(),
@@ -45,8 +47,9 @@ export async function usageTable() {
       cache_write_tokens integer not null default 0,
       web_searches integer not null default 0,
       audio_seconds real not null default 0
-    )`)
-    .then(() => q("create index if not exists usage_events_at on usage_events (at)"))
+    )`,
+  )
+    .then(() => createIfMissing(q, "create index if not exists usage_events_at on usage_events (at)"))
     .then(
     () => undefined,
     (err) => {

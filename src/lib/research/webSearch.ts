@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { claude, claudeAvailable, claudeModel } from "../ai/claude";
+import { claude, claudeAvailable, researchModel } from "../ai/claude";
 import type { Source } from "../types";
 import { recordClaude } from "../usage/record";
 
@@ -39,10 +39,7 @@ export function webSearchTool(model: string, maxUses: number): Anthropic.ToolUni
     : { type: "web_search_20250305", name: "web_search", max_uses: maxUses };
 }
 
-/** Models that take `output_config.effort`. */
-export function supportsEffort(model: string): boolean {
-  return /(opus-4-[5-9]|opus-5|sonnet-4-6|sonnet-5|fable|mythos)/.test(model);
-}
+export { supportsEffort } from "../ai/claude";
 
 /** A failed web search call, in plain words (for the board and the logs; never contains user text). */
 export function describeSearchError(err: unknown): string {
@@ -73,17 +70,17 @@ export async function runResearch(query: string, depth: "quick" | "deep"): Promi
   }
 
   const tools: Anthropic.ToolUnion[] = [
-    webSearchTool(claudeModel(), depth === "deep" ? 5 : 2),
+    webSearchTool(researchModel(), depth === "deep" ? 5 : 2),
   ];
   try {
     const messages: Anthropic.MessageParam[] = [{ role: "user", content: query }];
-    let res = await c.messages.create({ model: claudeModel(), max_tokens: 4000, system: SYSTEM, tools, messages });
-    await recordClaude(res, claudeModel());
+    let res = await c.messages.create({ model: researchModel(), max_tokens: 4000, system: SYSTEM, tools, messages });
+    await recordClaude(res, researchModel());
     // Long server-tool turns can pause; resume a couple of times.
     for (let i = 0; i < 2 && res.stop_reason === "pause_turn"; i++) {
       messages.push({ role: "assistant", content: res.content });
-      res = await c.messages.create({ model: claudeModel(), max_tokens: 4000, system: SYSTEM, tools, messages });
-      await recordClaude(res, claudeModel());
+      res = await c.messages.create({ model: researchModel(), max_tokens: 4000, system: SYSTEM, tools, messages });
+      await recordClaude(res, researchModel());
     }
     if (res.stop_reason === "refusal") {
       return unavailable(query, "The research request was declined; nothing has been assumed.");

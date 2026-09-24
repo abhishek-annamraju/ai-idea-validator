@@ -384,7 +384,8 @@ present. To enable it, copy `.env.example` to `.env.local` and set:
 
 ```
 ANTHROPIC_API_KEY=sk-ant-...
-ANTHROPIC_MODEL=claude-sonnet-5   # optional
+ANTHROPIC_MODEL=claude-haiku-4-5          # optional: chats and small jobs (default)
+ANTHROPIC_RESEARCH_MODEL=claude-sonnet-5  # optional: the triplets' background research (default)
 ENABLE_WEB_RESEARCH=1             # optional; enables real web search (1/true/yes/on)
 ```
 

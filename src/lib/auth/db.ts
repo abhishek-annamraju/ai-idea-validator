@@ -29,13 +29,29 @@ async function connect(url: string): Promise<Query> {
 
 let schema: Promise<void> | null = null;
 
+/**
+ * Run a `create … if not exists`. Two server instances starting together can
+ * race on it and Postgres then reports the loser as a duplicate: that just
+ * means the table (or index) is there now, which is what we wanted.
+ */
+export async function createIfMissing(q: Query, ddl: string): Promise<void> {
+  try {
+    await q(ddl);
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code !== "23505" && code !== "42P07" && code !== "42710") throw err;
+  }
+}
+
 /** The query function, with the schema in place (created on first use). */
 export async function db(): Promise<Query> {
   const url = databaseUrl();
   if (!url) throw new Error("No database configured (connect Neon in Vercel, or set DATABASE_URL).");
   query ??= await connect(url);
   const q = query;
-  schema ??= q(`
+  schema ??= createIfMissing(
+    q,
+    `
     create table if not exists app_users (
       id serial primary key,
       username text not null unique,
@@ -46,7 +62,8 @@ export async function db(): Promise<Query> {
       locked_until timestamptz,
       created_at timestamptz not null default now(),
       last_login_at timestamptz
-    )`).then(
+    )`,
+  ).then(
     () => undefined,
     (err) => {
       schema = null; // try again next time

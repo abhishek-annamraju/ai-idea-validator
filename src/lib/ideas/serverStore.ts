@@ -1,4 +1,4 @@
-import { db, type Query } from "../auth/db";
+import { createIfMissing, db, type Query } from "../auth/db";
 
 /**
  * Each person's ideas, in Postgres (Neon). An idea is stored whole (its
@@ -25,19 +25,25 @@ let ready: Promise<void> | null = null;
 
 async function tables(): Promise<Query> {
   const q = await db();
-  ready ??= q(`create table if not exists app_ideas (
+  ready ??= createIfMissing(
+    q,
+    `create table if not exists app_ideas (
       user_id integer not null,
       idea_id text not null,
       data jsonb not null,
       updated_at timestamptz not null default now(),
       primary key (user_id, idea_id)
-    )`)
+    )`,
+  )
     .then(() =>
-      q(`create table if not exists app_idea_order (
+      createIfMissing(
+        q,
+        `create table if not exists app_idea_order (
         user_id integer primary key,
         idea_order jsonb not null default '[]',
         updated_at timestamptz not null default now()
-      )`),
+      )`,
+      ),
     )
     .then(
       () => undefined,

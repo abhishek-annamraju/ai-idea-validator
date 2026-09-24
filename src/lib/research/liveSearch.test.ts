@@ -5,7 +5,9 @@ const create = vi.fn();
 vi.mock("../ai/claude", () => ({
   claude: () => ({ messages: { create } }),
   claudeAvailable: () => true,
-  claudeModel: () => "claude-sonnet-5",
+  claudeModel: () => "claude-haiku-4-5",
+  researchModel: () => "claude-sonnet-5",
+  supportsEffort: (m: string) => /sonnet-5/.test(m),
   completeJSON: vi.fn(),
 }));
 
@@ -55,6 +57,9 @@ describe("the live search worker", () => {
     expect(out?.queries).toEqual(["RFP drafting tools"]);
     // Its own time budget, no retries (so it can't overrun the route's limit).
     expect(create.mock.calls[0][1]).toMatchObject({ maxRetries: 0 });
+    // Background research runs on the research model, with effort and the newer web search.
+    expect(create.mock.calls[0][0].model).toBe("claude-sonnet-5");
+    expect(create.mock.calls[0][0].output_config).toEqual({ effort: "low" });
     expect(create.mock.calls[0][0].tools[0].type).toBe("web_search_20260209");
   });
 

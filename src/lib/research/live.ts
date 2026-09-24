@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod/v4";
-import { claude, claudeAvailable, claudeModel, completeJSON } from "../ai/claude";
+import { claude, claudeAvailable, completeJSON, researchModel, supportsEffort } from "../ai/claude";
 import { contextText } from "./context";
 import type { DraftFinding, MissionOutput } from "./director";
 import { PLAN_QUESTION, type DraftLine, type TeamAnswer } from "./fallback";
@@ -8,7 +8,7 @@ import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, TRIPLET_DYNAMIC, isResear
 import { lineIsGrounded, quoteSupported, unsupportedNumbers } from "./grounding";
 import { CAST_BY_ID, hasFace, inferFace } from "../buddies";
 import type { ResearchContext, ResearchMission } from "./types";
-import { describeSearchError, researchEnabled, supportsEffort, webSearchTool } from "./webSearch";
+import { describeSearchError, researchEnabled, webSearchTool } from "./webSearch";
 import { recordClaude } from "../usage/record";
 
 /**
@@ -191,7 +191,7 @@ export async function liveMissionSearch(
 ): Promise<SearchNotes | null> {
   const client = claude();
   if (!client || !researchEnabled()) return null;
-  const model = claudeModel();
+  const model = researchModel();
   const system = `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}\n\nWHAT THE TEAM HAS FOUND SO FAR (don't repeat it; build on it or challenge it):\n${
     teamSoFar.map((f) => `- [${f.researcherId}] ${f.statement}`).join("\n") || "- (nothing yet)"
   }`;
@@ -357,6 +357,8 @@ export async function liveMissionExtract(
     schema: MissionSchema,
     maxTokens: 4000,
     effort: "medium",
+    // Background research is the one place the stronger model earns its price.
+    model: researchModel(),
   });
   if (!out) return null;
   const findings: DraftFinding[] = out.findings.map((f) => {

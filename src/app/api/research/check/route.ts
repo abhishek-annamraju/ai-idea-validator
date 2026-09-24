@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { claude, claudeAvailable, claudeModel } from "@/lib/ai/claude";
+import { claude, claudeAvailable, claudeModel, researchModel } from "@/lib/ai/claude";
 import { describeSearchError, supportsEffort, webResearchFlag, webSearchTool } from "@/lib/research/webSearch";
 import { recordClaude } from "@/lib/usage/record";
 import { withUsage } from "@/lib/usage/context";
@@ -21,11 +21,12 @@ export function GET(req: NextRequest) {
 }
 
 async function check(req: NextRequest) {
-  const model = claudeModel();
+  const model = researchModel();
   const config = {
     anthropicApiKey: claudeAvailable() ? "set" : "missing",
     enableWebResearch: webResearchFlag() ? "on" : `off (ENABLE_WEB_RESEARCH is ${process.env.ENABLE_WEB_RESEARCH === undefined ? "not set" : "set but not 1/true"})`,
-    model,
+    model: claudeModel(),
+    researchModel: model,
     webSearchTool: (webSearchTool(model, 1) as { type: string }).type,
     // For login and usage stats: which variable the database connection comes from (never its value).
     database: databaseConfig() ? `connected via ${databaseConfig()!.from}` : "not configured",

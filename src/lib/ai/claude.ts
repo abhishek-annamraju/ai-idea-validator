@@ -26,8 +26,23 @@ export function claude(): Anthropic | null {
   return client;
 }
 
+/**
+ * Two models: an everyday one for conversations and small jobs (the buddies,
+ * Remy, talking with the triplets, idea capture, Nex, phone texts), and a
+ * stronger one only for the triplets' background research (web search and
+ * turning sources into findings), where accuracy matters most.
+ */
 export function claudeModel(): string {
-  return process.env.ANTHROPIC_MODEL || "claude-sonnet-5";
+  return process.env.ANTHROPIC_MODEL?.trim() || "claude-haiku-4-5";
+}
+
+export function researchModel(): string {
+  return process.env.ANTHROPIC_RESEARCH_MODEL?.trim() || "claude-sonnet-5";
+}
+
+/** Models that take `output_config.effort` (Haiku 4.5 rejects it). */
+export function supportsEffort(model: string): boolean {
+  return /(opus-4-[5-9]|opus-5|sonnet-4-6|sonnet-5|fable|mythos)/.test(model);
 }
 
 /** System prompt as a cacheable block: it's stable for a whole conversation. */
@@ -61,11 +76,13 @@ export async function completeText(opts: {
   messages: Anthropic.MessageParam[];
   maxTokens?: number;
   effort?: Effort;
+  /** Defaults to the everyday model. */
+  model?: string;
 }): Promise<string | null> {
   const c = claude();
   if (!c) return null;
   const base = {
-    model: claudeModel(),
+    model: opts.model ?? claudeModel(),
     max_tokens: opts.maxTokens ?? 1200,
     system: systemBlocks(opts.system),
     messages: opts.messages,
@@ -73,7 +90,7 @@ export async function completeText(opts: {
   try {
     const res = await c.messages.create({
       ...base,
-      ...(opts.effort ? { output_config: { effort: opts.effort } } : {}),
+      ...(opts.effort && supportsEffort(base.model) ? { output_config: { effort: opts.effort } } : {}),
     });
     await recordClaude(res, base.model);
     if (res.stop_reason === "refusal") return null;
@@ -107,11 +124,13 @@ export async function completeJSON<T>(opts: {
   schema: z.ZodType<T>;
   maxTokens?: number;
   effort?: Effort;
+  /** Defaults to the everyday model. */
+  model?: string;
 }): Promise<T | null> {
   const c = claude();
   if (!c) return null;
   const base = {
-    model: claudeModel(),
+    model: opts.model ?? claudeModel(),
     max_tokens: opts.maxTokens ?? 2000,
     system: systemBlocks(opts.system),
     messages: opts.messages,
@@ -121,7 +140,7 @@ export async function completeJSON<T>(opts: {
       ...base,
       output_config: {
         format: zodOutputFormat(opts.schema),
-        ...(opts.effort ? { effort: opts.effort } : {}),
+        ...(opts.effort && supportsEffort(base.model) ? { effort: opts.effort } : {}),
       },
     });
     await recordClaude(res, base.model);
