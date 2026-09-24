@@ -18,8 +18,10 @@ export interface DraftLine {
   emotion?: string;
 }
 
+/** The idea's fields can carry emoji and **bold** from the chat; quoted snippets are plain text. */
+const plain = (t: string) => t.replace(/\*\*|__/g, "").replace(/\p{Extended_Pictographic}\uFE0F?/gu, "");
 const short = (t: string, n = 70) => {
-  const x = t.replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "");
+  const x = plain(t).replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "");
   return x.length > n ? `${x.slice(0, n - 1).trim()}…` : x;
 };
 const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
@@ -243,16 +245,20 @@ function contextCorpus(c: ResearchContext): string {
   ].join(" \n ");
 }
 
-export function runMissionOffline(session: ResearchSession, m: ResearchMission): MissionOutput {
+/**
+ * The team's reasoning without the live engine. `why` says why the outside world
+ * wasn't reached this time (default: live web research is off).
+ */
+export function runMissionOffline(session: ResearchSession, m: ResearchMission, why?: string): MissionOutput {
   const c = session.context;
-  return m.step === 0 ? signalScan(c) : ownMission(session, m);
+  return m.step === 0 ? signalScan(c, why) : ownMission(session, m);
 }
 
-function signalScan(c: ResearchContext): MissionOutput {
+function signalScan(c: ResearchContext, why = "live web research is off, so nobody has looked beyond your notes"): MissionOutput {
   const findings: DraftFinding[] = [
     {
       researcherId: "problem",
-      statement: "We can't yet say who's talking about this in the wider world: live web research is off, so nobody has looked beyond your notes.",
+      statement: `We can't yet say who's talking about this in the wider world: ${why}.`,
       kind: "unknown",
       provenance: "unknown",
       polarity: "neutral",

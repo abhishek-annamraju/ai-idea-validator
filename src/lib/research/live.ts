@@ -364,8 +364,11 @@ export async function liveMissionExtract(
       },
     ],
     schema: MissionSchema,
-    maxTokens: 4000,
+    // Thinking off: with it, thinking + the JSON ran past the token limit (cut-off JSON) and
+    // near the route's 60 s limit. The judgement is in the prompt; the search did the digging.
+    maxTokens: 8000,
     effort: "medium",
+    thinking: "off",
     // Background research is the one place the stronger model earns its price.
     model: researchModel(),
   });

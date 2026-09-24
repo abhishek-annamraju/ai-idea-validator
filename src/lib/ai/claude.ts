@@ -76,7 +76,10 @@ function logFailure(where: string, err: unknown) {
   if (err instanceof Anthropic.APIError) {
     console.warn(`[claude] ${where} failed: ${err.status ?? "?"} ${err.name}`);
   } else {
-    console.warn(`[claude] ${where} failed: ${(err as Error)?.name ?? "unknown error"}`);
+    // e.g. "Failed to parse structured output: …" when the reply was cut off. Only the first
+    // bit of the message, so no model output or user text spills into the logs.
+    const msg = String((err as Error)?.message ?? "").slice(0, 80);
+    console.warn(`[claude] ${where} failed: ${(err as Error)?.name ?? "unknown error"}${msg ? ` (${msg})` : ""}`);
   }
 }
 

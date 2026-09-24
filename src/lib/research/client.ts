@@ -125,8 +125,19 @@ export async function runMission(session: ResearchSession, mission: ResearchMiss
       if (!search) search = { notes: "", sources: [], queries: [], consulted: [], failed: searchIssue };
       if (!searchIssue && !search.sources.length) searchIssue = "the web search found nothing it could cite";
     }
-    const res = await post<{ output: MissionOutput | null }>({ action: "mission_extract", context, mission, search, teamSoFar: teamSoFar(session) }, tagOf(session));
+    const extract = () =>
+      post<{ output: MissionOutput | null }>({ action: "mission_extract", context, mission, search, teamSoFar: teamSoFar(session) }, tagOf(session));
+    // The write-up is its own request: if it fails, one more try (the search results are still here).
+    let res = await extract();
+    if (!res?.output) res = await extract();
     if (res?.output) return { ...res.output, searchIssue };
+    if (web) {
+      // The live engine is on but the write-up didn't come back: say that, not "web research is off".
+      const why = search?.sources.length
+        ? "the search found sources, but writing up the findings failed this time"
+        : `the web search didn't give us anything to work from (${searchIssue ?? "no answer"})`;
+      return { ...runMissionOffline(session, mission, why), searchIssue: why };
+    }
   }
   // Offline, the team still takes a moment per mission so progress reads as work, not a flash.
   await sleep(mission.step === 0 ? 7000 : mission.origin === "user" ? 5000 : 3600 + Math.random() * 1400);

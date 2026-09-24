@@ -422,3 +422,18 @@ describe("retrying the signal scan", () => {
     expect(retrySignalScan(going)).toBe(going);
   });
 });
+
+describe("the offline signal scan when the live one fails", () => {
+  it("says why the outside world wasn't reached, and quotes the idea as plain text", () => {
+    const i = idea();
+    i.structure.users = "🏢 This could help **procurement teams and operations staff** at companies";
+    const s = startResearch(createSession(i), []);
+    const scan = nextMission(s)!;
+    const out = runMissionOffline(s, scan, "the search found sources, but writing up the findings failed this time");
+    const text = out.findings.map((f) => f.statement).join("\n");
+    expect(text).toMatch(/writing up the findings failed/);
+    expect(text).not.toMatch(/web research is off/);
+    expect(text).not.toMatch(/\*\*|🏢/);
+    expect(runMissionOffline(s, scan).findings[0].statement).toMatch(/web research is off/);
+  });
+});
