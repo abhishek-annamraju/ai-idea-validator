@@ -227,4 +227,6 @@ export interface ResearchSession {
   webResearch: boolean;
   /** Top 6 have been announced. */
   topAnnounced: boolean;
+  /** You asked them to stop for your questions: no new missions start until you resume. */
+  paused?: boolean;
 }

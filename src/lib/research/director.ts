@@ -263,7 +263,7 @@ export function startResearch(session: ResearchSession, priorities: string[], sk
 }
 
 export function nextMission(session: ResearchSession): ResearchMission | undefined {
-  if (session.status !== "researching") return undefined;
+  if (session.status !== "researching" || session.paused) return undefined;
   // Step 0 first, then your questions, then everything else in plan order.
   return [...session.missions]
     .filter((m) => m.status === "pending")
@@ -282,6 +282,44 @@ export function markMissionRunning(session: ResearchSession, missionId: string):
     events: [...session.events, event("RESEARCH_MISSION_STARTED", `${who}: ${m.title}`, { missionId, researcherId: m.researcherIds[0] })],
     updatedAt: now(),
   };
+}
+
+/** "Pause your research, I have some queries": nothing new starts until you resume. */
+export function pauseResearch(s: ResearchSession): ResearchSession {
+  if (s.paused || s.status !== "researching") return s;
+  return { ...s, paused: true, events: [...s.events, event("RESEARCH_PROGRESS", "You paused the research to ask questions.")], updatedAt: now() };
+}
+
+export function resumeResearch(s: ResearchSession): ResearchSession {
+  if (!s.paused) return s;
+  return { ...s, paused: false, events: [...s.events, event("RESEARCH_PROGRESS", "The team picked the research back up.")], updatedAt: now() };
+}
+
+/**
+ * Roughly how long until they're done, from how long their missions have
+ * actually taken so far (per unit of mission weight). Before any mission has
+ * finished it uses `fallbackPerWeightMs`, which depends on the engine (live web
+ * search is much slower than reasoning alone). Null when there's nothing left.
+ */
+export function estimateRemainingMs(s: ResearchSession, fallbackPerWeightMs: number, at = now()): number | null {
+  if (s.status !== "researching") return null;
+  const done = s.missions.filter((m) => m.status === "done" && m.startedAt != null && m.doneAt != null);
+  const doneWeight = done.reduce((n, m) => n + m.weight, 0);
+  const perWeight = doneWeight ? done.reduce((n, m) => n + (m.doneAt! - m.startedAt!), 0) / doneWeight : fallbackPerWeightMs;
+  const pending = s.missions.filter((m) => m.status === "pending").reduce((n, m) => n + m.weight, 0);
+  const running = s.missions
+    .filter((m) => m.status === "running")
+    .reduce((n, m) => n + Math.max(perWeight * m.weight * 0.15, perWeight * m.weight - (at - (m.startedAt ?? at))), 0);
+  if (!pending && !running) return null;
+  return pending * perWeight + running;
+}
+
+/** "About 4 min left", in words. */
+export function formatRemaining(ms: number | null): string {
+  if (ms === null) return "Finishing up…";
+  if (ms < 60_000) return "Less than a minute left";
+  const min = Math.round(ms / 60_000);
+  return min >= 60 ? `About ${Math.round(min / 60)} h left` : `About ${min} min left`;
 }
 
 /** A reload mid-mission leaves it "running": put it back in the queue. */
@@ -628,6 +666,7 @@ export function progress(s: ResearchSession): ResearchProgress {
   const scanDone = s.missions.some((m) => m.step === 0 && m.status === "done");
   let milestone: string;
   if (s.status === "complete") milestone = `Investigation complete: ${meaningfulFindings(s).length} meaningful findings.`;
+  else if (s.paused) milestone = running ? `Paused for your questions (${RESEARCHER_BY_ID[running.researcherIds[0]].name} is finishing what's in her hands).` : "Paused for your questions.";
   else if (!scanDone) milestone = signalsCovered.length ? "Scout signal emerging…" : "The team is scanning for signal together…";
   else if (s.contradictions.length && pct >= 80) milestone = "The team is reconciling conflicting evidence…";
   else if (running) milestone = `${running.researcherIds.length > 1 ? "The team" : RESEARCHER_BY_ID[running.researcherIds[0]].name}: ${running.title}`;

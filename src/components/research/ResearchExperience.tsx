@@ -21,9 +21,13 @@ import {
   continueResearch,
   createSession,
   domainStatus,
-  investigateRabbitHole,
   droppablePlan,
+  estimateRemainingMs,
+  formatRemaining,
+  investigateRabbitHole,
   meaningfulFindings,
+  pauseResearch,
+  resumeResearch,
   planResearch,
   plural,
   postponeRabbitHole,
@@ -34,6 +38,7 @@ import {
 import { askTeam, openMeeting, replyInMeeting, researchCapabilities, type Capabilities } from "@/lib/research/client";
 import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, type ResearcherId } from "@/lib/research/team";
 import type { ResearchSession, TeamLine } from "@/lib/research/types";
+import { PAUSE_LINE, RESUME_LINE, type DraftLine } from "@/lib/research/fallback";
 import type { ChatMessage, Idea } from "@/lib/types";
 
 /**
@@ -57,6 +62,61 @@ const office = getPersona("researcher")!.environment;
 function officeBeat(text: string): number {
   if (prefersReducedMotion()) return 0;
   return Math.min(8000, speakDuration(text) + 1400);
+}
+
+/** Before any mission has finished: a first guess per unit of work, by engine (web search is slow). */
+function firstGuessPerWeight(caps: Capabilities | null, s: ResearchSession): number {
+  if (caps?.live && caps.web) return 35_000;
+  if (caps?.live) return 10_000;
+  return s.webResearch ? 35_000 : 3_500;
+}
+
+/** "About 3 min left", kept fresh while you watch. */
+function useEta(session: ResearchSession, caps: Capabilities | null): string | null {
+  const [at, setAt] = useState(() => Date.now());
+  const active = session.status === "researching" && !session.paused;
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => setAt(Date.now()), 5000);
+    return () => clearInterval(t);
+  }, [active]);
+  if (session.status !== "researching") return null;
+  if (session.paused) return "Paused";
+  return formatRemaining(estimateRemainingMs(session, firstGuessPerWeight(caps, session), at));
+}
+
+/** "Pause your research, I have some queries" — and back to work when you're done. */
+function usePause(idea: Idea, session: ResearchSession) {
+  const update = useIdeaStore((s) => s.updateResearch);
+  const say = (s: ResearchSession, l: DraftLine): ResearchSession => ({
+    ...s,
+    chat: [...s.chat, { id: uid("tl"), speaker: l.speaker, text: l.text, emotion: l.emotion, createdAt: now() }],
+  });
+  return {
+    pause() {
+      update(idea.id, session.id, (s) => say(pauseResearch(s), PAUSE_LINE));
+      // Up to the table, where they're listening, with the composer ready.
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      setTimeout(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message to the Research Triplets"]')?.focus({ preventScroll: true }), 400);
+    },
+    resume() {
+      update(idea.id, session.id, (s) => say(resumeResearch(s), RESUME_LINE));
+    },
+  };
+}
+
+function PauseButton({ idea, session, className = "" }: { idea: Idea; session: ResearchSession; className?: string }) {
+  const { pause, resume } = usePause(idea, session);
+  if (session.status !== "researching") return null;
+  return session.paused ? (
+    <button onClick={resume} className={`btn-primary !py-1.5 text-sm ${className}`}>
+      ▶ Resume research
+    </button>
+  ) : (
+    <button onClick={pause} className={`btn-ghost !py-1.5 text-sm ${className}`}>
+      ⏸ Pause your research, I have some queries
+    </button>
+  );
 }
 
 export function ResearchExperience({ idea }: { idea: Idea }) {
@@ -158,6 +218,17 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
   }, [pending]);
 
   const revealing = shown < lines.length;
+  // Once they've said their goodbyes and got going, take you down to what they're doing.
+  const startedHere = useRef(false);
+  useEffect(() => {
+    if (!startedHere.current || revealing || session.status !== "researching") return;
+    startedHere.current = false;
+    const t = setTimeout(
+      () => document.getElementById("board")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" }),
+      prefersReducedMotion() ? 0 : 900,
+    );
+    return () => clearTimeout(t);
+  }, [revealing, session.status]);
   // Coming back while they work (or after they've finished): they look up and say hi.
   const [welcome] = useState(() => (lines.length && session.status !== "meeting" ? { at: lines.length, line: welcomeBack(session) } : null));
   const said = lines.slice(0, shown).map(toStage);
@@ -165,6 +236,7 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
 
   async function brief(text: string) {
     if (awaiting || briefed) return;
+    startedHere.current = true;
     add("meeting", [{ speaker: "user", text: text.trim() || "Nothing specific. Go ahead." }]);
     setShown((n) => Math.max(n, lines.length));
     setInput("");
@@ -230,7 +302,7 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
       {/* Always within reach */}
       <div className="sticky bottom-0 z-30 -mx-4 px-4 pb-3 pt-3 sm:-mx-8 sm:px-8">
         <div className="rounded-2xl border border-stone bg-paper/95 p-3 shadow-lift backdrop-blur">
-          {!inMeeting && !revealing && <WhileTheyWork idea={idea} session={session} />}
+          {!inMeeting && !revealing && <WhileTheyWork idea={idea} session={session} caps={caps} />}
           {waitingForBrief && (
             <p className="px-2 pb-1 text-sm font-medium text-ink">Anything you&apos;d change, add or drop? Or let them get started.</p>
           )}
@@ -250,7 +322,9 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
                 ? "e.g. Also check whether restaurant owners would actually pay for this. Skip what's been tried before…"
                 : awaiting
                   ? "They're looking through their notes…"
-                  : "Ask Naya, Aarini & Vera anything, or tell them what to check…"
+                  : session.paused
+                    ? "The research is paused. Ask them anything…"
+                    : "Ask Naya, Aarini & Vera anything, or tell them what to check…"
             }
             disabled={inMeeting && !waitingForBrief && !briefed}
             className="w-full resize-none bg-transparent p-2 text-ink outline-none placeholder:text-navy/40 disabled:opacity-60"
@@ -344,8 +418,9 @@ function planLabel(m: ReturnType<typeof planResearch>[number]): string {
 }
 
 /** Once they've started: it runs in the background, so you're free to go (always in view, on the composer). */
-function WhileTheyWork({ idea, session }: { idea: Idea; session: ResearchSession }) {
+function WhileTheyWork({ idea, session, caps }: { idea: Idea; session: ResearchSession; caps: Capabilities | null }) {
   const p = progress(session);
+  const eta = useEta(session, caps);
   if (session.status === "complete") {
     return (
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-moss-soft/80 px-3 py-2 text-sm">
@@ -356,14 +431,25 @@ function WhileTheyWork({ idea, session }: { idea: Idea; session: ResearchSession
       </div>
     );
   }
+  if (session.paused) {
+    return (
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-soft/80 px-3 py-2 text-sm">
+        <span className="text-ink">
+          <span aria-hidden>⏸ </span>
+          <span className="font-medium">Research paused</span> <span className="text-navy/65">· ask them anything, then pick it back up</span>
+        </span>
+        <PauseButton idea={idea} session={session} />
+      </div>
+    );
+  }
   return (
     <div className="mb-2 rounded-xl bg-warmbg/80 px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
         <p className="text-ink">
           <span aria-hidden className="mr-1 inline-block animate-pulse">🔎</span>
-          <span className="font-medium">Researching in the background</span> <span className="text-navy/60">· {p.pct}%</span>
+          <span className="font-medium">Researching in the background</span> <span className="text-navy/60">· {p.pct}% · ⏱ {eta}</span>
         </p>
-        <span className="flex gap-3 text-xs font-medium">
+        <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium">
           <a href="#board" className="text-navy/70 underline-offset-2 hover:underline">
             Watch the board ↓
           </a>
@@ -453,6 +539,7 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
   const scanFindings = session.findings.filter((f) => session.missions.find((m) => m.id === f.missionId)?.step === 0);
   const scanMission = session.missions.find((m) => m.step === 0);
   const noWeb = caps ? !caps.web : !session.webResearch;
+  const eta = useEta(session, caps);
 
   return (
     <div id="board" className="mt-5 scroll-mt-4 space-y-6">
@@ -472,20 +559,29 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
             </div>
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wider text-navy/55">
-                {complete ? "Investigation complete" : "Investigating"}
+                {complete ? "Investigation complete" : session.paused ? "Paused" : "Investigating"}
               </p>
               <p aria-live="polite" className="font-medium text-ink">
                 {p.milestone}
               </p>
             </div>
           </div>
-          <span className="chip bg-warmbg text-navy/70">
-            {p.missionsDone} of {p.missionsTotal} lines of inquiry · {plural(meaningfulFindings(session).length, "finding")}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {eta && !session.paused && <span className="chip bg-indigo-soft text-indigo-deep">⏱ {eta}</span>}
+            <span className="chip bg-warmbg text-navy/70">
+              {p.missionsDone} of {p.missionsTotal} lines of inquiry · {plural(meaningfulFindings(session).length, "finding")}
+            </span>
+          </div>
         </div>
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-stone/60" role="progressbar" aria-valuenow={p.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Investigation progress">
           <div className="h-full rounded-full bg-gradient-to-r from-coral via-indigo to-teal transition-[width] duration-700" style={{ width: `${Math.max(p.pct, 4)}%` }} />
         </div>
+        {!complete && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <PauseButton idea={idea} session={session} />
+            {session.paused && <span className="text-xs text-navy/60">Ask them anything up top; nothing new starts until you resume.</span>}
+          </div>
+        )}
         {noWeb && (
           <p className="mt-3 rounded-xl bg-amber-soft/70 px-3 py-2 text-xs text-[#7A5418]">
             🔌 Live web research isn&apos;t switched on, so the team is working only from what you&apos;ve told them. Nothing here comes from the outside world unless it shows a source; what they can&apos;t check stays an open question.

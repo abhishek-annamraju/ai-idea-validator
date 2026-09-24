@@ -268,7 +268,14 @@ Then:
    that plan item (`planFeedback`, `startResearch(…, skip)`). Then they tell
    you it takes a while and that you don't have to wait: go anywhere in the
    app, and they'll text you. Come back and they look up and say hi, with the
-   board below; there's no second knock at the door.
+   board below; there's no second knock at the door. If you stay, the page
+   scrolls down to the board once they've got going.
+   - **Time left**: "⏱ About 3 min left", estimated from how long their
+     missions have actually taken so far (`estimateRemainingMs`).
+   - **"⏸ Pause your research, I have some queries"**: nothing new starts
+     (the one in their hands finishes), they put their pens down and listen;
+     "▶ Resume research" sends them back to it (`pauseResearch` /
+     `resumeResearch`).
 2. **Background research.** The joint **🛰️ Signal scan** comes first (all three
    together), then your questions, then each triplet's own beat. A runner in the
    root layout (`components/research/ResearchRunner.tsx`) keeps them working

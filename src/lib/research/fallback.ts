@@ -153,6 +153,10 @@ export const LEAVING_LINES: DraftLine[] = [
   { speaker: "problem", emotion: "content", text: "And it'll all be on the board when you come back. Or stay and watch it fill up. Your call." },
 ];
 
+/** When you pause them for questions, and when you send them back to work. */
+export const PAUSE_LINE: DraftLine = { speaker: "technology", emotion: "sip", text: "Pens down. We're all ears. What's on your mind?" };
+export const RESUME_LINE: DraftLine = { speaker: "business", emotion: "grin", text: "Right, back to it. We'll pick up exactly where we left off." };
+
 export function meetingReply(
   c: ResearchContext,
   feedback: { priorities: string[]; skip: string[] },

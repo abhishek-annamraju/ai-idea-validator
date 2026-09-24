@@ -17,6 +17,10 @@ import {
   progress,
   routeQuestion,
   planResearch,
+  pauseResearch,
+  resumeResearch,
+  estimateRemainingMs,
+  formatRemaining,
   startResearch,
   topFindings,
   type MissionOutput,
@@ -340,5 +344,31 @@ describe("talking to the team", () => {
     const redirected = addUserMission(s, req.newMission!.question, req.newMission!.researcherId);
     expect(redirected.status).toBe("researching");
     expect(nextMission(redirected)?.origin).toBe("user");
+  });
+});
+
+describe("pausing, and how long is left", () => {
+  it("pausing stops new missions from starting until you resume", () => {
+    const s = startResearch(createSession(idea()), []);
+    const paused = pauseResearch(s);
+    expect(paused.paused).toBe(true);
+    expect(nextMission(paused)).toBeUndefined();
+    expect(progress(paused).milestone).toMatch(/Paused/);
+    const resumed = resumeResearch(paused);
+    expect(nextMission(resumed)?.step).toBe(0);
+  });
+
+  it("estimates time left from how long their missions actually took", () => {
+    const s = startResearch(createSession(idea()), []);
+    const pendingWeight = s.missions.filter((m) => m.status === "pending").reduce((n, m) => n + m.weight, 0);
+    // Nothing done yet: the first guess per unit of work.
+    expect(estimateRemainingMs(s, 1000, 0)).toBe(pendingWeight * 1000);
+    // The scan (weight 3) took 30s: 10s per unit from now on.
+    const scan = s.missions.find((m) => m.step === 0)!;
+    const after = { ...s, missions: s.missions.map((m) => (m.id === scan.id ? { ...m, status: "done" as const, startedAt: 0, doneAt: 30_000 } : m)) };
+    expect(estimateRemainingMs(after, 1000, 30_000)).toBe((pendingWeight - 3) * 10_000);
+    expect(formatRemaining(90_000)).toBe("About 2 min left");
+    expect(formatRemaining(20_000)).toBe("Less than a minute left");
+    expect(estimateRemainingMs(runAll(s), 1000)).toBeNull();
   });
 });
