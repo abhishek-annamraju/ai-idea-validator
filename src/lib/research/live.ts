@@ -181,7 +181,10 @@ function missionBrief(m: ResearchMission, focus?: SignalKey[]): string {
   const who = m.researcherIds.map((id) => RESEARCHER_BY_ID[id].name).join(", ");
   if (m.step === 0) {
     const qs = SIGNAL_SCAN.questions.filter((q) => !focus?.length || focus.includes(q.key));
-    return `JOINT MISSION (${who} together) — ${SIGNAL_SCAN.title}: "${SIGNAL_SCAN.mission}"\nWork out: ${qs.map((q) => `${q.label} (${q.question})`).join("; ")}.`;
+    const brief = `JOINT MISSION (${who} together) — ${SIGNAL_SCAN.title}: "${SIGNAL_SCAN.mission}"\nWork out: ${qs.map((q) => `${q.label} (${q.question})`).join("; ")}.`;
+    // One part of the scan: say exactly where to hunt.
+    const hunts = focus?.length ? qs.filter((q) => q.hunt).map((q) => `Look for ${q.hunt}`) : [];
+    return hunts.length ? `${brief}\n${hunts.join("\n")}` : brief;
   }
   return `MISSION for ${who}: ${m.question}\nWhy: ${m.why}`;
 }
@@ -202,13 +205,14 @@ export async function liveMissionSearch(
   const system = `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}\n\nWHAT THE TEAM HAS FOUND SO FAR (don't repeat it; build on it or challenge it):\n${
     teamSoFar.map((f) => `- [${f.researcherId}] ${f.statement}`).join("\n") || "- (nothing yet)"
   }`;
-  const tools: Anthropic.ToolUnion[] = [webSearchTool(model, focus?.length ? 2 : m.step === 0 ? 4 : 3)];
-  const messages: Anthropic.MessageParam[] = [
-    {
-      role: "user",
-      content: `${missionBrief(m, focus)}\n\nSearch the web and write concise research notes. Cite the search result for every sentence you write: every factual sentence must be backed by a citation from your search results — if you can't cite it, don't write it. Cover: what you found; where people talk about it and the exact words they use; competitors or substitutes you can cite; what you looked for and did NOT find; anything surprising that might change the idea. Do not add anything from memory. Be quick: a few well-aimed searches, then the notes.`,
-    },
-  ];
+  const scanPart = m.step === 0 && Boolean(focus?.length);
+  const tools: Anthropic.ToolUnion[] = [webSearchTool(model, 3)];
+  const how = scanPart
+    ? `Search where people TALK, not where companies sell: threads, posts, comments and reviews written by the people who have this problem. Use the words they would use ("anyone else struggling with…", "how do you handle…", "I hate how…") and site-specific searches (e.g. site:reddit.com, site:linkedin.com/posts, site:quora.com, industry forums). If a search brings back vendor or marketing pages, rephrase it in the practitioners' words or try another site; don't settle for them. Only conclude that nothing is out there after at least two different searches, and then say exactly where you looked.
+
+Write concise research notes. Cite the search result for every sentence you write: every factual sentence must be backed by a citation from your search results — if you can't cite it, don't write it. Cover: who is talking and where (which subreddits, groups, forums), what they say in their own words, how often and how recently it comes up, and anything surprising that might change the idea. Do not add anything from memory.`
+    : `Search the web and write concise research notes. Cite the search result for every sentence you write: every factual sentence must be backed by a citation from your search results — if you can't cite it, don't write it. Cover: what you found; where people talk about it and the exact words they use; competitors or substitutes you can cite; what you looked for and did NOT find; anything surprising that might change the idea. Do not add anything from memory. Be quick: a few well-aimed searches, then the notes.`;
+  const messages: Anthropic.MessageParam[] = [{ role: "user", content: `${missionBrief(m, focus)}\n\n${how}` }];
   const started = Date.now();
   const content: Anthropic.ContentBlock[] = [];
   const toolErrors: string[] = [];
@@ -268,13 +272,15 @@ export async function liveMissionSearch(
     }
   }
   const sources = [...cited.values()].filter((x) => x.quotes.length).slice(0, 12);
+  // A scan part's notes say which question they answer, so the write-up can tag them.
+  const label = scanPart ? SIGNAL_SCAN.questions.filter((q) => focus!.includes(q.key)).map((q) => q.label).join(" / ") : "";
   if (!failed && !sources.length && toolErrors.length && !consulted.size) {
     failed = `the search tool returned an error (${[...new Set(toolErrors)].join(", ")})`;
     console.warn(`[research] web search tool error: ${failed}`);
   }
   if (failed && sources.length) failed = undefined; // partial results are still results
   return {
-    notes: notes.join("\n").trim(),
+    notes: label && notes.join("").trim() ? `[${label}]\n${notes.join("\n").trim()}` : notes.join("\n").trim(),
     sources,
     queries,
     consulted: [...consulted].filter((u) => !cited.has(u)).slice(0, 20),
@@ -357,9 +363,14 @@ export async function liveMissionExtract(
                 .join("\n")}\n\nA finding may only be provenance "source" if its claim is supported by one of these excerpts: put that excerpt (verbatim) in "quote" and its index in sourceIndexes. Numbers must appear in the excerpt. Anything in the notes that isn't backed by an excerpt is NOT evidence.`
             : noSources,
           `WHAT TEAMMATES FOUND SO FAR (link to them, challenge them, don't duplicate them):\n${teamSoFar.map((f, i) => `(${i}) [${f.researcherId}] ${f.statement}`).join("\n") || "(nothing yet)"}`,
-          `Turn this into 2–6 findings with the most information value (what changes the idea, challenges an assumption, surprises, contradicts, reveals a gap or a risk, or reduces a big uncertainty). ${
-            m.step === 0 ? "This is the joint signal scan: findings can come from any of the three, and tag each with the signal question it answers." : "Findings belong to the mission's owner unless a sister genuinely contributed."
-          } Add a moment only when the triplets connect findings across their beats. Add a rabbit hole only if something off-plan could materially change the idea.`,
+          m.step === 0
+            ? `This is the joint signal scan: findings can come from any of the three. Turn this into 6–10 findings with AT LEAST ONE for EACH of the six signal questions, tagged in "signal": ${SIGNAL_SCAN.questions.map((q) => `${q.key} (${q.question})`).join("; ")}.
+- conversation, tribe and words are about PEOPLE: what they post in threads, forums, social media and reviews — who, where, and in their own words. A fact about a company or its product is not a conversation; if it matters, put it under "outside" (or leave it for Aarini's competitor mission).
+- signal: how often and how recently it comes up, as far as the sources show.
+- clue: what the other five add up to, in one or two findings (sourced if you quote one, otherwise ai_inference).
+- If a signal has nothing citable, write a "gap" finding for it that names where the team looked and what they searched for — never a vague "nothing found".
+Prefer findings with the most information value (what changes the idea, challenges an assumption, surprises or contradicts). Add a moment only when the triplets connect findings across their beats. Add a rabbit hole only if something off-plan could materially change the idea.`
+            : "Turn this into 2–6 findings with the most information value (what changes the idea, challenges an assumption, surprises, contradicts, reveals a gap or a risk, or reduces a big uncertainty). Findings belong to the mission's owner unless a sister genuinely contributed. Add a moment only when the triplets connect findings across their beats. Add a rabbit hole only if something off-plan could materially change the idea.",
         ].join("\n\n"),
       },
     ],

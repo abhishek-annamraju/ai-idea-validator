@@ -188,12 +188,43 @@ export const SIGNAL_SCAN = {
   emoji: "🛰️",
   mission: "Is this idea actually showing up in the world?",
   questions: [
-    { key: "conversation", label: "Find the conversation", question: "Who is talking about this?" },
-    { key: "tribe", label: "Find the tribe", question: "Who is experiencing or discussing it most?" },
-    { key: "words", label: "Listen to their words", question: "How do people describe it?" },
-    { key: "signal", label: "Follow the signal", question: "How widespread, recurring or emerging is the conversation?" },
-    { key: "outside", label: "Look outside the obvious", question: "Are there adjacent communities or unexpected places where it appears?" },
-    { key: "clue", label: "Build the first clue", question: "What does the outside world suggest about the idea?" },
+    {
+      key: "conversation",
+      label: "Find the conversation",
+      question: "Who is talking about this?",
+      hunt: "threads and posts by the people who actually have this problem: Reddit, LinkedIn posts, Quora, Hacker News, industry forums and communities. Vendor and company pages don't count here.",
+    },
+    {
+      key: "tribe",
+      label: "Find the tribe",
+      question: "Who is experiencing or discussing it most?",
+      hunt: "who is posting about it: their roles, industries and company sizes, and the subreddits, LinkedIn groups and communities where it keeps coming up.",
+    },
+    {
+      key: "words",
+      label: "Listen to their words",
+      question: "How do people describe it?",
+      hunt: "their exact words: complaints, rants and descriptions in threads and in reviews (Reddit, G2, Capterra, app stores, forums).",
+    },
+    {
+      key: "signal",
+      label: "Follow the signal",
+      question: "How widespread, recurring or emerging is the conversation?",
+      hunt: "how often and how recently it comes up: many threads over the years or a one-off, recent posts, rising mentions, job posts asking for it.",
+    },
+    {
+      key: "outside",
+      label: "Look outside the obvious",
+      question: "Are there adjacent communities or unexpected places where it appears?",
+      hunt: "neighbouring roles or industries with the same pain, other countries, and other platforms (YouTube comments, Discord or Slack communities, niche forums).",
+    },
+    {
+      key: "clue",
+      label: "Build the first clue",
+      question: "What does the outside world suggest about the idea?",
+      // Pieced together from the other five, so it has no search of its own.
+      hunt: "",
+    },
   ],
 } as const;
 

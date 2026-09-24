@@ -256,7 +256,8 @@ describe("streaming research into the session", () => {
     const m = nextMission(s)!;
     s = ingestMission(markMissionRunning(s, m.id), m.id, live);
     expect(s.sources).toHaveLength(2); // deduplicated by URL
-    expect(s.findings).toHaveLength(4); // the unsourced $4B claim was dropped
+    expect(s.findings.filter((f) => f.kind !== "gap")).toHaveLength(4); // the unsourced $4B claim was dropped
+    expect(s.findings.filter((f) => f.kind === "gap")).toHaveLength(5); // the scan's other five questions say they're still open
     expect(s.discarded.some((d) => /number/.test(d.reason))).toBe(true);
     expect(s.webResearch).toBe(true);
     const erp = s.findings.filter((f) => /ERP/.test(f.statement));
@@ -435,5 +436,28 @@ describe("the offline signal scan when the live one fails", () => {
     expect(text).not.toMatch(/web research is off/);
     expect(text).not.toMatch(/\*\*|🏢/);
     expect(runMissionOffline(s, scan).findings[0].statement).toMatch(/web research is off/);
+  });
+});
+
+describe("the signal scan leaves no question blank", () => {
+  it("fills a signal with nothing citable with where the team looked", () => {
+    const s = startResearch(createSession(idea()), []);
+    const scan = nextMission(s)!;
+    const after = ingestMission(markMissionRunning(s, scan.id), scan.id, {
+      findings: [{ researcherId: "problem", statement: "Buyers on a procurement subreddit say chasing quotes eats their week.", kind: "pattern", provenance: "source", polarity: "supporting", sourceIndexes: [0], quote: "chasing quotes eats my week", confidence: "medium", signal: "conversation" }],
+      sources: [{ title: "r/procurement", url: "https://reddit.com/r/procurement/x", quotes: ["chasing quotes eats my week"] }],
+      moments: [],
+      queries: ["site:reddit.com RFQ chasing quotes", "RFQ automation 2025"],
+      webResearch: true,
+    });
+    const scanFindings = after.findings.filter((f) => f.missionId === scan.id);
+    for (const key of ["conversation", "tribe", "words", "signal", "outside", "clue"]) expect(scanFindings.some((f) => f.signal === key)).toBe(true);
+    const gap = scanFindings.find((f) => f.signal === "tribe")!;
+    expect(gap.kind).toBe("gap");
+    expect(gap.statement).toMatch(/site:reddit.com RFQ chasing quotes/);
+    expect(gap.statement).not.toMatch(/2025/);
+    // Offline, too.
+    const offline = ingestMission(markMissionRunning(s, scan.id), scan.id, runMissionOffline(s, scan));
+    for (const key of ["conversation", "tribe", "words", "signal", "outside", "clue"]) expect(offline.findings.some((f) => f.missionId === scan.id && f.signal === key)).toBe(true);
   });
 });

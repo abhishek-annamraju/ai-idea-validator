@@ -87,10 +87,18 @@ describe("the live search worker", () => {
     expect(out?.failed).toMatch(/unavailable/);
   });
 
-  it("searches only the signal-scan questions it was given", async () => {
+  it("searches only the signal-scan question it was given, where people talk about it", async () => {
     create.mockResolvedValueOnce({ stop_reason: "end_turn", content: [{ type: "text", text: "Nothing." }] });
     const scan = { ...mission, step: 0 };
-    await liveMissionSearch(context, scan, [], ["conversation", "tribe"]);
-    expect(create.mock.calls[0][0].tools[0].max_uses).toBe(2);
+    await liveMissionSearch(context, scan, [], ["conversation"]);
+    const req = create.mock.calls[0][0];
+    expect(req.tools[0].max_uses).toBe(3);
+    const prompt = req.messages[0].content as string;
+    // Where to hunt, and that it's people talking, not companies selling.
+    expect(prompt).toMatch(/Find the conversation/);
+    expect(prompt).not.toMatch(/Find the tribe/);
+    expect(prompt).toMatch(/Reddit, LinkedIn posts/);
+    expect(prompt).toMatch(/where people TALK, not where companies sell/);
+    expect(prompt).toMatch(/at least two different searches/);
   });
 });

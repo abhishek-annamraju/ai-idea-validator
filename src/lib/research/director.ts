@@ -405,6 +405,15 @@ const DIMENSION_KEYS: DimensionKey[] = [
   "evidence_quality",
 ];
 const SIGNAL_KEYS = SIGNAL_SCAN.questions.map((q) => q.key) as SignalKey[];
+/** Who speaks for a signal-scan question when it comes back empty. */
+const SCAN_OWNER: Record<SignalKey, ResearcherId> = {
+  conversation: "problem",
+  tribe: "problem",
+  words: "problem",
+  signal: "business",
+  outside: "business",
+  clue: "technology",
+};
 const NUMBERISH = /\d|%|\$|€|£|\b(million|billion|thousand|percent)\b/i;
 
 function pickOne<T extends string>(allowed: readonly T[], v: string | undefined, fallback: T): T {
@@ -536,6 +545,35 @@ export function ingestMission(session: ResearchSession, missionId: string, out: 
     created.push(f);
     idByDraftIndex[i] = f.id;
   });
+
+  // The signal scan answers all six questions: one with nothing citable says so, and where
+  // the team looked, rather than leaving its card blank.
+  if (m.step === 0) {
+    const covered = new Set(s.findings.filter((f) => f.missionId === missionId && f.signal).map((f) => f.signal));
+    // (No digits: an unsourced number is never stated, even in a search query.)
+    const looked = [...new Set(out.queries ?? [])].filter((q) => !/\d/.test(q)).slice(0, 3);
+    for (const q of SIGNAL_SCAN.questions) {
+      if (covered.has(q.key)) continue;
+      const researcherId = SCAN_OWNER[q.key];
+      s.findings.push({
+        id: uid("fnd"),
+        missionId,
+        researcherId,
+        statement: looked.length
+          ? `Nothing citable yet on "${q.question}" We searched ${looked.map((x) => `"${x}"`).join(", ")}.`
+          : `Nothing on "${q.question}" yet: this one needs a live web search.`,
+        kind: "gap",
+        provenance: "unknown",
+        polarity: "neutral",
+        dimension: RESEARCHER_BY_ID[researcherId].dimensions[0],
+        sourceIds: [],
+        confidence: "low",
+        signal: q.key,
+        relatedFindingIds: [],
+        createdAt: ts,
+      });
+    }
+  }
 
   // Cross-domain links: a finding from one researcher that echoes another's.
   for (const f of created) {

@@ -2,11 +2,12 @@ import type { SearchNotes } from "./live";
 import { SIGNAL_SCAN, type SignalKey } from "./team";
 
 /**
- * The signal scan asks six questions. One search covering all six can run past
- * the server's time limit, so the scan is split into three smaller searches
- * that run side by side (two questions each), and their notes are merged here.
+ * The signal scan asks six questions. One search covering all of them runs past
+ * the server's time limit and skims, so each question that needs the web gets
+ * its own search, all side by side, and their notes are merged here. ("Build
+ * the first clue" has no search of its own: it's pieced together from the rest.)
  */
-export const SIGNAL_SCAN_GROUPS: SignalKey[][] = [0, 2, 4].map((i) => SIGNAL_SCAN.questions.slice(i, i + 2).map((q) => q.key));
+export const SIGNAL_SCAN_GROUPS: SignalKey[][] = SIGNAL_SCAN.questions.filter((q) => q.hunt).map((q) => [q.key]);
 
 /** One search's result as the browser got it: the notes, or nothing if the request itself didn't come back. */
 export type SearchPart = SearchNotes | null;
@@ -29,7 +30,7 @@ export function mergeSearchNotes(parts: SearchPart[]): SearchNotes | null {
   }
   const merged: SearchNotes = {
     notes: got.map((p) => p.notes.trim()).filter(Boolean).join("\n\n"),
-    sources: [...sources.values()].slice(0, 16),
+    sources: [...sources.values()].slice(0, 30),
     queries: [...new Set(got.flatMap((p) => p.queries))],
     consulted: [...new Set(got.flatMap((p) => p.consulted))].filter((u) => !sources.has(u)).slice(0, 30),
   };

@@ -5,10 +5,8 @@ import type { SearchNotes } from "./live";
 const part = (p: Partial<SearchNotes>): SearchNotes => ({ notes: "", sources: [], queries: [], consulted: [], ...p });
 
 describe("merging the parallel signal-scan searches", () => {
-  it("splits the six questions into three pairs", () => {
-    expect(SIGNAL_SCAN_GROUPS).toHaveLength(3);
-    expect(SIGNAL_SCAN_GROUPS.flat()).toHaveLength(6);
-    expect(new Set(SIGNAL_SCAN_GROUPS.flat()).size).toBe(6);
+  it("gives each question that needs the web its own search (the first clue is pieced together from the rest)", () => {
+    expect(SIGNAL_SCAN_GROUPS).toEqual([["conversation"], ["tribe"], ["words"], ["signal"], ["outside"]]);
   });
 
   it("keeps one source per URL, with all its excerpts", () => {
