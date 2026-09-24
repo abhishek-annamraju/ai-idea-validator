@@ -384,8 +384,18 @@ present. To enable it, copy `.env.example` to `.env.local` and set:
 ```
 ANTHROPIC_API_KEY=sk-ant-...
 ANTHROPIC_MODEL=claude-sonnet-5   # optional
-ENABLE_WEB_RESEARCH=1             # optional; enables real web search
+ENABLE_WEB_RESEARCH=1             # optional; enables real web search (1/true/yes/on)
 ```
+
+**Is web search actually working?** Open `/api/research/check` for the
+configuration, or `/api/research/check?run=1` to run one small fixed test
+search and get the exact result or error (the key is never shown). Web search
+must be allowed for your Anthropic organization, and each mission's search has
+to finish inside the research route's 60s limit: the search step has its own
+50s budget with no retries, and anything that fails is shown on the board
+("⚠️ … came back without citable sources: the web search took too long and
+timed out") and logged as `[research] web search failed: …`. It never pretends
+there was no access.
 
 ### Voice: speech → text → Claude
 

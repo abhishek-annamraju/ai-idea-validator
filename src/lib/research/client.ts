@@ -97,12 +97,17 @@ export async function runMission(session: ResearchSession, mission: ResearchMiss
   if (live) {
     const context = safeContext(session.context);
     let search: SearchNotes | null = null;
+    let searchIssue: string | undefined;
     if (web) {
       const res = await post<{ search: SearchNotes | null }>({ action: "mission_search", context, mission, teamSoFar: teamSoFar(session) });
       search = res?.search ?? null;
+      // No answer at all usually means the server hit its time limit mid-search.
+      searchIssue = !res ? "the web search didn't come back (the server probably hit its time limit)" : search?.failed;
+      if (!search && !res) search = { notes: "", sources: [], queries: [], consulted: [], failed: searchIssue };
+      if (!searchIssue && search && !search.sources.length) searchIssue = "the web search found nothing it could cite";
     }
     const res = await post<{ output: MissionOutput | null }>({ action: "mission_extract", context, mission, search, teamSoFar: teamSoFar(session) });
-    if (res?.output) return res.output;
+    if (res?.output) return { ...res.output, searchIssue };
   }
   // Offline, the team still takes a moment per mission so progress reads as work, not a flash.
   await sleep(mission.step === 0 ? 7000 : mission.origin === "user" ? 5000 : 3600 + Math.random() * 1400);

@@ -8,7 +8,7 @@ import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, TRIPLET_DYNAMIC, isResear
 import { lineIsGrounded, quoteSupported, unsupportedNumbers } from "./grounding";
 import { CAST_BY_ID, hasFace, inferFace } from "../buddies";
 import type { ResearchContext, ResearchMission } from "./types";
-import { researchEnabled } from "./webSearch";
+import { describeSearchError, researchEnabled, supportsEffort, webSearchTool } from "./webSearch";
 
 /**
  * The research team, live. Two internal workers sit under each researcher: a
@@ -168,6 +168,8 @@ export interface SearchNotes {
   queries: string[];
   /** Pages the search looked at but didn't cite (for the research trail only; never evidence). */
   consulted: string[];
+  /** Set when the search was attempted but failed; the mission goes ahead without web evidence and says why. */
+  failed?: string;
 }
 
 function missionBrief(m: ResearchMission): string {
@@ -178,6 +180,9 @@ function missionBrief(m: ResearchMission): string {
   return `MISSION for ${who}: ${m.question}\nWhy: ${m.why}`;
 }
 
+/** One search call must finish inside the route's time limit (maxDuration 60s), so it gets its own budget and no retries. */
+const SEARCH_BUDGET_MS = 50_000;
+
 export async function liveMissionSearch(
   c: ResearchContext,
   m: ResearchMission,
@@ -185,54 +190,85 @@ export async function liveMissionSearch(
 ): Promise<SearchNotes | null> {
   const client = claude();
   if (!client || !researchEnabled()) return null;
+  const model = claudeModel();
   const system = `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}\n\nWHAT THE TEAM HAS FOUND SO FAR (don't repeat it; build on it or challenge it):\n${
     teamSoFar.map((f) => `- [${f.researcherId}] ${f.statement}`).join("\n") || "- (nothing yet)"
   }`;
-  const tools: Anthropic.ToolUnion[] = [{ type: "web_search_20260209", name: "web_search", max_uses: m.step === 0 ? 5 : 3 }];
+  const tools: Anthropic.ToolUnion[] = [webSearchTool(model, m.step === 0 ? 4 : 3)];
   const messages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `${missionBrief(m)}\n\nSearch the web and write concise research notes. Every factual sentence must be backed by a citation from your search results — if you can't cite it, don't write it. Cover: what you found; where people talk about it and the exact words they use; competitors or substitutes you can cite; what you looked for and did NOT find; anything surprising that might change the idea. Do not add anything from memory.`,
+      content: `${missionBrief(m)}\n\nSearch the web and write concise research notes. Every factual sentence must be backed by a citation from your search results — if you can't cite it, don't write it. Cover: what you found; where people talk about it and the exact words they use; competitors or substitutes you can cite; what you looked for and did NOT find; anything surprising that might change the idea. Do not add anything from memory. Be quick: a few well-aimed searches, then the notes.`,
     },
   ];
+  const started = Date.now();
+  const content: Anthropic.ContentBlock[] = [];
+  const toolErrors: string[] = [];
+  let failed: string | undefined;
   try {
-    let res = await client.messages.create({ model: claudeModel(), max_tokens: 4000, system, tools, messages });
-    // Server-tool turns can pause; resume once.
-    if (res.stop_reason === "pause_turn") {
-      messages.push({ role: "assistant", content: res.content });
-      res = await client.messages.create({ model: claudeModel(), max_tokens: 4000, system, tools, messages });
-    }
-    if (res.stop_reason === "refusal") return null;
-    const notes: string[] = [];
-    const cited = new Map<string, { title: string; url: string; quotes: string[] }>();
-    const consulted = new Set<string>();
-    const queries: string[] = [];
-    for (const block of res.content) {
-      if (block.type === "text") {
-        notes.push(block.text);
-        for (const cite of block.citations ?? []) {
-          if (cite.type !== "web_search_result_location") continue;
-          const src = cited.get(cite.url) ?? { title: cite.title || cite.url, url: cite.url, quotes: [] };
-          if (cite.cited_text && !src.quotes.includes(cite.cited_text)) src.quotes.push(cite.cited_text);
-          cited.set(cite.url, src);
-        }
-      } else if (block.type === "server_tool_use" && block.name === "web_search") {
-        const q = (block.input as { query?: unknown })?.query;
-        if (typeof q === "string") queries.push(q);
-      } else if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
-        // (errors arrive as an object, not a list, and are skipped)
-        for (const r of block.content) consulted.add(r.url);
+    // A paused server-tool turn can be resumed while there's time left; whatever came back is kept either way.
+    for (let turn = 0; turn < 3; turn++) {
+      const left = SEARCH_BUDGET_MS - (Date.now() - started);
+      if (left < 8_000) break;
+      const res = await client.messages.create(
+        {
+          model,
+          max_tokens: 3000,
+          system,
+          tools,
+          messages,
+          ...(supportsEffort(model) ? { output_config: { effort: "low" as const } } : {}),
+        },
+        { timeout: left, maxRetries: 0 },
+      );
+      content.push(...res.content);
+      if (res.stop_reason === "refusal") {
+        failed = "the search was declined";
+        break;
       }
+      if (res.stop_reason !== "pause_turn") break;
+      messages.push({ role: "assistant", content: res.content });
     }
-    return {
-      notes: notes.join("\n").trim(),
-      sources: [...cited.values()].filter((x) => x.quotes.length).slice(0, 12),
-      queries,
-      consulted: [...consulted].filter((u) => !cited.has(u)).slice(0, 20),
-    };
-  } catch {
-    return null;
+  } catch (err) {
+    failed = describeSearchError(err);
+    console.warn(`[research] web search failed (${m.step === 0 ? "signal scan" : "mission"}): ${failed}`);
   }
+
+  const notes: string[] = [];
+  const cited = new Map<string, { title: string; url: string; quotes: string[] }>();
+  const consulted = new Set<string>();
+  const queries: string[] = [];
+  for (const block of content) {
+    if (block.type === "text") {
+      notes.push(block.text);
+      for (const cite of block.citations ?? []) {
+        if (cite.type !== "web_search_result_location") continue;
+        const src = cited.get(cite.url) ?? { title: cite.title || cite.url, url: cite.url, quotes: [] };
+        if (cite.cited_text && !src.quotes.includes(cite.cited_text)) src.quotes.push(cite.cited_text);
+        cited.set(cite.url, src);
+      }
+    } else if (block.type === "server_tool_use" && block.name === "web_search") {
+      const q = (block.input as { query?: unknown })?.query;
+      if (typeof q === "string") queries.push(q);
+    } else if (block.type === "web_search_tool_result") {
+      // Success is a list of results; an error is a single object with an error_code (HTTP 200, not an exception).
+      if (Array.isArray(block.content)) for (const r of block.content) consulted.add(r.url);
+      else toolErrors.push((block.content as { error_code?: string }).error_code ?? "error");
+    }
+  }
+  const sources = [...cited.values()].filter((x) => x.quotes.length).slice(0, 12);
+  if (!failed && !sources.length && toolErrors.length && !consulted.size) {
+    failed = `the search tool returned an error (${[...new Set(toolErrors)].join(", ")})`;
+    console.warn(`[research] web search tool error: ${failed}`);
+  }
+  if (failed && sources.length) failed = undefined; // partial results are still results
+  return {
+    notes: notes.join("\n").trim(),
+    sources,
+    queries,
+    consulted: [...consulted].filter((u) => !cited.has(u)).slice(0, 20),
+    failed,
+  };
 }
 
 // ---- Missions: extraction worker ---------------------------------------------------
@@ -291,6 +327,12 @@ export async function liveMissionExtract(
 ): Promise<MissionOutput | null> {
   const sources = search?.sources ?? [];
   const web = sources.length > 0;
+  // Be exact about what happened, so the findings don't blame "no access" for a search that ran.
+  const noSources = search?.failed
+    ? `The web search for this mission FAILED (${search.failed}). Say plainly, where relevant, that the search didn't come back this time (not that there's no access). You cannot state anything about the outside world: findings may only be the team's reasoning (ai_inference), the user's own words (user_statement), untested assumptions (assumption), or explicit open questions (unknown), plus leads on exactly what would settle them. No company names, no numbers, no prices, nothing from memory.`
+    : search
+      ? `The web search RAN${search.queries.length ? ` (searched for: ${search.queries.map((q) => `"${q}"`).join(", ")})` : ""} but found nothing it could cite. That is itself a result: you may say what was searched for and not found (kind "unknown" or "gap"). You cannot state anything else about the outside world. No company names, no numbers, no prices, nothing from memory.`
+      : "There was NO web search for this mission. You cannot state anything about the outside world: findings may only be the team's reasoning (ai_inference), the user's own words (user_statement), untested assumptions (assumption), or explicit open questions (unknown), plus leads on exactly what would settle them. No company names, no numbers, no prices, nothing from memory.";
   const out = await completeJSON({
     system: `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}`,
     messages: [
@@ -302,7 +344,7 @@ export async function liveMissionExtract(
             ? `RESEARCH NOTES (from web search):\n${search!.notes}\n\nSOURCES — the only evidence you may use; each with the excerpts it was cited for:\n${sources
                 .map((s, i) => `[${i}] ${s.title} — ${s.url}\n${s.quotes.map((q) => `    "${q}"`).join("\n")}`)
                 .join("\n")}\n\nA finding may only be provenance "source" if its claim is supported by one of these excerpts: put that excerpt (verbatim) in "quote" and its index in sourceIndexes. Numbers must appear in the excerpt. Anything in the notes that isn't backed by an excerpt is NOT evidence.`
-            : "There was NO web search for this mission. You cannot state anything about the outside world: findings may only be the team's reasoning (ai_inference), the user's own words (user_statement), untested assumptions (assumption), or explicit open questions (unknown), plus leads on exactly what would settle them. No company names, no numbers, no prices, nothing from memory.",
+            : noSources,
           `WHAT TEAMMATES FOUND SO FAR (link to them, challenge them, don't duplicate them):\n${teamSoFar.map((f, i) => `(${i}) [${f.researcherId}] ${f.statement}`).join("\n") || "(nothing yet)"}`,
           `Turn this into 2–6 findings with the most information value (what changes the idea, challenges an assumption, surprises, contradicts, reveals a gap or a risk, or reduces a big uncertainty). ${
             m.step === 0 ? "This is the joint signal scan: findings can come from any of the three, and tag each with the signal question it answers." : "Findings belong to the mission's owner unless a sister genuinely contributed."

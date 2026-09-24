@@ -340,6 +340,8 @@ export interface MissionOutput {
   queries?: string[];
   /** A real web search happened for this mission. */
   webResearch: boolean;
+  /** The web search was attempted but failed or found nothing citable (shown on the board, honestly). */
+  searchIssue?: string;
 }
 
 export interface DraftFinding {
@@ -441,7 +443,7 @@ export function ingestMission(session: ResearchSession, missionId: string, out: 
   const s: ResearchSession = {
     ...session,
     missions: session.missions.map((x) =>
-      x.id === missionId ? { ...x, status: "done", doneAt: ts, queries: out.queries?.slice(0, 6) } : x,
+      x.id === missionId ? { ...x, status: "done", doneAt: ts, queries: out.queries?.slice(0, 6), searchIssue: out.searchIssue } : x,
     ),
     findings: [...session.findings],
     sources: [...session.sources],

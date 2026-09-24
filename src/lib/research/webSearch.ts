@@ -1,4 +1,4 @@
-import type Anthropic from "@anthropic-ai/sdk";
+import Anthropic from "@anthropic-ai/sdk";
 import { claude, claudeAvailable, claudeModel } from "../ai/claude";
 import type { Source } from "../types";
 
@@ -17,8 +17,42 @@ export interface ResearchResult {
   notice?: string;
 }
 
+/** ENABLE_WEB_RESEARCH is on for "1", "true", "yes" or "on" (spaces and quotes ignored). */
+export function webResearchFlag(): boolean {
+  return /^["']?\s*(1|true|yes|on)\s*["']?$/i.test(process.env.ENABLE_WEB_RESEARCH ?? "");
+}
+
 export function researchEnabled(): boolean {
-  return claudeAvailable() && process.env.ENABLE_WEB_RESEARCH === "1";
+  return claudeAvailable() && webResearchFlag();
+}
+
+/**
+ * The web search tool for the configured model: the dynamic-filtering version
+ * on models that support it, the basic one otherwise (older models reject the
+ * newer type with a 400).
+ */
+export function webSearchTool(model: string, maxUses: number): Anthropic.ToolUnion {
+  const modern = /(opus-4-[6-9]|opus-5|sonnet-4-6|sonnet-5|fable|mythos)/.test(model);
+  return modern
+    ? { type: "web_search_20260209", name: "web_search", max_uses: maxUses }
+    : { type: "web_search_20250305", name: "web_search", max_uses: maxUses };
+}
+
+/** Models that take `output_config.effort`. */
+export function supportsEffort(model: string): boolean {
+  return /(opus-4-[5-9]|opus-5|sonnet-4-6|sonnet-5|fable|mythos)/.test(model);
+}
+
+/** A failed web search call, in plain words (for the board and the logs; never contains user text). */
+export function describeSearchError(err: unknown): string {
+  if (err instanceof Anthropic.APIConnectionTimeoutError) return "the web search took too long and timed out";
+  if (err instanceof Anthropic.AuthenticationError) return "the API key was rejected";
+  if (err instanceof Anthropic.PermissionDeniedError) return `web search isn't allowed for this API key (${err.message.slice(0, 160)})`;
+  if (err instanceof Anthropic.RateLimitError) return "the API rate limit was hit";
+  if (err instanceof Anthropic.BadRequestError) return `the request was rejected: ${err.message.slice(0, 200)}`;
+  if (err instanceof Anthropic.APIConnectionError) return "the web search couldn't connect";
+  if (err instanceof Anthropic.APIError) return `the API returned an error (${err.status ?? "?"})`;
+  return "the web search failed unexpectedly";
 }
 
 const SYSTEM =
@@ -38,7 +72,7 @@ export async function runResearch(query: string, depth: "quick" | "deep"): Promi
   }
 
   const tools: Anthropic.ToolUnion[] = [
-    { type: "web_search_20260209", name: "web_search", max_uses: depth === "deep" ? 5 : 2 },
+    webSearchTool(claudeModel(), depth === "deep" ? 5 : 2),
   ];
   try {
     const messages: Anthropic.MessageParam[] = [{ role: "user", content: query }];

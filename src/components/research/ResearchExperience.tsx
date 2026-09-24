@@ -505,6 +505,24 @@ function WhileTheyWork({ idea, session, caps }: { idea: Idea; session: ResearchS
   );
 }
 
+/** When web research is on but searches aren't bringing back anything citable: say so, and why. */
+function SearchTrouble({ session }: { session: ResearchSession }) {
+  const searched = session.missions.filter((m) => m.status === "done");
+  const troubled = searched.filter((m) => m.searchIssue);
+  if (!troubled.length) return null;
+  const latest = troubled[troubled.length - 1].searchIssue!;
+  const allFailed = troubled.length === searched.length;
+  return (
+    <p className="mt-3 rounded-xl bg-coral-soft/70 px-3 py-2 text-xs text-[#8A3B2E]">
+      ⚠️ {allFailed ? "The web search hasn't brought back anything citable yet" : `${troubled.length} of ${searched.length} lines of inquiry came back without citable sources`}: {latest}. Those findings
+      only use what you&apos;ve told them, and say so.{" "}
+      <a href="/api/research/check?run=1" target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2">
+        Check the web search setup →
+      </a>
+    </p>
+  );
+}
+
 /** Everything said so far — the stage only shows the moment. */
 function Transcript({ lines }: { lines: TeamLine[] }) {
   if (!lines.length) return null;
@@ -639,6 +657,7 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
             )}
           </div>
         )}
+        {!noWeb && <SearchTrouble session={session} />}
         {noWeb && (
           <p className="mt-3 rounded-xl bg-amber-soft/70 px-3 py-2 text-xs text-[#7A5418]">
             🔌 Live web research isn&apos;t switched on, so the team is working only from what you&apos;ve told them. Nothing here comes from the outside world unless it shows a source; what they can&apos;t check stays an open question.

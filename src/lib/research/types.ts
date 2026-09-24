@@ -61,6 +61,8 @@ export interface ResearchMission {
   doneAt?: number;
   /** Search queries a worker ran (for the research trail). */
   queries?: string[];
+  /** Why the web search didn't give this mission anything to cite (timed out, rejected…), in words. */
+  searchIssue?: string;
   /** Why it was skipped (e.g. duplicate of earlier research). */
   skippedBecause?: string;
 }
