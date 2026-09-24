@@ -13,7 +13,9 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const s = await checkSession(req);
   if (!s.ok) {
-    if (s.reason === "stale") return NextResponse.json({ error: "Your login is out of date (the password changed since). Log in again.", relogin: true }, { status: 401 });
+    if (s.reason === "stale") {
+      return NextResponse.json({ error: `Your login is out of date (${s.detail ?? "the password changed since"}). Log in again.`, relogin: true }, { status: 401 });
+    }
     if (s.reason === "db_error") return NextResponse.json({ error: `Couldn't reach the database: ${s.detail ?? "unknown error"}` }, { status: 503 });
     return new NextResponse("Not found", { status: 404 });
   }

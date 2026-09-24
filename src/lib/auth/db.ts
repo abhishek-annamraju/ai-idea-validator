@@ -22,7 +22,8 @@ async function connect(url: string): Promise<Query> {
     const pool = new Pool({ connectionString: url, max: 3 });
     return async (text, params) => (await pool.query(text, params as unknown[])).rows as Row[];
   }
-  const sql = neon(url);
+  // Each query is an HTTP request: never let Next.js (or Vercel's data cache) serve a stored answer.
+  const sql = neon(url, { fetchOptions: { cache: "no-store" } });
   return async (text, params) => (await sql.query(text, params ?? [])) as Row[];
 }
 

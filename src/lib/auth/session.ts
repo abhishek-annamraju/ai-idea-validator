@@ -32,7 +32,12 @@ export async function checkSession(req: NextRequest): Promise<SessionCheck> {
     return { ok: false, reason: "db_error", detail: (err as Error)?.message };
   }
   // Removed, or the password changed since this login.
-  if (!user || user.tokenVersion !== claims.v) return { ok: false, reason: "stale" };
+  if (!user) return { ok: false, reason: "stale", detail: `account #${claims.uid} (${claims.u}) isn't in the database` };
+  if (user.tokenVersion !== claims.v) {
+    const detail = `this login is version ${String(claims.v)}, the account is on ${String(user.tokenVersion)}`;
+    console.warn(`[auth] stale session for ${claims.u}: ${detail}`);
+    return { ok: false, reason: "stale", detail };
+  }
   return { ok: true, user };
 }
 
