@@ -110,11 +110,11 @@ function usePause(idea: Idea, session: ResearchSession) {
   };
 }
 
-/** At the checkpoint, when the scan's web search came back empty-handed: run it again. */
+/** At the checkpoint: not happy with the scan (or its search came back empty-handed)? Run it again. */
 function RetryScanButton({ idea, session, className = "" }: { idea: Idea; session: ResearchSession; className?: string }) {
   const { retryScan } = usePause(idea, session);
   const scan = session.missions.find((m) => m.step === 0);
-  if (session.status !== "researching" || session.pauseReason !== "signal_scan" || !scan?.searchIssue) return null;
+  if (session.status !== "researching" || session.pauseReason !== "signal_scan" || scan?.status !== "done") return null;
   return (
     <button onClick={retryScan} className={`btn-ghost !py-1.5 text-sm ${className}`}>
       ↻ Retry the signal scan
@@ -722,7 +722,10 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
               <span className="font-medium">Take your time.</span>{" "}
               <span className="text-navy/70">Ask them about any of it up top. When you&apos;re ready, they split up and dig in.</span>
             </p>
-            <PauseButton idea={idea} session={session} />
+            <span className="flex flex-wrap gap-2">
+              <RetryScanButton idea={idea} session={session} />
+              <PauseButton idea={idea} session={session} />
+            </span>
           </div>
         )}
       </section>
