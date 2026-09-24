@@ -401,7 +401,9 @@ there was no access.
 
 The whole app sits behind a login once `AUTH_SECRET` and a Postgres database
 are configured (on Vercel: connect a **Neon** database from Storage →
-Marketplace; it sets `DATABASE_URL`). There's no public sign-up:
+Marketplace; whichever of the variables it adds, `DATABASE_URL`, `POSTGRES_URL`,
+`POSTGRES_URL_NON_POOLING`…, is picked up automatically, and
+`/api/research/check` shows which). There's no public sign-up:
 
 1. Set `AUTH_SECRET` (32+ random characters, e.g. `openssl rand -base64 32`),
    `ADMIN_USERNAME` and `ADMIN_PASSWORD` (10+ characters) in Vercel, and deploy.

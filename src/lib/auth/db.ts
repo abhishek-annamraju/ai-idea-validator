@@ -1,18 +1,17 @@
 import { neon } from "@neondatabase/serverless";
+import { databaseUrl } from "./dbEnv";
+
+export { databaseUrl };
 
 /**
  * The accounts database: Vercel Postgres (Neon). On Vercel, connecting a Neon
- * database sets DATABASE_URL (or POSTGRES_URL) automatically; queries go over
+ * database sets DATABASE_URL, POSTGRES_URL etc. automatically (see dbEnv.ts); queries go over
  * Neon's HTTP driver. A plain local Postgres (localhost) uses `pg` instead, for
  * development and tests.
  */
 
 export type Row = Record<string, unknown>;
 export type Query = (text: string, params?: unknown[]) => Promise<Row[]>;
-
-export function databaseUrl(): string | null {
-  return process.env.DATABASE_URL || process.env.POSTGRES_URL || null;
-}
 
 let query: Query | null = null;
 
@@ -32,7 +31,7 @@ let schema: Promise<void> | null = null;
 /** The query function, with the schema in place (created on first use). */
 export async function db(): Promise<Query> {
   const url = databaseUrl();
-  if (!url) throw new Error("No database configured (DATABASE_URL / POSTGRES_URL).");
+  if (!url) throw new Error("No database configured (connect Neon in Vercel, or set DATABASE_URL).");
   query ??= await connect(url);
   const q = query;
   schema ??= q(`

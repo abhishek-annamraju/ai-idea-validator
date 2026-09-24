@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { safeNext } from "@/lib/auth/next";
+import { databaseUrl } from "@/lib/auth/dbEnv";
 import { SESSION_COOKIE, authSecret, verifySession } from "@/lib/auth/token";
 
 /**
@@ -7,7 +8,7 @@ import { SESSION_COOKIE, authSecret, verifySession } from "@/lib/auth/token";
  * needs. The middleware checks the session's signature and expiry (fast, no
  * database); the account endpoints also check it against the database.
  *
- * Login is on when AUTH_SECRET and a database (DATABASE_URL / POSTGRES_URL) are
+ * Login is on when AUTH_SECRET and a database (any of Neon's DATABASE_URL / POSTGRES_URL… variables) are
  * set. On Vercel it fails closed: if they're missing, nothing is served rather
  * than the app (and your API credits) being open to anyone with the link.
  * Locally, without them, the app runs open, as before.
@@ -19,11 +20,12 @@ export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const isApi = pathname.startsWith("/api/");
   const secret = authSecret();
-  const hasDb = Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL);
+  const hasDb = Boolean(databaseUrl());
 
   if (!secret || !hasDb) {
     if (!process.env.VERCEL) return NextResponse.next();
-    const why = "Login isn't set up yet: add AUTH_SECRET (32+ characters) and connect a Postgres database in Vercel.";
+    const missing = [!secret && "AUTH_SECRET (32+ random characters)", !hasDb && "a Postgres database (connect Neon under Storage)"].filter(Boolean).join(" and ");
+    const why = `Login isn't set up yet: add ${missing} in Vercel, then redeploy.`;
     return isApi ? NextResponse.json({ error: why }, { status: 503 }) : new NextResponse(why, { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
   }
 
