@@ -82,6 +82,8 @@ type Body =
       teamSoFar: { researcherId: string; statement: string }[];
       /** Signal scan only: which of its questions this search covers. */
       focus?: string[];
+      /** Signal scan only: search the whole web (the retry when a people-only search found nothing). */
+      open?: boolean;
     }
   | {
       action: "mission_extract";
@@ -121,7 +123,7 @@ async function handle(req: NextRequest) {
     case "mission_search":
       return NextResponse.json({
         ...caps,
-        search: caps.web ? await liveMissionSearch(body.context, body.mission, body.teamSoFar ?? [], signalFocus(body.focus)) : null,
+        search: caps.web ? await liveMissionSearch(body.context, body.mission, body.teamSoFar ?? [], signalFocus(body.focus), body.open === true) : null,
       });
     case "mission_extract":
       return NextResponse.json({ ...caps, output: await liveMissionExtract(body.context, body.mission, body.search ?? null, body.teamSoFar ?? []) });

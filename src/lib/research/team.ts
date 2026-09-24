@@ -182,6 +182,24 @@ export function isResearcherId(v: unknown): v is ResearcherId {
   return typeof v === "string" && v in RESEARCHER_BY_ID;
 }
 
+/** Where people talk about a problem in their own words (not where companies sell): forums, social, practitioner blogs. */
+export const PEOPLE_DOMAINS = [
+  "reddit.com",
+  "linkedin.com",
+  "quora.com",
+  "news.ycombinator.com",
+  "x.com",
+  "twitter.com",
+  "medium.com",
+  "substack.com",
+  "stackexchange.com",
+  "spiceworks.com",
+  "indiehackers.com",
+  "producthunt.com",
+] as const;
+/** …plus review sites, where people describe what a problem (and today's tools) feel like. */
+export const REVIEW_DOMAINS = ["g2.com", "capterra.com", "trustradius.com"] as const;
+
 /** Step 0: the joint signal scan, and the six things it looks for. */
 export const SIGNAL_SCAN = {
   title: "Signal scan",
@@ -193,18 +211,24 @@ export const SIGNAL_SCAN = {
       label: "Find the conversation",
       question: "Who is talking about this?",
       hunt: "threads and posts by the people who actually have this problem: Reddit, LinkedIn posts, Quora, Hacker News, industry forums and communities. Vendor and company pages don't count here.",
+      /** Only search where people talk (the search falls back to the open web if that finds nothing). */
+      domains: PEOPLE_DOMAINS,
     },
     {
       key: "tribe",
       label: "Find the tribe",
       question: "Who is experiencing or discussing it most?",
       hunt: "who is posting about it: their roles, industries and company sizes, and the subreddits, LinkedIn groups and communities where it keeps coming up.",
+      /** Only search where people talk (the search falls back to the open web if that finds nothing). */
+      domains: PEOPLE_DOMAINS,
     },
     {
       key: "words",
       label: "Listen to their words",
       question: "How do people describe it?",
       hunt: "their exact words: complaints, rants and descriptions in threads and in reviews (Reddit, G2, Capterra, app stores, forums).",
+      /** Only search where people talk (the search falls back to the open web if that finds nothing). */
+      domains: [...PEOPLE_DOMAINS, ...REVIEW_DOMAINS],
     },
     {
       key: "signal",
@@ -229,3 +253,12 @@ export const SIGNAL_SCAN = {
 } as const;
 
 export type SignalKey = (typeof SIGNAL_SCAN.questions)[number]["key"];
+
+/** The sites a scan part sticks to (where people talk), if its questions ask for that. */
+export function scanDomains(focus: readonly SignalKey[]): string[] | undefined {
+  const qs = SIGNAL_SCAN.questions.filter((q) => focus.includes(q.key));
+  const lists = qs.map((q) => ("domains" in q ? (q.domains as readonly string[]) : undefined));
+  // Mixed parts (or none restricted) search the open web.
+  if (!lists.length || lists.some((l) => !l)) return undefined;
+  return [...new Set(lists.flatMap((l) => l!))];
+}

@@ -39,6 +39,11 @@ describe("web research configuration", () => {
     expect(supportsEffort("claude-sonnet-5")).toBe(true);
   });
 
+  it("can stick to a list of sites", () => {
+    expect(webSearchTool("claude-sonnet-5", 3, { allowedDomains: ["reddit.com", "linkedin.com"] })).toMatchObject({ allowed_domains: ["reddit.com", "linkedin.com"] });
+    expect(webSearchTool("claude-sonnet-5", 3)).not.toHaveProperty("allowed_domains");
+  });
+
   it("describes failures in plain words", () => {
     expect(describeSearchError(new Anthropic.APIConnectionTimeoutError())).toMatch(/timed out/);
     expect(describeSearchError(new Error("x"))).toMatch(/failed/);

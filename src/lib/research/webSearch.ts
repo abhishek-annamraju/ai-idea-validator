@@ -34,11 +34,13 @@ export function researchEnabled(): boolean {
  * dynamic, on models that support it) has Claude filter results with code
  * first, which is slower and tends to come back without citations.
  */
-export function webSearchTool(model: string, maxUses: number): Anthropic.ToolUnion {
+export function webSearchTool(model: string, maxUses: number, opts: { allowedDomains?: readonly string[] } = {}): Anthropic.ToolUnion {
   const dynamic = /^dynamic$/i.test(process.env.ANTHROPIC_WEB_SEARCH_TOOL?.trim() ?? "") && /(opus-4-[6-9]|opus-5|sonnet-4-6|sonnet-5|fable|mythos)/.test(model);
+  // Only search these sites (subdomains included), e.g. where people talk rather than where companies sell.
+  const only = opts.allowedDomains?.length ? { allowed_domains: [...opts.allowedDomains] } : {};
   return dynamic
-    ? { type: "web_search_20260209", name: "web_search", max_uses: maxUses }
-    : { type: "web_search_20250305", name: "web_search", max_uses: maxUses };
+    ? { type: "web_search_20260209", name: "web_search", max_uses: maxUses, ...only }
+    : { type: "web_search_20250305", name: "web_search", max_uses: maxUses, ...only };
 }
 
 export { supportsEffort } from "../ai/claude";

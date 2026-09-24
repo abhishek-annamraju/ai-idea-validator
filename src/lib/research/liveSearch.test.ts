@@ -98,7 +98,22 @@ describe("the live search worker", () => {
     expect(prompt).toMatch(/Find the conversation/);
     expect(prompt).not.toMatch(/Find the tribe/);
     expect(prompt).toMatch(/Reddit, LinkedIn posts/);
-    expect(prompt).toMatch(/where people TALK, not where companies sell/);
-    expect(prompt).toMatch(/at least two different searches/);
+    expect(prompt).toMatch(/the PROBLEM and the field the way people who live it would type it/);
+    expect(prompt).not.toMatch(/site:/);
+    // It only searches where people talk.
+    expect(req.tools[0].allowed_domains).toEqual(expect.arrayContaining(["reddit.com", "linkedin.com", "quora.com"]));
+  });
+
+  it("searches the open web for questions that need it, and when a people-only search is retried", async () => {
+    create.mockResolvedValue({ stop_reason: "end_turn", content: [{ type: "text", text: "Nothing." }] });
+    const scan = { ...mission, step: 0 };
+    await liveMissionSearch(context, scan, [], ["signal"]);
+    expect(create.mock.calls[0][0].tools[0].allowed_domains).toBeUndefined();
+    await liveMissionSearch(context, scan, [], ["conversation"], true);
+    expect(create.mock.calls[1][0].tools[0].allowed_domains).toBeUndefined();
+    expect(create.mock.calls[1][0].messages[0].content).toMatch(/search the wider web now/);
+    // Other missions: open web, as before.
+    await liveMissionSearch(context, mission, []);
+    expect(create.mock.calls[2][0].tools[0].allowed_domains).toBeUndefined();
   });
 });

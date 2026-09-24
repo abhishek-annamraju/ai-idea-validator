@@ -18,6 +18,7 @@ import { speakDuration, FIRST_LINE_PAUSE } from "@/lib/hangout";
 import { getPersona } from "@/lib/personas";
 import {
   addUserMission,
+  bestScanFinding,
   continueResearch,
   createSession,
   domainStatus,
@@ -704,14 +705,36 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
         </div>
         <ol className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
           {SIGNAL_SCAN.questions.map((q, i) => {
-            const hit = scanFindings.find((f) => f.signal === q.key);
+            const on = scanFindings.filter((f) => f.signal === q.key);
+            const hit = bestScanFinding(scanFindings, q.key);
+            const solid = Boolean(hit && hit.kind !== "gap");
             const scanning = scanMission?.status === "running" || scanMission?.status === "pending";
+            const src = hit?.sourceIds.map((id) => session.sources.find((x) => x.id === id)).find((x) => x?.url);
             return (
-              <li key={q.key} className={`rounded-xl border p-3 ${hit ? "border-moss/40 bg-moss-soft/40" : "border-stone/70 bg-warmbg/50"}`}>
+              <li key={q.key} className={`rounded-xl border p-3 ${solid ? "border-moss/40 bg-moss-soft/40" : "border-stone/70 bg-warmbg/50"}`}>
                 <p className="text-xs font-semibold text-navy/70">
-                  <span aria-hidden>{hit ? "✓" : scanning ? "…" : "○"}</span> {i + 1}. {q.label}
+                  <span aria-hidden>{solid ? "✓" : scanning ? "…" : "○"}</span> {i + 1}. {q.label}
                 </p>
-                <p className="mt-1 text-sm text-ink/80">{hit ? <Inline text={short(hit.statement, checkpoint ? 320 : 150)} /> : <span className="italic text-navy/45">{q.question}</span>}</p>
+                {solid && hit ? (
+                  <>
+                    <p className="mt-1 text-sm text-ink/80">
+                      <Inline text={short(hit.statement, checkpoint ? 320 : 150)} />
+                    </p>
+                    {hit.quote && (
+                      <blockquote className="mt-2 border-l-2 border-moss/50 pl-2 text-xs italic text-navy/70">&ldquo;{short(hit.quote, 180)}&rdquo;</blockquote>
+                    )}
+                    <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[11px] text-navy/55">
+                      {src?.url && (
+                        <a href={src.url} target="_blank" rel="noreferrer" className="font-medium text-indigo underline-offset-2 hover:underline">
+                          {sourceLabel(src.url)} ↗
+                        </a>
+                      )}
+                      {on.length > 1 && <span>+{on.length - 1} more below</span>}
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-1 text-sm italic text-navy/45">{scanning || !scanMission || scanMission.status !== "done" ? q.question : "Still digging: nothing citable on this one yet."}</p>
+                )}
               </li>
             );
           })}
@@ -833,6 +856,18 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
 }
 
 const short = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1).trim()}…` : t);
+
+/** "reddit.com/r/procurement", "linkedin.com": where a source lives, in a few characters. */
+function sourceLabel(url: string): string {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, "");
+    const [a, b] = u.pathname.split("/").filter(Boolean);
+    return host.endsWith("reddit.com") && a === "r" && b ? `${host}/r/${b}` : host;
+  } catch {
+    return url;
+  }
+}
 
 function Desk({ id, session, focusId }: { id: ResearcherId; session: ResearchSession; focusId?: string }) {
   const r = RESEARCHER_BY_ID[id];

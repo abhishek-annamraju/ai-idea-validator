@@ -405,15 +405,6 @@ const DIMENSION_KEYS: DimensionKey[] = [
   "evidence_quality",
 ];
 const SIGNAL_KEYS = SIGNAL_SCAN.questions.map((q) => q.key) as SignalKey[];
-/** Who speaks for a signal-scan question when it comes back empty. */
-const SCAN_OWNER: Record<SignalKey, ResearcherId> = {
-  conversation: "problem",
-  tribe: "problem",
-  words: "problem",
-  signal: "business",
-  outside: "business",
-  clue: "technology",
-};
 const NUMBERISH = /\d|%|\$|€|£|\b(million|billion|thousand|percent)\b/i;
 
 function pickOne<T extends string>(allowed: readonly T[], v: string | undefined, fallback: T): T {
@@ -546,35 +537,6 @@ export function ingestMission(session: ResearchSession, missionId: string, out: 
     idByDraftIndex[i] = f.id;
   });
 
-  // The signal scan answers all six questions: one with nothing citable says so, and where
-  // the team looked, rather than leaving its card blank.
-  if (m.step === 0) {
-    const covered = new Set(s.findings.filter((f) => f.missionId === missionId && f.signal).map((f) => f.signal));
-    // (No digits: an unsourced number is never stated, even in a search query.)
-    const looked = [...new Set(out.queries ?? [])].filter((q) => !/\d/.test(q)).slice(0, 3);
-    for (const q of SIGNAL_SCAN.questions) {
-      if (covered.has(q.key)) continue;
-      const researcherId = SCAN_OWNER[q.key];
-      s.findings.push({
-        id: uid("fnd"),
-        missionId,
-        researcherId,
-        statement: looked.length
-          ? `Nothing citable yet on "${q.question}" We searched ${looked.map((x) => `"${x}"`).join(", ")}.`
-          : `Nothing on "${q.question}" yet: this one needs a live web search.`,
-        kind: "gap",
-        provenance: "unknown",
-        polarity: "neutral",
-        dimension: RESEARCHER_BY_ID[researcherId].dimensions[0],
-        sourceIds: [],
-        confidence: "low",
-        signal: q.key,
-        relatedFindingIds: [],
-        createdAt: ts,
-      });
-    }
-  }
-
   // Cross-domain links: a finding from one researcher that echoes another's.
   for (const f of created) {
     for (const g of s.findings) {
@@ -685,6 +647,16 @@ export function ingestMission(session: ResearchSession, missionId: string, out: 
     s.events.push(event("SIGNAL_SCAN_READY", "The signal scan is in. The team is waiting for your go-ahead.", { notify: true, missionId: m.id }));
   }
   return s;
+}
+
+/**
+ * The finding a signal-scan card shows for one question: the best evidence
+ * first (a source with the person's own words), then any other sourced
+ * finding, then the team's reasoning, and a "still digging" gap last.
+ */
+export function bestScanFinding(findings: ResearchFinding[], key: SignalKey): ResearchFinding | undefined {
+  const rank = (f: ResearchFinding) => (f.kind === "gap" ? 3 : f.sourceIds.length ? (f.quote ? 0 : 1) : 2);
+  return findings.filter((f) => f.signal === key).sort((a, b) => rank(a) - rank(b))[0];
 }
 
 /** A mission that failed outright: note it honestly, move on. */

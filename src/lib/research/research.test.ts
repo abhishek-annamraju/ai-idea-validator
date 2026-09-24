@@ -25,11 +25,12 @@ import {
   topFindings,
   type MissionOutput,
   retrySignalScan,
+  bestScanFinding,
 } from "./director";
 import { notificationFor } from "./notify";
 import { answerOffline, meetingOpen, meetingReply, planFeedback, prioritiesFrom, runMissionOffline } from "./fallback";
 import { RESEARCH_TEAM } from "./team";
-import type { ResearchSession } from "./types";
+import type { ResearchFinding, ResearchSession } from "./types";
 
 function idea(extra: Partial<Idea> = {}): Idea {
   return {
@@ -256,8 +257,7 @@ describe("streaming research into the session", () => {
     const m = nextMission(s)!;
     s = ingestMission(markMissionRunning(s, m.id), m.id, live);
     expect(s.sources).toHaveLength(2); // deduplicated by URL
-    expect(s.findings.filter((f) => f.kind !== "gap")).toHaveLength(4); // the unsourced $4B claim was dropped
-    expect(s.findings.filter((f) => f.kind === "gap")).toHaveLength(5); // the scan's other five questions say they're still open
+    expect(s.findings).toHaveLength(4); // the unsourced $4B claim was dropped
     expect(s.discarded.some((d) => /number/.test(d.reason))).toBe(true);
     expect(s.webResearch).toBe(true);
     const erp = s.findings.filter((f) => /ERP/.test(f.statement));
@@ -439,25 +439,20 @@ describe("the offline signal scan when the live one fails", () => {
   });
 });
 
-describe("the signal scan leaves no question blank", () => {
-  it("fills a signal with nothing citable with where the team looked", () => {
-    const s = startResearch(createSession(idea()), []);
-    const scan = nextMission(s)!;
-    const after = ingestMission(markMissionRunning(s, scan.id), scan.id, {
-      findings: [{ researcherId: "problem", statement: "Buyers on a procurement subreddit say chasing quotes eats their week.", kind: "pattern", provenance: "source", polarity: "supporting", sourceIndexes: [0], quote: "chasing quotes eats my week", confidence: "medium", signal: "conversation" }],
-      sources: [{ title: "r/procurement", url: "https://reddit.com/r/procurement/x", quotes: ["chasing quotes eats my week"] }],
-      moments: [],
-      queries: ["site:reddit.com RFQ chasing quotes", "RFQ automation 2025"],
-      webResearch: true,
+describe("what a signal-scan card shows", () => {
+  it("prefers a source in the person's own words, then other sources, then reasoning, and a gap last", () => {
+    const f = (id: string, extra: Partial<ResearchFinding>): ResearchFinding => ({
+      id, missionId: "m0", researcherId: "problem", statement: id, kind: "pattern", provenance: "ai_inference", polarity: "neutral",
+      sourceIds: [], confidence: "low", relatedFindingIds: [], createdAt: 1, signal: "conversation", ...extra,
     });
-    const scanFindings = after.findings.filter((f) => f.missionId === scan.id);
-    for (const key of ["conversation", "tribe", "words", "signal", "outside", "clue"]) expect(scanFindings.some((f) => f.signal === key)).toBe(true);
-    const gap = scanFindings.find((f) => f.signal === "tribe")!;
-    expect(gap.kind).toBe("gap");
-    expect(gap.statement).toMatch(/site:reddit.com RFQ chasing quotes/);
-    expect(gap.statement).not.toMatch(/2025/);
-    // Offline, too.
-    const offline = ingestMission(markMissionRunning(s, scan.id), scan.id, runMissionOffline(s, scan));
-    for (const key of ["conversation", "tribe", "words", "signal", "outside", "clue"]) expect(offline.findings.some((f) => f.missionId === scan.id && f.signal === key)).toBe(true);
+    const gap = f("gap", { kind: "gap" });
+    const thought = f("thought", {});
+    const sourced = f("sourced", { provenance: "source", sourceIds: ["s1"] });
+    const quoted = f("quoted", { provenance: "source", sourceIds: ["s1"], quote: "80% chasing people" });
+    expect(bestScanFinding([gap, thought, sourced, quoted], "conversation")?.id).toBe("quoted");
+    expect(bestScanFinding([gap, thought, sourced], "conversation")?.id).toBe("sourced");
+    expect(bestScanFinding([gap, thought], "conversation")?.id).toBe("thought");
+    expect(bestScanFinding([gap], "conversation")?.id).toBe("gap");
+    expect(bestScanFinding([quoted], "tribe")).toBeUndefined();
   });
 });

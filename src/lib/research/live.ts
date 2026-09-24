@@ -4,7 +4,7 @@ import { claude, claudeAvailable, completeJSON, conversationModel, researchModel
 import { contextText } from "./context";
 import type { DraftFinding, MissionOutput } from "./director";
 import { PLAN_QUESTION, type DraftLine, type TeamAnswer } from "./fallback";
-import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, TRIPLET_DYNAMIC, isResearcherId, type ResearcherId, type SignalKey } from "./team";
+import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, TRIPLET_DYNAMIC, isResearcherId, scanDomains, type ResearcherId, type SignalKey } from "./team";
 import { lineIsGrounded, quoteSupported, unsupportedNumbers } from "./grounding";
 import { CAST_BY_ID, hasFace, inferFace } from "../buddies";
 import type { ResearchContext, ResearchMission } from "./types";
@@ -198,6 +198,8 @@ export async function liveMissionSearch(
   teamSoFar: { researcherId: string; statement: string }[],
   /** Signal scan only: just these questions (the scan is split across parallel searches so each finishes in time). */
   focus?: SignalKey[],
+  /** Signal scan only: search the whole web, even for a question that normally sticks to where people talk (the retry when that found nothing). */
+  open = false,
 ): Promise<SearchNotes | null> {
   const client = claude();
   if (!client || !researchEnabled()) return null;
@@ -206,11 +208,17 @@ export async function liveMissionSearch(
     teamSoFar.map((f) => `- [${f.researcherId}] ${f.statement}`).join("\n") || "- (nothing yet)"
   }`;
   const scanPart = m.step === 0 && Boolean(focus?.length);
-  const tools: Anthropic.ToolUnion[] = [webSearchTool(model, 3)];
+  const domains = scanPart && !open ? scanDomains(focus!) : undefined;
+  const tools: Anthropic.ToolUnion[] = [webSearchTool(model, 3, { allowedDomains: domains })];
+  const where = domains
+    ? "This search only reaches forums, social media, community sites and practitioner blogs, so everything you find is people talking."
+    : scanPart
+      ? "A search limited to forums and social media found nothing citable, so search the wider web now (blogs, industry sites, news), still looking for what people who live this problem say."
+      : "";
   const how = scanPart
-    ? `Search where people TALK, not where companies sell: threads, posts, comments and reviews written by the people who have this problem. Use the words they would use ("anyone else struggling with…", "how do you handle…", "I hate how…") and site-specific searches (e.g. site:reddit.com, site:linkedin.com/posts, site:quora.com, industry forums). If a search brings back vendor or marketing pages, rephrase it in the practitioners' words or try another site; don't settle for them. Only conclude that nothing is out there after at least two different searches, and then say exactly where you looked.
+    ? `Search for the PROBLEM and the field the way people who live it would type it, not for the product idea or its buzzwords. Start broad (for example "issues in <their field>", "<their task> is so painful", "<their role> frustrations", "how do you deal with <their task>"), then go narrower with the words you see them use. ${where} Collect specific posts: who is posting (role, company size, industry), where (which subreddit, group or forum), and what they actually say. If a search brings back vendor or marketing pages, rephrase it the way a practitioner would; don't settle for them.
 
-Write concise research notes. Cite the search result for every sentence you write: every factual sentence must be backed by a citation from your search results — if you can't cite it, don't write it. Cover: who is talking and where (which subreddits, groups, forums), what they say in their own words, how often and how recently it comes up, and anything surprising that might change the idea. Do not add anything from memory.`
+Write concise research notes. Cite the search result for every sentence you write: every factual sentence must be backed by a citation from your search results — if you can't cite it, don't write it. Cover who is talking and where, what they say in their own words, how often and how recently it comes up, and anything surprising that might change the idea. Only write about what you found, not about your searching. Do not add anything from memory.`
     : `Search the web and write concise research notes. Cite the search result for every sentence you write: every factual sentence must be backed by a citation from your search results — if you can't cite it, don't write it. Cover: what you found; where people talk about it and the exact words they use; competitors or substitutes you can cite; what you looked for and did NOT find; anything surprising that might change the idea. Do not add anything from memory. Be quick: a few well-aimed searches, then the notes.`;
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: `${missionBrief(m, focus)}\n\n${how}` }];
   const started = Date.now();
@@ -348,7 +356,7 @@ export async function liveMissionExtract(
   const noSources = search?.failed
     ? `The web search for this mission FAILED (${search.failed}). Say plainly, where relevant, that the search didn't come back this time (not that there's no access). You cannot state anything about the outside world: findings may only be the team's reasoning (ai_inference), the user's own words (user_statement), untested assumptions (assumption), or explicit open questions (unknown), plus leads on exactly what would settle them. No company names, no numbers, no prices, nothing from memory.`
     : search
-      ? `The web search RAN${search.queries.length ? ` (searched for: ${search.queries.map((q) => `"${q}"`).join(", ")})` : ""} but found nothing it could cite. That is itself a result: you may say what was searched for and not found (kind "unknown" or "gap"). You cannot state anything else about the outside world. No company names, no numbers, no prices, nothing from memory.`
+      ? `The web search RAN${search.queries.length ? ` (searched for: ${search.queries.map((q) => `"${q}"`).join(", ")})` : ""} but found nothing it could cite.${m.step === 0 ? "" : ' That is itself a result: you may say what was searched for and not found (kind "unknown" or "gap").'} You cannot state anything else about the outside world. No company names, no numbers, no prices, nothing from memory.`
       : "There was NO web search for this mission. You cannot state anything about the outside world: findings may only be the team's reasoning (ai_inference), the user's own words (user_statement), untested assumptions (assumption), or explicit open questions (unknown), plus leads on exactly what would settle them. No company names, no numbers, no prices, nothing from memory.";
   const out = await completeJSON({
     system: `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}`,
@@ -364,12 +372,13 @@ export async function liveMissionExtract(
             : noSources,
           `WHAT TEAMMATES FOUND SO FAR (link to them, challenge them, don't duplicate them):\n${teamSoFar.map((f, i) => `(${i}) [${f.researcherId}] ${f.statement}`).join("\n") || "(nothing yet)"}`,
           m.step === 0
-            ? `This is the joint signal scan: findings can come from any of the three. Turn this into 6–10 findings with AT LEAST ONE for EACH of the six signal questions, tagged in "signal": ${SIGNAL_SCAN.questions.map((q) => `${q.key} (${q.question})`).join("; ")}.
-- conversation, tribe and words are about PEOPLE: what they post in threads, forums, social media and reviews — who, where, and in their own words. A fact about a company or its product is not a conversation; if it matters, put it under "outside" (or leave it for Aarini's competitor mission).
+            ? `This is the joint signal scan: findings can come from any of the three. Turn this into 6–12 findings, tagged in "signal" with the question each answers: ${SIGNAL_SCAN.questions.map((q) => `${q.key} (${q.question})`).join("; ")}. Cover as many of the six as the sources allow; several findings on one question are fine.
+- Every finding states something CONCRETE the sources show: who said what, and where, in under 30 words, with the verbatim excerpt in "quote". For example: "On r/procurement, a buyer on a small team says the job feels like '80% chasing people', not buying."
+- conversation, tribe and words are about PEOPLE: what they post in threads, forums, social media and reviews. A fact about a company or its product is not a conversation; if it matters, put it under "outside" (or leave it for Aarini's competitor mission).
 - signal: how often and how recently it comes up, as far as the sources show.
-- clue: what the other five add up to, in one or two findings (sourced if you quote one, otherwise ai_inference).
-- If a signal has nothing citable, write a "gap" finding for it that names where the team looked and what they searched for — never a vague "nothing found".
-Prefer findings with the most information value (what changes the idea, challenges an assumption, surprises or contradicts). Add a moment only when the triplets connect findings across their beats. Add a rabbit hole only if something off-plan could materially change the idea.`
+- clue: what the people-findings add up to for this idea, naming the specific pattern (not a summary of vendors).
+- NEVER write a finding about the search itself: not what wasn't found, not "the closest thing was…", not how many searches ran. If a question has nothing citable, simply leave it out.
+Add a moment only when the triplets connect findings across their beats. Add a rabbit hole only if something off-plan could materially change the idea.`
             : "Turn this into 2–6 findings with the most information value (what changes the idea, challenges an assumption, surprises, contradicts, reveals a gap or a risk, or reduces a big uncertainty). Findings belong to the mission's owner unless a sister genuinely contributed. Add a moment only when the triplets connect findings across their beats. Add a rabbit hole only if something off-plan could materially change the idea.",
         ].join("\n\n"),
       },
