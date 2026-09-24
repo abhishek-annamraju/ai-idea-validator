@@ -21,7 +21,8 @@ export async function currentUser(req: NextRequest): Promise<User | null> {
 const secure = () => process.env.NODE_ENV === "production" && process.env.AUTH_INSECURE_COOKIES !== "1";
 
 export async function startSession(res: NextResponse, user: User): Promise<NextResponse> {
-  const token = await signSession({ uid: user.id, u: user.username, role: user.role, v: user.tokenVersion }, authSecret()!);
+  const sid = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  const token = await signSession({ uid: user.id, u: user.username, role: user.role, v: user.tokenVersion, sid }, authSecret()!);
   const maxAge = SESSION_DAYS * 86400;
   res.cookies.set(SESSION_COOKIE, token, { httpOnly: true, secure: secure(), sameSite: "lax", path: "/", maxAge });
   // Readable by the page: only used to keep each person's ideas apart in this browser.

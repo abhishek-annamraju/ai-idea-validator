@@ -21,6 +21,7 @@ import { token } from "@/lib/palette";
 import { uid, now } from "@/lib/id";
 import { callName, getPersona, type PersonaDefinition, type PersonaEnvironment } from "@/lib/personas";
 import type { ChatMessage, Idea, InvestigationResult, Source } from "@/lib/types";
+import { setUsageTag } from "@/lib/usageTags";
 
 /**
  * A conversation that feels human, not like a form. One-on-one personas text:
@@ -78,6 +79,12 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const dark = persona.environment.dark ?? false;
   const snapshot = useMemo(() => ideaToSnapshot(idea), [idea]);
+  // Token usage is counted per idea, conversation and persona (see /admin); voice notes on this page too.
+  const usageTag = (sessionId: string | null | undefined) => ({ ideaId: idea.id, ideaTitle: idea.structure.headline, sessionId: sessionId ?? undefined, persona: persona.id });
+  useEffect(() => {
+    setUsageTag(usageTag(convId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idea.id, idea.structure.headline, convId, persona.id]);
 
   // Speak → it's written down first (gpt-transcribe when configured) → then it's
   // your turn, sent on to Claude like anything you'd type.
@@ -153,7 +160,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   async function request(action: "open" | "reply" | "farewell", history: ChatMessage[], id = convId) {
     setAwaiting(true);
     try {
-      const res = await converse({ action, personaId: persona.id, idea: snapshot, messages: history });
+      const res = await converse({ action, personaId: persona.id, idea: snapshot, messages: history }, usageTag(id));
       if (res.notices?.length) setNotices((n) => [...new Set([...n, ...res.notices!])]);
       commit(res.messages ?? [], id);
       setSuggestion(res.suggestion ?? null);
@@ -245,7 +252,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     setShown(messages.length);
     setAwaiting(true);
     try {
-      const res = await converse({ action: "conclude", personaId: persona.id, idea: snapshot, messages });
+      const res = await converse({ action: "conclude", personaId: persona.id, idea: snapshot, messages }, usageTag(convId));
       if (res.notices?.length) setNotices((n) => [...new Set([...n, ...res.notices!])]);
       let r = res.result ?? emptyResult();
       if (stagedEvidence.current.length > 0) {

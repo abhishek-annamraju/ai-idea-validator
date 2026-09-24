@@ -40,6 +40,7 @@ import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, type ResearcherId } from 
 import type { ResearchSession, TeamLine } from "@/lib/research/types";
 import { PAUSE_LINE, prioritiesFrom, RESUME_LINE, SPLIT_UP_LINE, type DraftLine } from "@/lib/research/fallback";
 import type { ChatMessage, Idea } from "@/lib/types";
+import { setUsageTag } from "@/lib/usageTags";
 
 /**
  * Visiting the Research Triplets' office. Like your buddies' place and Remy's
@@ -135,6 +136,10 @@ export function ResearchExperience({ idea }: { idea: Idea }) {
     created.current = true;
     startSession(idea.id, createSession(idea));
   }, [session, idea, startSession]);
+  // Voice notes and anything else on this page count towards this idea's research (see /admin).
+  useEffect(() => {
+    setUsageTag({ ideaId: idea.id, ideaTitle: idea.structure.headline, sessionId: session?.id, persona: "researcher" });
+  }, [idea.id, idea.structure.headline, session?.id]);
   // A fresh visit starts at their door; coming back drops you straight in.
   const [arrived, setArrived] = useState(() => Boolean(session && (session.meeting.length || session.status !== "meeting")));
 

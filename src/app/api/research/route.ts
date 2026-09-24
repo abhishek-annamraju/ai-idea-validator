@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runResearch } from "@/lib/research/webSearch";
 import { sanitizeForExternal } from "@/lib/pii";
+import { withUsage } from "@/lib/usage/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
  * result. It never invents evidence. PII is stripped from the query before it
  * reaches any external search system.
  */
-export async function POST(req: NextRequest) {
+async function handle(req: NextRequest) {
   let body: { query?: string; depth?: "quick" | "deep" };
   try {
     body = await req.json();
@@ -30,4 +31,9 @@ export async function POST(req: NextRequest) {
       .join(" ");
   }
   return NextResponse.json(result);
+}
+
+/** Every model call made while handling this request is counted against it (see /admin). */
+export function POST(req: NextRequest) {
+  return withUsage(req, "web-research", () => handle(req));
 }

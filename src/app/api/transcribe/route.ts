@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { MAX_AUDIO_BYTES, cleanTranscript, extensionForMime } from "@/lib/voice";
+import { withUsage } from "@/lib/usage/context";
+import { recordUsage } from "@/lib/usage/record";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +31,7 @@ export async function GET() {
   return NextResponse.json({ available: transcriptionAvailable() });
 }
 
-export async function POST(req: NextRequest) {
+async function handle(req: NextRequest) {
   if (!transcriptionAvailable()) return NextResponse.json({ available: false }, { status: 503 });
 
   let audio: FormDataEntryValue | null = null;
@@ -69,6 +71,21 @@ export async function POST(req: NextRequest) {
     console.error(`transcribe: OpenAI responded ${res.status}`);
     return NextResponse.json({ error: "Couldn't transcribe that." }, { status: 502 });
   }
-  const data = (await res.json().catch(() => null)) as { text?: string } | null;
+  const data = (await res.json().catch(() => null)) as {
+    text?: string;
+    usage?: { type?: string; input_tokens?: number; output_tokens?: number; seconds?: number };
+  } | null;
+  await recordUsage({
+    provider: "openai",
+    model: model(),
+    inputTokens: data?.usage?.input_tokens,
+    outputTokens: data?.usage?.output_tokens,
+    audioSeconds: data?.usage?.seconds,
+  });
   return NextResponse.json({ text: cleanTranscript(data?.text ?? ""), available: true });
+}
+
+/** Every model call made while handling this request is counted against it (see /admin). */
+export function POST(req: NextRequest) {
+  return withUsage(req, "speech-to-text", () => handle(req));
 }

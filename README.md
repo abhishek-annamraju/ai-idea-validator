@@ -419,6 +419,24 @@ every page and API, and on Vercel it fails closed if login isn't configured.
 Ideas still live in the browser, but now per person (`ei-idea-store-v1:u:<username>`),
 so people sharing a browser don't see each other's ideas.
 
+### Token usage statistics (hidden /admin)
+
+Every Claude and OpenAI call records its token counts (input, output, cache
+read/write, web searches, audio seconds) in the same Postgres database
+(`usage_events`, created automatically), never the prompts or replies. Each
+call is attributed to the **user** and **login session** (from the session
+cookie), the **idea**, the **conversation or research session** and the
+**persona** (tagged by the app via `x-ei-*` headers, see `lib/usageTags.ts`),
+and the **agent** that made it (`conversation`, `idea-capture`, `phone-texts`,
+`research:meeting/search/extract/ask` with the triplet speaking, etc.). The
+idea's headline (PII-redacted) is stored too, so ideas are readable there.
+
+Admins can open **/admin** (not linked anywhere; anyone else gets a 404) for
+totals and tables by user, login session, idea, person you talked to, agent
+and voice, conversation/research session, model, and the latest calls, over
+24 hours, 7 or 30 days, or all time. Dollar figures are estimates from list
+prices (`lib/usage/prices.ts`); "≥" means some calls had no known price.
+
 ### Voice: speech → text → Claude
 
 Every place you can speak (describing your idea on `/new`, and each turn with

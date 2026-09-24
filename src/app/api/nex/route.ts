@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { claudeAvailable, completeText } from "@/lib/ai/claude";
 import { sanitizeForExternal } from "@/lib/pii";
+import { withUsage } from "@/lib/usage/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ Write ONE short nudge — at most 2 sentences and under 40 words — suggesting 
 
 Rules: never claim anything is proven; never invent facts, numbers or companies; never tell them to build or not build. Output only the nudge itself — no quotes, no preamble.`;
 
-export async function POST(req: NextRequest) {
+async function handle(req: NextRequest) {
   let body: NexRequest;
   try {
     body = (await req.json()) as NexRequest;
@@ -61,4 +62,9 @@ export async function POST(req: NextRequest) {
   });
   const clean = text?.trim().replace(/^["“]|["”]$/g, "");
   return NextResponse.json(clean ? { text: clean, live: true } : { text: fallback, live: false });
+}
+
+/** Every model call made while handling this request is counted against it (see /admin). */
+export function POST(req: NextRequest) {
+  return withUsage(req, "nex-suggest", () => handle(req));
 }

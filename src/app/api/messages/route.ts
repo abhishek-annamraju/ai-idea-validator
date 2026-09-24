@@ -4,6 +4,7 @@ import { claudeAvailable, completeJSON } from "@/lib/ai/claude";
 import { sanitizeForExternal } from "@/lib/pii";
 import { MAX_TEXT_WORDS, ensureEmoji, fallbackTexts, shortenText, getSender, laterPhrase, sanitizeMessage, type MessageSender } from "@/lib/messages";
 import type { MessageTrigger } from "@/lib/types";
+import { tagUsage, withUsage } from "@/lib/usage/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -90,7 +91,7 @@ function describeSender(s: MessageSender): string {
   return `- senderId "${s.id}", saved in the user's phone as "${s.name}". Who they are: ${s.relationship} Personality: ${s.personality} Texting style: ${s.texting}`;
 }
 
-export async function POST(req: NextRequest) {
+async function handle(req: NextRequest) {
   let body: MessagesRequest;
   try {
     body = (await req.json()) as MessagesRequest;
@@ -102,6 +103,7 @@ export async function POST(req: NextRequest) {
   }
 
   const senders = body.senderIds.map(getSender).filter(Boolean).slice(0, 4) as MessageSender[];
+  tagUsage({ persona: senders.map((s) => s.id).join("+") || undefined });
   if (!senders.length) return NextResponse.json({ error: "Unknown sender" }, { status: 400 });
 
   const hour = Number.isFinite(body.localHour) ? Math.min(23, Math.max(0, Math.floor(body.localHour))) : 12;
@@ -167,4 +169,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ messages: fallback(), live: false });
   }
   return NextResponse.json({ messages: texts, live: true });
+}
+
+/** Every model call made while handling this request is counted against it (see /admin). */
+export function POST(req: NextRequest) {
+  return withUsage(req, "phone-texts", () => handle(req));
 }

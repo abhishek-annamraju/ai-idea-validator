@@ -21,6 +21,8 @@ export interface SessionClaims {
   v: number;
   /** Expiry, seconds since epoch. */
   exp: number;
+  /** This login session (for usage statistics). */
+  sid?: string;
 }
 
 export function authSecret(): string | null {

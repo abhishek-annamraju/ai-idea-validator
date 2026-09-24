@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod/v4";
+import { recordClaude } from "../usage/record";
 
 /**
  * Thin server-side wrapper around the official Anthropic SDK.
@@ -74,6 +75,7 @@ export async function completeText(opts: {
       ...base,
       ...(opts.effort ? { output_config: { effort: opts.effort } } : {}),
     });
+    await recordClaude(res, base.model);
     if (res.stop_reason === "refusal") return null;
     return textOf(res) || null;
   } catch (err) {
@@ -81,6 +83,7 @@ export async function completeText(opts: {
       // The configured model may not support `effort` — retry plainly once.
       try {
         const res = await c.messages.create(base);
+        await recordClaude(res, base.model);
         if (res.stop_reason === "refusal") return null;
         return textOf(res) || null;
       } catch (err2) {
@@ -121,6 +124,7 @@ export async function completeJSON<T>(opts: {
         ...(opts.effort ? { effort: opts.effort } : {}),
       },
     });
+    await recordClaude(res, base.model);
     if (res.stop_reason === "refusal") return null;
     return (res.parsed_output as T | null) ?? null;
   } catch (err) {
@@ -137,6 +141,7 @@ export async function completeJSON<T>(opts: {
         `${opts.system}\n\nRespond with ONLY a single JSON object — no prose, no code fences.`,
       ),
     });
+    await recordClaude(res, base.model);
     if (res.stop_reason === "refusal") return null;
     const text = textOf(res);
     const start = text.indexOf("{");

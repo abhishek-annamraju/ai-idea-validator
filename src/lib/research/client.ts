@@ -1,6 +1,7 @@
 "use client";
 
 import { redactPii } from "../pii";
+import { usageHeaders, type UsageTag } from "../usageTags";
 import { droppablePlan, routeQuestion, type MissionOutput } from "./director";
 import { answerOffline, LEAVING_LINES, meetingOpen, meetingReply, planFeedback, runMissionOffline, type DraftLine, type TeamAnswer } from "./fallback";
 import type { PlanItem, SearchNotes } from "./live";
@@ -36,9 +37,14 @@ function safeContext(c: ResearchContext): ResearchContext {
   };
 }
 
-async function post<T>(body: Record<string, unknown>): Promise<T | null> {
+/** `tag`: which idea and research session a call is for (the runner works on ideas other than the one on screen). */
+async function post<T>(body: Record<string, unknown>, tag: UsageTag): Promise<T | null> {
   try {
-    const res = await fetch(ENDPOINT, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const res = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...usageHeaders(tag) },
+      body: JSON.stringify(body),
+    });
     return res.ok ? ((await res.json()) as T) : null;
   } catch {
     return null;
@@ -56,7 +62,7 @@ function planItems(plan: ResearchMission[]): PlanItem[] {
 export async function openMeeting(session: ResearchSession, plan: ResearchMission[]): Promise<DraftLine[]> {
   const { live, web } = await researchCapabilities();
   if (live) {
-    const res = await post<{ lines: DraftLine[] | null }>({ action: "meeting_open", context: safeContext(session.context), plan: planItems(plan) });
+    const res = await post<{ lines: DraftLine[] | null }>({ action: "meeting_open", context: safeContext(session.context), plan: planItems(plan) }, tagOf(session));
     if (res?.lines?.length) return res.lines;
   }
   await sleep(900);
@@ -79,12 +85,16 @@ export async function replyInMeeting(session: ResearchSession, text: string, pla
       context: safeContext(session.context),
       text: said,
       plan: planItems(plan),
-    });
+    }, tagOf(session));
     if (res?.reply?.lines.length) return { ...res.reply, lines: [...res.reply.lines, ...LEAVING_LINES] };
   }
   await sleep(1100);
   const feedback = planFeedback(said, plan);
   return { lines: meetingReply(session.context, feedback, web, plan), ...feedback };
+}
+
+function tagOf(session: ResearchSession): UsageTag {
+  return { ideaId: session.ideaId, sessionId: session.id, persona: "researcher", ideaTitle: session.context.idea.headline };
 }
 
 function teamSoFar(session: ResearchSession) {
@@ -99,14 +109,14 @@ export async function runMission(session: ResearchSession, mission: ResearchMiss
     let search: SearchNotes | null = null;
     let searchIssue: string | undefined;
     if (web) {
-      const res = await post<{ search: SearchNotes | null }>({ action: "mission_search", context, mission, teamSoFar: teamSoFar(session) });
+      const res = await post<{ search: SearchNotes | null }>({ action: "mission_search", context, mission, teamSoFar: teamSoFar(session) }, tagOf(session));
       search = res?.search ?? null;
       // No answer at all usually means the server hit its time limit mid-search.
       searchIssue = !res ? "the web search didn't come back (the server probably hit its time limit)" : search?.failed;
       if (!search && !res) search = { notes: "", sources: [], queries: [], consulted: [], failed: searchIssue };
       if (!searchIssue && search && !search.sources.length) searchIssue = "the web search found nothing it could cite";
     }
-    const res = await post<{ output: MissionOutput | null }>({ action: "mission_extract", context, mission, search, teamSoFar: teamSoFar(session) });
+    const res = await post<{ output: MissionOutput | null }>({ action: "mission_extract", context, mission, search, teamSoFar: teamSoFar(session) }, tagOf(session));
     if (res?.output) return { ...res.output, searchIssue };
   }
   // Offline, the team still takes a moment per mission so progress reads as work, not a flash.
@@ -134,7 +144,7 @@ export async function askTeam(session: ResearchSession, text: string): Promise<T
       text: said,
       route,
       webResearch: session.webResearch,
-    });
+    }, tagOf(session));
     if (res?.answer?.lines.length) return res.answer;
   }
   await sleep(1200);

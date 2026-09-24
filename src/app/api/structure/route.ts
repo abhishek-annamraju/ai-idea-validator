@@ -8,6 +8,7 @@ import { sanitizeForExternal } from "@/lib/pii";
 import { completeJSON, claudeAvailable } from "@/lib/ai/claude";
 import { z } from "zod/v4";
 import type { IdeaStructure, Mode } from "@/lib/types";
+import { withUsage } from "@/lib/usage/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
  * falls back to the transparent local heuristic otherwise. PII is stripped
  * before any external boundary.
  */
-export async function POST(req: NextRequest) {
+async function handle(req: NextRequest) {
   let body: { rawInput?: string; mode?: Mode };
   try {
     body = await req.json();
@@ -132,4 +133,9 @@ async function structureLive(
     assumptions: assumptions.length ? assumptions : detectInitialAssumptions(structure),
     unknowns: unknowns.length ? unknowns : detectInitialUnknowns(structure),
   };
+}
+
+/** Every model call made while handling this request is counted against it (see /admin). */
+export function POST(req: NextRequest) {
+  return withUsage(req, "idea-capture", () => handle(req));
 }

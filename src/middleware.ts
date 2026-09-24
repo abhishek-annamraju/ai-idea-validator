@@ -33,6 +33,10 @@ export async function middleware(req: NextRequest) {
     if (session && pathname === "/login") return NextResponse.redirect(new URL(safeNext(req.nextUrl.searchParams.get("next")), req.url));
     return NextResponse.next();
   }
+  // The admin area is hidden: anyone but an admin just sees "not found".
+  if (/^\/(admin|api\/admin)(\/|$)/.test(pathname) && session?.role !== "admin") {
+    return new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
   if (session) return NextResponse.next();
 
   if (isApi) return NextResponse.json({ error: "Please log in." }, { status: 401 });

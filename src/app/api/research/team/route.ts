@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sanitizeForExternal } from "@/lib/pii";
 import { liveAsk, liveMeetingOpen, liveMeetingReply, liveMissionExtract, liveMissionSearch, researchCapabilities, type PlanItem, type SearchNotes } from "@/lib/research/live";
-import { isResearcherId } from "@/lib/research/team";
+import { RESEARCHER_BY_ID, isResearcherId } from "@/lib/research/team";
 import type { ResearchContext, ResearchMission } from "@/lib/research/types";
+import { tagUsage, withUsage } from "@/lib/usage/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,6 +37,29 @@ function cleanPlan(plan: unknown): PlanItem[] {
     .slice(0, 12);
 }
 
+/** Which research agent is working, and which triplet(s), for the usage statistics. */
+function usageFor(body: Body): { agent: string; speaker?: string } {
+  const who = (ids: unknown) =>
+    Array.isArray(ids) && ids.length > 1
+      ? "all three"
+      : Array.isArray(ids) && isResearcherId(ids[0])
+        ? RESEARCHER_BY_ID[ids[0]].castId
+        : undefined;
+  switch (body.action) {
+    case "meeting_open":
+    case "meeting_reply":
+      return { agent: "research:meeting", speaker: "all three" };
+    case "mission_search":
+      return { agent: "research:search", speaker: who(body.mission?.researcherIds) };
+    case "mission_extract":
+      return { agent: "research:extract", speaker: who(body.mission?.researcherIds) };
+    case "ask":
+      return { agent: "research:ask", speaker: isResearcherId(body.route?.lead) ? RESEARCHER_BY_ID[body.route.lead].castId : undefined };
+    default:
+      return { agent: "research" };
+  }
+}
+
 export async function GET() {
   return NextResponse.json(researchCapabilities());
 }
@@ -61,7 +85,7 @@ type Body =
       webResearch: boolean;
     };
 
-export async function POST(req: NextRequest) {
+async function handle(req: NextRequest) {
   let raw: Body;
   try {
     raw = (await req.json()) as Body;
@@ -73,6 +97,7 @@ export async function POST(req: NextRequest) {
   if (!caps.live) return NextResponse.json({ live: false, web: false });
 
   const body = scrub(raw);
+  tagUsage({ persona: "researcher", ...usageFor(body) });
   switch (body.action) {
     case "meeting_open":
       return NextResponse.json({ ...caps, lines: await liveMeetingOpen(body.context, caps.web, cleanPlan(body.plan)) });
@@ -91,4 +116,9 @@ export async function POST(req: NextRequest) {
     default:
       return NextResponse.json({ error: "Unknown action" }, { status: 400 });
   }
+}
+
+/** Every model call made while handling this request is counted against it (see /admin). */
+export function POST(req: NextRequest) {
+  return withUsage(req, "research", () => handle(req));
 }

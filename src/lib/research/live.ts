@@ -9,6 +9,7 @@ import { lineIsGrounded, quoteSupported, unsupportedNumbers } from "./grounding"
 import { CAST_BY_ID, hasFace, inferFace } from "../buddies";
 import type { ResearchContext, ResearchMission } from "./types";
 import { describeSearchError, researchEnabled, supportsEffort, webSearchTool } from "./webSearch";
+import { recordClaude } from "../usage/record";
 
 /**
  * The research team, live. Two internal workers sit under each researcher: a
@@ -221,6 +222,7 @@ export async function liveMissionSearch(
         },
         { timeout: left, maxRetries: 0 },
       );
+      await recordClaude(res, model);
       content.push(...res.content);
       if (res.stop_reason === "refusal") {
         failed = "the search was declined";

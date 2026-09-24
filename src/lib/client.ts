@@ -3,10 +3,11 @@
 import type { ConverseRequest, ConverseResponse } from "./conversation/contract";
 import type { IdeaStructure, Mode, Source } from "./types";
 import { redactPii } from "./pii";
+import { usageHeaders, type UsageTag } from "./usageTags";
 
 /** Client-side API helpers. User text is redacted here as a first line of PII defence. */
 
-export async function converse(req: ConverseRequest): Promise<ConverseResponse> {
+export async function converse(req: ConverseRequest, tag?: UsageTag): Promise<ConverseResponse> {
   // Redact user-authored message text before it leaves the device.
   const messages = req.messages.map((m) =>
     m.role === "user" ? { ...m, content: redactPii(m.content).redacted } : m,
@@ -14,7 +15,7 @@ export async function converse(req: ConverseRequest): Promise<ConverseResponse> 
   const idea = { ...req.idea, pitch: redactPii(req.idea.pitch ?? "").redacted };
   const res = await fetch("/api/converse", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...usageHeaders(tag) },
     body: JSON.stringify({ ...req, idea, messages }),
   });
   if (!res.ok) throw new Error(`converse failed: ${res.status}`);
@@ -37,7 +38,7 @@ export async function structureIdeaRemote(
   const safe = redactPii(rawInput).redacted;
   const res = await fetch("/api/structure", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...usageHeaders() },
     body: JSON.stringify({ rawInput: safe, mode }),
   });
   if (!res.ok) throw new Error(`structure failed: ${res.status}`);
@@ -56,7 +57,7 @@ export async function nexSuggest(req: {
 }): Promise<{ text: string; live: boolean }> {
   const res = await fetch("/api/nex", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...usageHeaders() },
     body: JSON.stringify({
       ...req,
       pitch: redactPii(req.pitch).redacted,
@@ -82,7 +83,7 @@ export async function generateMessages(req: {
   const r = (t: string) => redactPii(t).redacted;
   const res = await fetch("/api/messages", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...usageHeaders() },
     body: JSON.stringify({
       ...req,
       idea: { ...req.idea, pitch: r(req.idea.pitch) },
@@ -112,7 +113,7 @@ export async function research(query: string, depth: "quick" | "deep"): Promise<
   const safe = redactPii(query).redacted;
   const res = await fetch("/api/research", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...usageHeaders() },
     body: JSON.stringify({ query: safe, depth }),
   });
   if (!res.ok) throw new Error(`research failed: ${res.status}`);
@@ -133,7 +134,7 @@ export function transcriptionAvailable(): Promise<boolean> {
 export async function transcribe(audio: Blob): Promise<{ text: string; available: boolean }> {
   const form = new FormData();
   form.append("audio", audio, "speech");
-  const res = await fetch("/api/transcribe", { method: "POST", body: form });
+  const res = await fetch("/api/transcribe", { method: "POST", body: form, headers: usageHeaders() });
   if (res.status === 503) return { text: "", available: false };
   if (!res.ok) throw new Error(`transcribe failed: ${res.status}`);
   const data = (await res.json()) as { text?: string };

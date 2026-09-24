@@ -1,7 +1,7 @@
 "use client";
 
 import { Inline } from "@/components/ChatBits";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Companion } from "@/components/Companion";
@@ -17,6 +17,7 @@ import { EvidenceLedger, OpenQuestions } from "@/components/KnowledgePanels";
 import { MetricsPanel, ExperimentsPanel } from "@/components/IdeaMeta";
 import { ResearchTeamCard } from "@/components/research/ResearchTeamCard";
 import { useIdea } from "@/lib/store";
+import { setUsageTag } from "@/lib/usageTags";
 import { observatoryUnlocked } from "@/lib/observatory";
 import { buddySprite } from "@/lib/buddies";
 import type { Idea } from "@/lib/types";
@@ -29,6 +30,11 @@ export default function ObservatoryPage() {
   const hydrated = useHydrated();
   const idea = useIdea(params.id);
   const [tab, setTab] = useState<Tab>("map");
+  // Phone texts and Nex's suggestions here count towards this idea (see /admin).
+  const headline = idea?.structure.headline;
+  useEffect(() => {
+    setUsageTag({ ideaId: params.id, ideaTitle: headline });
+  }, [params.id, headline]);
 
   if (!hydrated) {
     return (

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { claude, claudeAvailable, claudeModel } from "@/lib/ai/claude";
 import { describeSearchError, supportsEffort, webResearchFlag, webSearchTool } from "@/lib/research/webSearch";
+import { recordClaude } from "@/lib/usage/record";
+import { withUsage } from "@/lib/usage/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +14,11 @@ export const maxDuration = 60;
  * search (no user data) and get the exact result or error back. Never returns
  * the key itself.
  */
-export async function GET(req: NextRequest) {
+export function GET(req: NextRequest) {
+  return withUsage(req, "diagnostics", () => check(req));
+}
+
+async function check(req: NextRequest) {
   const model = claudeModel();
   const config = {
     anthropicApiKey: claudeAvailable() ? "set" : "missing",
@@ -39,6 +45,7 @@ export async function GET(req: NextRequest) {
       },
       { timeout: 50_000, maxRetries: 0 },
     );
+    await recordClaude(res, model);
     let searches = 0;
     let citations = 0;
     const toolErrors: string[] = [];

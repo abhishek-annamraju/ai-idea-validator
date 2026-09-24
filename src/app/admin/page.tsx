@@ -1,0 +1,206 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { Group, Range, UsageReport } from "@/lib/usage/report";
+
+/**
+ * Hidden admin page (not linked anywhere; admins only): what the app spends on
+ * models, by user, login session, idea, the person you talked to, agent, model
+ * and conversation / research session. Token counts are exact (from each
+ * response); dollar amounts are estimates from list prices.
+ */
+
+const RANGES: { id: Range; label: string }[] = [
+  { id: "24h", label: "24 hours" },
+  { id: "7d", label: "7 days" },
+  { id: "30d", label: "30 days" },
+  { id: "all", label: "All time" },
+];
+
+const num = (n: number) => Math.round(n).toLocaleString("en-US");
+const usd = (n: number, partial = false) => `${partial ? "≥ " : ""}$${n < 1 ? n.toFixed(3) : n.toFixed(2)}`;
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "—");
+
+export default function AdminPage() {
+  const [range, setRange] = useState<Range>("7d");
+  const [data, setData] = useState<UsageReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    fetch(`/api/admin/usage?range=${range}`)
+      .then(async (r) => {
+        if (!r.ok) throw new Error(r.status === 404 ? "Not found." : ((await r.json().catch(() => ({}))) as { error?: string }).error ?? "Couldn't load usage.");
+        return (await r.json()) as UsageReport;
+      })
+      .then((d) => live && (setData(d), setError(null)))
+      .catch((e: Error) => live && setError(e.message))
+      .finally(() => live && setLoading(false));
+    return () => {
+      live = false;
+    };
+  }, [range]);
+
+  const t = data?.totals;
+  return (
+    <main className="min-h-dvh bg-warmbg">
+      <div className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="label-eyebrow">Admin</p>
+            <h1 className="font-display text-3xl font-semibold text-ink">Token usage</h1>
+            <p className="mt-1 text-sm text-navy/60">Exact token counts from every model call; dollars are estimates from list prices.</p>
+          </div>
+          <div role="tablist" aria-label="Time range" className="flex rounded-full border border-stone bg-paper p-1">
+            {RANGES.map((r) => (
+              <button
+                key={r.id}
+                role="tab"
+                aria-selected={range === r.id}
+                onClick={() => setRange(r.id)}
+                className={`rounded-full px-3 py-1.5 text-sm transition-colors ${range === r.id ? "bg-indigo text-white" : "text-navy/70 hover:text-ink"}`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {error && <p className="card mt-6 p-5 text-sm text-[#8A3B2E]">{error}</p>}
+        {!error && !data && <p className="mt-6 text-sm text-navy/60">Loading…</p>}
+
+        {t && data && (
+          <div className={`mt-6 space-y-6 transition-opacity ${loading ? "opacity-60" : ""}`}>
+            <section aria-label="Totals" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              <Stat label="Est. cost" value={usd(t.cost, t.costPartial)} strong />
+              <Stat label="Model calls" value={num(t.calls)} />
+              <Stat label="Input tokens" value={num(t.inputTokens)} />
+              <Stat label="Output tokens" value={num(t.outputTokens)} />
+              <Stat label="Cache read / write" value={`${num(t.cacheReadTokens)} / ${num(t.cacheWriteTokens)}`} />
+              <Stat label="Web searches" value={num(t.webSearches)} sub={t.audioSeconds ? `${num(t.audioSeconds)}s audio` : undefined} />
+            </section>
+            {t.calls === 0 ? (
+              <p className="card p-5 text-sm text-navy/65">No model calls in this period yet. Usage is recorded as people use the app (it needs a database and live keys).</p>
+            ) : (
+              <>
+                <Table title="By user" rows={data.byUser} />
+                <Table title="By login session" rows={data.byLoginSession} showWhen />
+                <Table title="By idea" rows={data.byIdea} />
+                <Table title="By person you talked to" rows={data.byPersona} />
+                <div className="grid gap-6 lg:grid-cols-2">
+                  <Table title="By agent" rows={data.byAgent} compact />
+                  <Table title="By agent · voice" rows={data.bySpeaker} compact />
+                </div>
+                <Table title="By conversation / research session" rows={data.bySession} showWhen />
+                <Table title="By model" rows={data.byModel} />
+                <Recent rows={data.recent} />
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function Stat({ label, value, sub, strong = false }: { label: string; value: string; sub?: string; strong?: boolean }) {
+  return (
+    <div className={`card p-4 ${strong ? "bg-indigo-soft/60" : ""}`}>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-navy/55">{label}</p>
+      <p className={`mt-1 font-display ${strong ? "text-2xl" : "text-xl"} font-semibold text-ink`}>{value}</p>
+      {sub && <p className="text-xs text-navy/55">{sub}</p>}
+    </div>
+  );
+}
+
+function Table({ title, rows, showWhen = false, compact = false }: { title: string; rows: Group[]; showWhen?: boolean; compact?: boolean }) {
+  return (
+    <section className="card overflow-hidden">
+      <h2 className="border-b border-stone/70 px-4 py-3 font-display text-lg font-semibold text-ink">{title}</h2>
+      {rows.length === 0 ? (
+        <p className="px-4 py-4 text-sm text-navy/55">Nothing yet.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-sm">
+            <thead className="bg-warmbg/60 text-left text-[11px] uppercase tracking-wider text-navy/55">
+              <tr>
+                <th className="px-4 py-2 font-semibold">Name</th>
+                <th className="px-3 py-2 text-right font-semibold">Calls</th>
+                <th className="px-3 py-2 text-right font-semibold">Input</th>
+                <th className="px-3 py-2 text-right font-semibold">Output</th>
+                {!compact && <th className="px-3 py-2 text-right font-semibold">Cache read</th>}
+                {!compact && <th className="px-3 py-2 text-right font-semibold">Searches</th>}
+                <th className="px-3 py-2 text-right font-semibold">Est. $</th>
+                {showWhen && <th className="px-4 py-2 font-semibold">When</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stone/60">
+              {rows.map((g) => (
+                <tr key={g.key} className="align-top">
+                  <td className="max-w-[18rem] px-4 py-2">
+                    <p className="truncate font-medium text-ink" title={g.label}>
+                      {g.label}
+                    </p>
+                    {g.detail && g.detail !== g.label && <p className="truncate text-xs text-navy/50">{g.detail}</p>}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">{num(g.calls)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{num(g.inputTokens)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{num(g.outputTokens)}</td>
+                  {!compact && <td className="px-3 py-2 text-right tabular-nums">{num(g.cacheReadTokens)}</td>}
+                  {!compact && <td className="px-3 py-2 text-right tabular-nums">{num(g.webSearches)}</td>}
+                  <td className="px-3 py-2 text-right font-medium tabular-nums">{usd(g.cost, g.costPartial)}</td>
+                  {showWhen && <td className="whitespace-nowrap px-4 py-2 text-xs text-navy/60">{when(g.first)} → {when(g.last)}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Recent({ rows }: { rows: UsageReport["recent"] }) {
+  return (
+    <section className="card overflow-hidden">
+      <h2 className="border-b border-stone/70 px-4 py-3 font-display text-lg font-semibold text-ink">Most recent calls</h2>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] text-sm">
+          <thead className="bg-warmbg/60 text-left text-[11px] uppercase tracking-wider text-navy/55">
+            <tr>
+              <th className="px-4 py-2 font-semibold">When</th>
+              <th className="px-3 py-2 font-semibold">User</th>
+              <th className="px-3 py-2 font-semibold">Idea</th>
+              <th className="px-3 py-2 font-semibold">Who / agent</th>
+              <th className="px-3 py-2 font-semibold">Model</th>
+              <th className="px-3 py-2 text-right font-semibold">In / out</th>
+              <th className="px-3 py-2 text-right font-semibold">Est. $</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-stone/60">
+            {rows.map((r, i) => (
+              <tr key={i}>
+                <td className="whitespace-nowrap px-4 py-2 text-xs text-navy/60">{when(r.at)}</td>
+                <td className="px-3 py-2">{r.username ?? "—"}</td>
+                <td className="max-w-[14rem] truncate px-3 py-2" title={r.ideaTitle ?? ""}>
+                  {r.ideaTitle ?? "—"}
+                </td>
+                <td className="px-3 py-2">
+                  {r.persona ?? "—"} <span className="text-xs text-navy/50">· {r.agent}{r.speaker ? ` · ${r.speaker}` : ""}</span>
+                </td>
+                <td className="px-3 py-2 text-xs">{r.model}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                  {num(r.inputTokens)} / {num(r.outputTokens)}
+                  {r.webSearches ? <span className="text-xs text-navy/50"> · {r.webSearches} 🔎</span> : null}
+                </td>
+                <td className="px-3 py-2 text-right tabular-nums">{r.cost === null ? "—" : usd(r.cost)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

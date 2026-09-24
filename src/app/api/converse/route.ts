@@ -4,6 +4,7 @@ import { runFallback } from "@/lib/conversation/fallback";
 import { runLive } from "@/lib/conversation/live";
 import { sanitizeForExternal } from "@/lib/pii";
 import { claudeAvailable } from "@/lib/ai/claude";
+import { tagUsage, withUsage } from "@/lib/usage/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
  * before it can reach any external model — a defence-in-depth boundary even
  * though the client also redacts.
  */
-export async function POST(req: NextRequest) {
+async function handle(req: NextRequest) {
   let body: ConverseRequest;
   try {
     body = (await req.json()) as ConverseRequest;
@@ -25,6 +26,7 @@ export async function POST(req: NextRequest) {
   if (!body?.personaId || !body?.action || !body?.idea) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
   }
+  tagUsage({ persona: body.personaId });
 
   const removedKinds = new Set<string>();
   const scrub = (t: string) => {
@@ -72,4 +74,9 @@ export async function POST(req: NextRequest) {
   }
 
   return NextResponse.json(response);
+}
+
+/** Every model call made while handling this request is counted against it (see /admin). */
+export function POST(req: NextRequest) {
+  return withUsage(req, "conversation", () => handle(req));
 }
