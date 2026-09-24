@@ -27,6 +27,8 @@ function ideaContext(idea: IdeaSnapshot): string {
     idea.domain && `DOMAIN: ${idea.domain}`,
     idea.openAssumptions.length && `OPEN ASSUMPTIONS: ${idea.openAssumptions.join("; ")}`,
     idea.openUnknowns.length && `OPEN UNKNOWNS: ${idea.openUnknowns.join("; ")}`,
+    idea.knowledge &&
+      `\nWHAT'S KNOWN SO FAR (the user's Observatory, past conversations and the research team's report). Use it: build on it, question it, don't repeat it back. Sourced findings cite real sources; everything else is inference, and you never add facts of your own:\n${idea.knowledge}`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -36,6 +38,9 @@ function systemFor(p: PersonaDefinition, idea: IdeaSnapshot): string {
   return [
     `You are "${p.name}" — ${p.role}. Tone: ${p.tone}.`,
     p.systemPrompt,
+    p.domainAdaptive && idea.domain
+      ? `For this idea you are a subject-matter expert (SME) in ${idea.domain}: speak from how that field actually works (its workflows, buyers, rules and constraints), and say plainly where your knowledge of it runs out.`
+      : "",
     p.simulated
       ? "You are explicitly a SIMULATED perspective, not a real customer. Never let the user mistake this for real validation."
       : "",
@@ -117,8 +122,9 @@ const FAREWELL_DIRECTION = `[Stage direction: the user is heading off now to mee
 // ---- Single persona ---------------------------------------------------------
 
 async function singleTurn(p: PersonaDefinition, req: ConverseRequest): Promise<ChatMessage[] | null> {
-  const opening =
-    "[Stage direction: the user just walked in to talk through their idea with you. Open the conversation naturally, in character. If you're a simulated or research persona, say so honestly in one short clause.]";
+  const opening = req.idea.hasResearch
+    ? "[Stage direction: the user just walked in to talk through their idea with you, straight from the research team. You've read their report (above). Open naturally, in character: say in a clause that you've read it, then start from what matters most in your field — the finding you'd push back on, or the biggest open question. If you're a simulated or research persona, say so honestly in one short clause.]"
+    : "[Stage direction: the user just walked in to talk through their idea with you. Open the conversation naturally, in character. If you're a simulated or research persona, say so honestly in one short clause.]";
   const text = await completeText({
     system: systemFor(p, req.idea),
     messages: withDirection(toApiMessages(req.action === "open" ? [] : req.messages, opening), req.action === "farewell" ? FAREWELL_DIRECTION : ""),

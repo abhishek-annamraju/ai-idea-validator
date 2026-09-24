@@ -1,6 +1,7 @@
 import {
   DIMENSIONS,
   EVIDENCE_STATE_META,
+  STRUCTURE_FIELDS,
   type DimensionKey,
   type EvidenceItem,
   type EvidenceState,
@@ -105,6 +106,22 @@ export function applyInvestigationResult(
   for (const q of result.resolvedUnknowns) {
     const match = draft.unknowns.find((x) => similar(x.question, q));
     if (match) match.resolved = true;
+  }
+
+  // Assumptions the evidence tested.
+  for (const t of result.testedAssumptions ?? []) {
+    const match = draft.assumptions.find((x) => similar(x.statement, t.statement));
+    if (match) {
+      match.tested = true;
+      match.verdict = t.verdict;
+      match.note = t.note || undefined;
+    }
+  }
+
+  // The idea's own framing, where the evidence changes how it should read.
+  for (const k of STRUCTURE_FIELDS) {
+    const v = result.structureUpdate?.[k]?.trim();
+    if (v && v !== draft.structure[k]) draft.structure[k] = v;
   }
 
   // Risks

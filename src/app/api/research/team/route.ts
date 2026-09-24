@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sanitizeForExternal } from "@/lib/pii";
-import { liveAsk, liveMeetingOpen, liveMeetingReply, liveMissionExtract, liveMissionSearch, researchCapabilities, type PlanItem, type SearchNotes } from "@/lib/research/live";
+import { liveAsk, liveMeetingOpen, liveResearchConclude, liveMeetingReply, liveMissionExtract, liveMissionSearch, researchCapabilities, type ConcludeInput, type PlanItem, type SearchNotes } from "@/lib/research/live";
 import { RESEARCHER_BY_ID, SIGNAL_SCAN, isResearcherId, type SignalKey } from "@/lib/research/team";
 import type { ResearchContext, ResearchMission } from "@/lib/research/types";
 import { tagUsage, withUsage } from "@/lib/usage/context";
@@ -30,6 +30,33 @@ function scrub<T>(value: T): T {
 }
 
 /** Only real signal-scan question keys. */
+/** The wrap-up's input, bounded (it comes from the browser). */
+function cleanConclude(x: unknown): ConcludeInput {
+  const o = (x ?? {}) as Partial<ConcludeInput>;
+  const strs = (v: unknown, n: number) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string").map((s) => s.slice(0, 400)).slice(0, n) : []);
+  const str = (v: unknown) => (typeof v === "string" ? v.slice(0, 600) : undefined);
+  return {
+    findings: (Array.isArray(o.findings) ? o.findings : []).slice(0, 40).map((f) => ({
+      researcherId: String(f?.researcherId ?? ""),
+      statement: str(f?.statement) ?? "",
+      kind: String(f?.kind ?? ""),
+      provenance: String(f?.provenance ?? ""),
+      polarity: String(f?.polarity ?? ""),
+      dimension: str(f?.dimension),
+      sourceTier: str(f?.sourceTier),
+      quote: str(f?.quote),
+      source: str(f?.source),
+      challenges: str(f?.challenges),
+    })),
+    contradictions: strs(o.contradictions, 12),
+    synthesis: o.synthesis
+      ? { whatChanged: strs(o.synthesis.whatChanged, 6), contradictsIdea: strs(o.synthesis.contradictsIdea, 6), stillUnknown: strs(o.synthesis.stillUnknown, 6), biggestUnknown: str(o.synthesis.biggestUnknown) }
+      : undefined,
+    openAssumptions: strs(o.openAssumptions, 20),
+    openUnknowns: strs(o.openUnknowns, 20),
+  };
+}
+
 function cleanQueries(q: unknown): string[] {
   return Array.isArray(q) ? q.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 200)).slice(-40) : [];
 }
@@ -58,6 +85,8 @@ function usageFor(body: Body): { agent: string; speaker?: string } {
       return { agent: "research:search", speaker: who(body.mission?.researcherIds) };
     case "mission_extract":
       return { agent: "research:extract", speaker: who(body.mission?.researcherIds) };
+    case "conclude":
+      return { agent: "research:conclude", speaker: "all three" };
     case "ask":
       return { agent: "research:ask", speaker: isResearcherId(body.route?.lead) ? RESEARCHER_BY_ID[body.route.lead].castId : undefined };
     default:
@@ -89,6 +118,7 @@ type Body =
       search: SearchNotes | null;
       teamSoFar: { researcherId: string; statement: string }[];
     }
+  | { action: "conclude"; context: ResearchContext; conclude: ConcludeInput }
   | {
       action: "ask";
       context: ResearchContext;
@@ -124,6 +154,8 @@ async function handle(req: NextRequest) {
       });
     case "mission_extract":
       return NextResponse.json({ ...caps, output: await liveMissionExtract(body.context, body.mission, body.search ?? null, body.teamSoFar ?? []) });
+    case "conclude":
+      return NextResponse.json({ ...caps, output: await liveResearchConclude(body.context, cleanConclude(body.conclude)) });
     case "ask": {
       const lead = isResearcherId(body.route?.lead) ? body.route.lead : "problem";
       const also = isResearcherId(body.route?.also) ? body.route.also : undefined;

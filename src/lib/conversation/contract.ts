@@ -1,8 +1,6 @@
-import type {
-  ChatMessage,
-  Idea,
-  InvestigationResult,
-} from "../types";
+import { DIMENSIONS, EVIDENCE_STATE_META, PROVENANCE_LABELS, type ChatMessage, type Idea, type InvestigationResult } from "../types";
+import { getPersona } from "../personas";
+import { topFindings } from "../research/director";
 
 /** Wire contract between the client, the API route, and the engines. */
 
@@ -30,6 +28,14 @@ export interface IdeaSnapshot {
   domain: string;
   openUnknowns: string[];
   openAssumptions: string[];
+  /**
+   * Everything learned so far (the Observatory, tested assumptions, past
+   * conversations, the research report with its sources). Only sent in the
+   * conversation you choose to have, not everywhere.
+   */
+  knowledge?: string;
+  /** The research team has reported (so a persona can start from their report). */
+  hasResearch?: boolean;
 }
 
 export interface ConverseResponse {
@@ -59,8 +65,10 @@ export interface ConversationSuggestion {
   reason: string;
 }
 
-export function ideaToSnapshot(idea: Idea): IdeaSnapshot {
+export function ideaToSnapshot(idea: Idea, opts: { withKnowledge?: boolean } = {}): IdeaSnapshot {
+  const knowledge = opts.withKnowledge ? ideaKnowledge(idea) : "";
   return {
+    ...(knowledge ? { knowledge, hasResearch: Boolean(latestResearch(idea)) } : {}),
     mode: idea.mode,
     pitch: idea.rawInput,
     headline: idea.structure.headline,
@@ -75,3 +83,70 @@ export function ideaToSnapshot(idea: Idea): IdeaSnapshot {
       .map((a) => a.statement),
   };
 }
+
+/** The latest research session that found anything. */
+function latestResearch(idea: Idea) {
+  return [...(idea.research ?? [])].reverse().find((r) => r.findings.length > 0);
+}
+
+/** Roughly 1,500 tokens: enough to carry what's known without flooding the conversation. */
+const KNOWLEDGE_LIMIT = 6000;
+
+/**
+ * What's known so far, compactly: how solid each part of the idea is, what
+ * testing the assumptions showed, what past conversations changed, and the
+ * research team's report with its key findings and their sources.
+ */
+export function ideaKnowledge(idea: Idea): string {
+  const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1).trim()}…` : t);
+  const host = (url?: string) => {
+    try {
+      return url ? new URL(url).hostname.replace(/^www\./, "") : "";
+    } catch {
+      return "";
+    }
+  };
+  const sections: string[] = [];
+
+  const known = DIMENSIONS.map((d) => ({ d, rec: idea.dimensions[d.key] })).filter(({ rec }) => rec && rec.state !== "unknown");
+  if (known.length)
+    sections.push(`HOW SOLID EACH PART IS:\n${known.map(({ d, rec }) => `- ${d.label}: ${EVIDENCE_STATE_META[rec.state].label}${rec.note ? ` (${clip(rec.note, 120)})` : ""}`).join("\n")}`);
+
+  const tested = idea.assumptions.filter((a) => a.tested);
+  if (tested.length)
+    sections.push(`ASSUMPTIONS TESTED:\n${tested.slice(-8).map((a) => `- ${a.statement} → ${a.verdict ?? "tested"}${a.note ? ` (${clip(a.note, 140)})` : ""}`).join("\n")}`);
+
+  const talks = idea.conversations.filter((c) => c.endedAt && c.result?.after);
+  if (talks.length)
+    sections.push(`WHAT PAST CONVERSATIONS CHANGED:\n${talks.slice(-5).map((c) => `- With ${getPersona(c.personaId)?.name ?? c.personaId}: ${clip(c.result!.after, 200)}`).join("\n")}`);
+
+  const r = latestResearch(idea);
+  if (r) {
+    const syn = r.synthesis;
+    const lines = [`THE RESEARCH TEAM'S REPORT (${r.webResearch ? "with live web research" : "no web research: reasoning from your notes only"}):`];
+    if (syn?.whatChanged.length) lines.push(`What changed: ${syn.whatChanged.slice(0, 4).map((x) => clip(x, 160)).join(" | ")}`);
+    if (syn?.contradictsIdea.length) lines.push(`What contradicts the idea: ${syn.contradictsIdea.slice(0, 3).map((x) => clip(x, 160)).join(" | ")}`);
+    if (syn?.stillUnknown.length) lines.push(`Still unknown: ${syn.stillUnknown.slice(0, 3).map((x) => clip(x, 140)).join(" | ")}`);
+    const top = topFindings(r, 8);
+    if (top.length) {
+      lines.push("Key findings (sourced ones cite real sources; the rest are the team's reasoning):");
+      for (const f of top) {
+        const src = r.sources.find((x) => x.id === f.sourceIds[0]);
+        const where = host(src?.url);
+        lines.push(
+          `- [${PROVENANCE_LABELS[f.provenance]}${f.sourceTier ? `, ${f.sourceTier} source` : ""}] ${clip(f.statement, 220)}${f.quote ? ` — "${clip(f.quote, 140)}"` : ""}${where ? ` (${where})` : ""}`,
+        );
+      }
+    }
+    sections.push(lines.join("\n"));
+  }
+
+  const risks = idea.risks.slice(-5);
+  if (risks.length) sections.push(`KNOWN RISKS:\n${risks.map((x) => `- (${x.severity}) ${clip(x.statement, 160)}`).join("\n")}`);
+
+  // Most recent first to go if it's too long: keep the research and what's known.
+  let out = sections.join("\n\n");
+  if (out.length > KNOWLEDGE_LIMIT) out = `${out.slice(0, KNOWLEDGE_LIMIT - 1).trim()}…`;
+  return out;
+}
+

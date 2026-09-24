@@ -78,7 +78,8 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   const started = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const dark = persona.environment.dark ?? false;
-  const snapshot = useMemo(() => ideaToSnapshot(idea), [idea]);
+  // This conversation gets everything learned so far (only the one you chose to have).
+  const snapshot = useMemo(() => ideaToSnapshot(idea, { withKnowledge: true }), [idea]);
   // Token usage is counted per idea, conversation and persona (see /admin); voice notes on this page too.
   const usageTag = (sessionId: string | null | undefined) => ({ ideaId: idea.id, ideaTitle: idea.structure.headline, sessionId: sessionId ?? undefined, persona: persona.id });
   useEffect(() => {
@@ -680,7 +681,7 @@ function Transcript({ messages, persona, dark }: { messages: ChatMessage[]; pers
 }
 
 /** They're off: a parting shot at the door, with their last words. */
-function FarewellScene({
+export function FarewellScene({
   farewell,
   goodbyes,
   onContinue,

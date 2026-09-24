@@ -238,4 +238,6 @@ export interface ResearchSession {
   paused?: boolean;
   /** Why: you asked for a pause, or they finished the signal scan and are waiting for your go-ahead. */
   pauseReason?: "user" | "signal_scan";
+  /** You said goodbye and saw what changed (and whether you updated the idea). */
+  concluded?: { at: number; applied: boolean };
 }

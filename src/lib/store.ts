@@ -19,7 +19,7 @@ import {
 } from "./types";
 import { uid, now } from "./id";
 import { applyInvestigationResult } from "./evidenceEngine";
-import { observatoryUpdate } from "./research/director";
+import { markConcluded, observatoryUpdate } from "./research/director";
 import type { ResearchSession } from "./research/types";
 import {
   detectInitialAssumptions,
@@ -66,6 +66,12 @@ interface IdeaState {
    * Observatory (evidence, open questions, risks) through the evidence engine.
    */
   updateResearch: (ideaId: string, sessionId: string, change: (s: ResearchSession) => ResearchSession) => void;
+  /**
+   * You said goodbye to the research team and saw what changed: apply it to the
+   * idea (reframing, assumptions tested, questions answered…), or just note that
+   * you didn't.
+   */
+  concludeResearch: (ideaId: string, sessionId: string, result: InvestigationResult, apply: boolean) => void;
 }
 
 function pushJourney(idea: Idea, kind: JourneyKind, title: string, detail?: string, personaId?: string) {
@@ -306,6 +312,26 @@ export const useIdeaStore = create<IdeaState>()(
             pushJourney(draft, "investigation", "Research complete", `${session.findings.length} findings from your research team.`, "researcher");
           }
           draft = { ...draft, research: (idea.research ?? []).map((r) => (r.id === sessionId ? session : r)) };
+          return { ideas: { ...s.ideas, [ideaId]: draft } };
+        }),
+
+      concludeResearch: (ideaId, sessionId, result, apply) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          const session = idea?.research?.find((r) => r.id === sessionId);
+          if (!idea || !session) return s;
+          let draft: Idea = apply ? applyInvestigationResult(idea, "researcher", result) : { ...idea };
+          draft = { ...draft, research: (idea.research ?? []).map((r) => (r.id === sessionId ? markConcluded(r, apply) : r)), updatedAt: now() };
+          if (apply) {
+            pushJourney(draft, "investigation", "Research wrapped up", "You saw what the research changed and updated your idea.", "researcher");
+            if (result.after) pushJourney(draft, "understanding", "Understanding updated", result.after, "researcher");
+            if (result.structureUpdate && Object.keys(result.structureUpdate).length)
+              pushJourney(draft, "understanding", "Idea reframed", Object.values(result.structureUpdate).join(" · "), "researcher");
+            if (result.testedAssumptions?.length)
+              pushJourney(draft, "discovery", `${result.testedAssumptions.length} assumption(s) tested`, undefined, "researcher");
+          } else {
+            pushJourney(draft, "investigation", "Research wrapped up", "You saw what changed and kept your idea as it was.", "researcher");
+          }
           return { ideas: { ...s.ideas, [ideaId]: draft } };
         }),
 

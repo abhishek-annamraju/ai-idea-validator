@@ -98,3 +98,26 @@ describe("EvidenceEngine", () => {
     expect(biggestUncertainty(idea).dimension).toBe("competition");
   });
 });
+
+describe("what a wrap-up can change", () => {
+  it("reframes the idea, marks the assumptions it tested, and re-judges a contradictory part", () => {
+    const idea = baseIdea();
+    idea.assumptions.push({ id: "a1", statement: "Buyers will trust automated supplier picks", tested: false, createdAt: 1 });
+    idea.dimensions.user_need.state = "contradictory";
+    const out = applyInvestigationResult(
+      idea,
+      "researcher",
+      result({
+        structureUpdate: { users: "Procurement leads at small manufacturers who chase quotes by email", headline: "  " },
+        testedAssumptions: [{ statement: "Buyers will trust automated supplier picks", verdict: "challenged", note: "Several threads say they double-check every pick." }],
+        dimensionUpdates: [{ dimension: "user_need", state: "some", note: "Real pain, mixed on trust" }],
+      }),
+    );
+    expect(out.structure.users).toBe("Procurement leads at small manufacturers who chase quotes by email");
+    expect(out.structure.headline).toBe(idea.structure.headline); // blank = unchanged
+    expect(out.assumptions[0]).toMatchObject({ tested: true, verdict: "challenged", note: "Several threads say they double-check every pick." });
+    expect(out.dimensions.user_need.state).toBe("some");
+    // The original is untouched.
+    expect(idea.assumptions[0].tested).toBe(false);
+  });
+});

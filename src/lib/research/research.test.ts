@@ -26,9 +26,12 @@ import {
   type MissionOutput,
   retrySignalScan,
   bestScanFinding,
+  wrapUpResearch,
+  markConcluded,
+  WRAPPED_UP_EARLY,
 } from "./director";
 import { notificationFor } from "./notify";
-import { answerOffline, meetingOpen, meetingReply, planFeedback, prioritiesFrom, runMissionOffline } from "./fallback";
+import { answerOffline, concludeOffline, meetingOpen, meetingReply, planFeedback, prioritiesFrom, runMissionOffline } from "./fallback";
 import { RESEARCH_TEAM } from "./team";
 import type { ResearchFinding, ResearchSession } from "./types";
 
@@ -454,5 +457,58 @@ describe("what a signal-scan card shows", () => {
     expect(bestScanFinding([gap, thought], "conversation")?.id).toBe("thought");
     expect(bestScanFinding([gap], "conversation")?.id).toBe("gap");
     expect(bestScanFinding([quoted], "tribe")).toBeUndefined();
+  });
+});
+
+describe("wrapping up the research", () => {
+  it("leaves out what hasn't started, completes the session, and can be marked concluded", () => {
+    let s = startResearch(createSession(idea()), []);
+    const scan = nextMission(s)!;
+    s = resumeResearch(ingestMission(markMissionRunning(s, scan.id), scan.id, runMissionOffline(s, scan)));
+    const done = wrapUpResearch(s);
+    expect(done.status).toBe("complete");
+    expect(done.missions.filter((m) => m.status === "pending")).toHaveLength(0);
+    expect(done.missions.some((m) => m.skippedBecause === WRAPPED_UP_EARLY)).toBe(true);
+    expect(done.synthesis).toBeDefined();
+    expect(nextMission(done)).toBeUndefined();
+    expect(markConcluded(done, true).concluded?.applied).toBe(true);
+    // Keep researching after all: the wrap-up can happen again.
+    expect(continueResearch(markConcluded(done, true)).concluded).toBeUndefined();
+  });
+
+  it("carries each finding's source tier, quote and all its sources into the Observatory", () => {
+    let s = startResearch(createSession(idea()), []);
+    const m = nextMission(s)!;
+    s = ingestMission(markMissionRunning(s, m.id), m.id, {
+      webResearch: true,
+      sources: [
+        { title: "Thread", url: "https://reddit.com/r/procurement/a", quotes: ["chasing quotes eats my week"] },
+        { title: "Review", url: "https://g2.com/x", quotes: ["chasing quotes eats my week"] },
+      ],
+      findings: [{ researcherId: "problem", statement: "Buyers on small teams say chasing quotes eats their week", kind: "pattern", provenance: "source", polarity: "supporting", sourceIndexes: [0, 1], quote: "chasing quotes eats my week", confidence: "medium", sourceTier: "community" }],
+      moments: [],
+    });
+    const ev = s.findings.length ? observatoryUpdate({ ...s, appliedFindingIds: [] })!.result.newEvidence[0] : undefined;
+    expect(ev).toMatchObject({ sourceTier: "community", quote: "chasing quotes eats my week", source: { url: "https://reddit.com/r/procurement/a" }, moreSources: [{ url: "https://g2.com/x", title: "Review" }] });
+  });
+});
+
+describe("the offline wrap-up", () => {
+  it("builds before/after from the synthesis and marks assumptions a finding challenged", () => {
+    const i = idea();
+    let s = startResearch(createSession(i), []);
+    const m = nextMission(s)!;
+    s = ingestMission(markMissionRunning(s, m.id), m.id, {
+      webResearch: false,
+      sources: [],
+      findings: [{ researcherId: "problem", statement: "Buyers may not trust automated picks at all", kind: "risk", provenance: "ai_inference", polarity: "contradictory", sourceIndexes: [], confidence: "low", challenges: "Buyers will trust automated supplier recommendations" }],
+      moments: [],
+    });
+    const out = concludeOffline(s, ["Buyers will trust automated supplier recommendations", "Something unrelated"]);
+    expect(out.before).toBe(i.structure.understanding);
+    expect(out.after).toMatch(/After the research|didn't change/);
+    expect(out.testedAssumptions).toEqual([expect.objectContaining({ statement: "Buyers will trust automated supplier recommendations", verdict: "challenged" })]);
+    expect(out.structureUpdate).toBeUndefined();
+    expect(out.newEvidence).toEqual([]);
   });
 });

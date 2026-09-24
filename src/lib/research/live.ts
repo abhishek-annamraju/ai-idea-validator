@@ -9,6 +9,7 @@ import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, TRIPLET_DYNAMIC, isResear
 import { lineIsGrounded, quoteSupported, unsupportedNumbers } from "./grounding";
 import { CAST_BY_ID, hasFace, inferFace } from "../buddies";
 import type { ResearchContext, ResearchMission } from "./types";
+import { DIMENSIONS, STRUCTURE_FIELDS, type AssumptionVerdict, type DimensionKey, type InvestigationResult, type StructureUpdate } from "../types";
 import { describeSearchError, researchEnabled, webSearchTool } from "./webSearch";
 import { recordClaude } from "../usage/record";
 
@@ -492,4 +493,120 @@ export async function liveAsk(
     lines,
     newMission: nm && nm.question.trim() && isResearcherId(who) ? { researcherId: who, question: nm.question.trim() } : undefined,
   };
+}
+
+// ---- The wrap-up: what the research changed about the idea -----------------------
+
+/** What the browser sends for the wrap-up (the findings as the team has them). */
+export interface ConcludeInput {
+  findings: { researcherId: string; statement: string; kind: string; provenance: string; polarity: string; dimension?: string; sourceTier?: string; quote?: string; source?: string; challenges?: string }[];
+  contradictions: string[];
+  synthesis?: { whatChanged: string[]; contradictsIdea: string[]; stillUnknown: string[]; biggestUnknown?: string };
+  /** Numbered lists the write-up picks from (so it can't invent them). */
+  openAssumptions: string[];
+  openUnknowns: string[];
+}
+
+const ConcludeSchema = z.object({
+  before: z.string().describe("one sentence: what the user believed about the idea before this research"),
+  after: z.string().describe("one sentence: the refined belief now, given what the research found"),
+  changes: z.array(z.string()).describe("2–5 short bullets: what the research changed in how the idea should be understood"),
+  structureUpdate: z
+    .object({
+      headline: z.string(),
+      understanding: z.string(),
+      problem: z.string(),
+      solution: z.string(),
+      users: z.string(),
+    })
+    .describe("the idea's framing rewritten ONLY where the findings clearly change it (e.g. a different target user, a sharper problem); empty string = leave as is"),
+  testedAssumptions: z
+    .array(z.object({ index: z.number(), verdict: z.string().describe("holds | challenged | mixed"), note: z.string().describe("one short line: what the evidence showed") }))
+    .describe("assumptions from the numbered list that the findings actually tested"),
+  resolvedUnknowns: z.array(z.number()).describe("numbers of open questions the findings now answer"),
+  newUnknowns: z.array(z.string()).describe("up to 3 of the biggest questions still open, as questions"),
+  newRisks: z.array(z.object({ statement: z.string(), severity: z.string().describe("low | medium | high") })).describe("up to 3 risks the findings surfaced"),
+  dimensionUpdates: z
+    .array(z.object({ dimension: z.string(), state: z.string().describe("strong | some | weak | contradictory | unknown"), note: z.string() }))
+    .describe("the parts of the idea whose evidence state the research changed, judged on ALL its findings (mixed evidence is 'some' or 'contradictory', never 'strong')"),
+});
+
+const VERDICTS = ["holds", "challenged", "mixed"] as const;
+const STATES = ["strong", "some", "weak", "contradictory", "unknown"] as const;
+const SEVERITIES = ["low", "medium", "high"] as const;
+const DIMENSION_KEYS: string[] = DIMENSIONS.map((d) => d.key);
+
+/** Map the model's picks back to the real statements; anything off-list is dropped. */
+export function normalizeResearchConclusion(out: z.infer<typeof ConcludeSchema>, input: ConcludeInput, current: Record<string, string>): InvestigationResult {
+  const pick = <T extends string>(list: readonly T[], v: string, fallback: T): T => ((list as readonly string[]).includes(v.trim().toLowerCase()) ? (v.trim().toLowerCase() as T) : fallback);
+  const at = (list: string[], i: number) => (Number.isInteger(i) && i >= 1 && i <= list.length ? list[i - 1] : undefined);
+  const structureUpdate: StructureUpdate = {};
+  for (const k of STRUCTURE_FIELDS) {
+    const v = out.structureUpdate?.[k]?.trim();
+    if (v && v !== (current[k] ?? "").trim()) structureUpdate[k] = v;
+  }
+  const tested = new Map<string, { statement: string; verdict: AssumptionVerdict; note: string }>();
+  for (const t of out.testedAssumptions ?? []) {
+    const statement = at(input.openAssumptions, t.index);
+    if (statement) tested.set(statement, { statement, verdict: pick(VERDICTS, t.verdict, "mixed"), note: t.note.trim() });
+  }
+  return {
+    before: out.before.trim(),
+    after: out.after.trim(),
+    changes: out.changes.map((c) => c.trim()).filter(Boolean).slice(0, 5),
+    newEvidence: [], // the findings already streamed in as evidence
+    newAssumptions: [],
+    newUnknowns: out.newUnknowns.map((q) => q.trim()).filter(Boolean).slice(0, 3),
+    resolvedUnknowns: [...new Set(out.resolvedUnknowns.map((i) => at(input.openUnknowns, i)).filter((q): q is string => Boolean(q)))],
+    newRisks: out.newRisks.filter((r) => r.statement.trim()).slice(0, 3).map((r) => ({ statement: r.statement.trim(), severity: pick(SEVERITIES, r.severity, "medium") })),
+    dimensionUpdates: out.dimensionUpdates
+      .filter((d) => DIMENSION_KEYS.includes(d.dimension.trim()))
+      .map((d) => ({ dimension: d.dimension.trim() as DimensionKey, state: pick(STATES, d.state, "some"), note: d.note.trim() || undefined })),
+    sources: [],
+    structureUpdate: Object.keys(structureUpdate).length ? structureUpdate : undefined,
+    testedAssumptions: tested.size ? [...tested.values()] : undefined,
+  };
+}
+
+export async function liveResearchConclude(c: ResearchContext, input: ConcludeInput): Promise<InvestigationResult | null> {
+  const numbered = (xs: string[]) => (xs.length ? xs.map((x, i) => `${i + 1}. ${x}`).join("\n") : "(none)");
+  const findings = input.findings
+    .map(
+      (f) =>
+        `- [${f.researcherId}; ${f.kind}; ${f.provenance}${f.sourceTier ? `; ${f.sourceTier} source` : ""}; ${f.polarity}${f.dimension ? `; ${f.dimension}` : ""}] ${f.statement}${
+          f.quote ? ` (source says: "${f.quote}"${f.source ? `, ${f.source}` : ""})` : ""
+        }${f.challenges ? ` (challenges: ${f.challenges})` : ""}`,
+    )
+    .join("\n");
+  const syn = input.synthesis;
+  const out = await completeJSON({
+    system: `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNEW WHEN THEY STARTED:\n${contextText(c)}`,
+    messages: [
+      {
+        role: "user",
+        content: [
+          `The research is over and the user is leaving the office. Write up what the research changed about their idea — like the "see what changed" after a conversation, but grounded ONLY in the findings below. Never state anything the findings don't support; weigh sources by tier (community posts show pain and language, not scale); mixed evidence stays mixed; don't overclaim.`,
+          `THE FINDINGS:\n${findings || "(none)"}`,
+          input.contradictions.length ? `CONTRADICTIONS:\n${input.contradictions.map((x) => `- ${x}`).join("\n")}` : "",
+          syn
+            ? `THE TEAM'S SYNTHESIS:\nWhat changed: ${syn.whatChanged.join(" | ") || "—"}\nWhat contradicts the idea: ${syn.contradictsIdea.join(" | ") || "—"}\nStill unknown: ${syn.stillUnknown.join(" | ") || "—"}`
+            : "",
+          `THE USER'S OPEN ASSUMPTIONS (pick by number the ones the findings actually tested):\n${numbered(input.openAssumptions)}`,
+          `THE USER'S OPEN QUESTIONS (pick by number only the ones the findings now answer):\n${numbered(input.openUnknowns)}`,
+          `Reframe the idea (structureUpdate) only where the findings clearly change it — a different or narrower target user, a sharper problem, a different angle on the solution — in the user's language, one or two sentences each; leave a field empty to keep it.`,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      },
+    ],
+    schema: ConcludeSchema,
+    maxTokens: 3000,
+    effort: "medium",
+    thinking: "off",
+    // Judgement about what the evidence means: the research model.
+    model: researchModel(),
+  });
+  if (!out) return null;
+  const current = { headline: c.idea.headline, understanding: c.idea.understanding, problem: c.idea.problem, solution: c.idea.solution, users: c.idea.users };
+  return normalizeResearchConclusion(out, input, current);
 }

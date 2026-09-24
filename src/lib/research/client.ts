@@ -2,12 +2,13 @@
 
 import { redactPii } from "../pii";
 import { usageHeaders, type UsageTag } from "../usageTags";
-import { droppablePlan, routeQuestion, type MissionOutput } from "./director";
-import { answerOffline, LEAVING_LINES, meetingOpen, meetingReply, planFeedback, runMissionOffline, type DraftLine, type TeamAnswer } from "./fallback";
-import type { PlanItem, SearchNotes } from "./live";
+import { droppablePlan, meaningfulFindings, routeQuestion, type MissionOutput } from "./director";
+import { answerOffline, concludeOffline, LEAVING_LINES, meetingOpen, meetingReply, planFeedback, runMissionOffline, type DraftLine, type TeamAnswer } from "./fallback";
+import type { ConcludeInput, PlanItem, SearchNotes } from "./live";
 import { mergeSearchNotes } from "./mergeSearch";
 import { missionLayerIds } from "./playbook";
 import type { ResearchContext, ResearchMission, ResearchSession } from "./types";
+import type { Idea, InvestigationResult } from "../types";
 
 /**
  * The browser's side of the research team: every step asks the server (live
@@ -172,3 +173,47 @@ export async function askTeam(session: ResearchSession, text: string): Promise<T
   await sleep(1200);
   return answerOffline(session, said);
 }
+
+/**
+ * The wrap-up: what the research changed about the idea (before/after, a
+ * reframing where the evidence calls for it, assumptions tested, questions
+ * answered), for you to accept or not.
+ */
+export async function concludeResearch(session: ResearchSession, idea: Idea): Promise<InvestigationResult> {
+  const openAssumptions = idea.assumptions.filter((a) => !a.tested).map((a) => a.statement);
+  const openUnknowns = idea.unknowns.filter((u) => !u.resolved).map((u) => u.question);
+  const { live } = await researchCapabilities();
+  if (live) {
+    const host = (url?: string) => {
+      try {
+        return url ? new URL(url).hostname.replace(/^www\./, "") : undefined;
+      } catch {
+        return undefined;
+      }
+    };
+    const input: ConcludeInput = {
+      findings: meaningfulFindings(session).map((f) => ({
+        researcherId: f.researcherId,
+        statement: f.statement,
+        kind: f.kind,
+        provenance: f.provenance,
+        polarity: f.polarity,
+        dimension: f.dimension,
+        sourceTier: f.sourceTier,
+        quote: f.quote,
+        source: host(session.sources.find((x) => x.id === f.sourceIds[0])?.url),
+        challenges: f.challenges,
+      })),
+      contradictions: session.contradictions.map((c) => c.summary),
+      synthesis: session.synthesis
+        ? { whatChanged: session.synthesis.whatChanged, contradictsIdea: session.synthesis.contradictsIdea, stillUnknown: session.synthesis.stillUnknown, biggestUnknown: session.synthesis.biggestUnknown }
+        : undefined,
+      openAssumptions,
+      openUnknowns,
+    };
+    const res = await post<{ output: InvestigationResult | null }>({ action: "conclude", context: safeContext(session.context), conclude: input }, tagOf(session));
+    if (res?.output) return res.output;
+  }
+  return concludeOffline(session, openAssumptions);
+}
+

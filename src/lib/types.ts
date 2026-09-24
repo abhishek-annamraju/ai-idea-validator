@@ -157,6 +157,12 @@ export interface EvidenceItem {
   /** Which persona surfaced this, if any. */
   personaId?: string;
   source?: Source;
+  /** Further sources for the same claim (research findings can cite several). */
+  moreSources?: Source[];
+  /** What kind of source backs it (research playbook tiers). */
+  sourceTier?: "primary" | "secondary" | "community" | "low";
+  /** The verbatim excerpt the source was cited for. */
+  quote?: string;
   createdAt: number;
 }
 
@@ -165,9 +171,14 @@ export interface Assumption {
   statement: string;
   /** true once the user or evidence has tested it. */
   tested: boolean;
+  /** What testing it showed, and why (e.g. from the research wrap-up). */
+  verdict?: AssumptionVerdict;
+  note?: string;
   createdAt: number;
   personaId?: string;
 }
+
+export type AssumptionVerdict = "holds" | "challenged" | "mixed";
 
 export interface Unknown {
   id: string;
@@ -235,7 +246,14 @@ export interface InvestigationResult {
   dimensionUpdates: DimensionUpdate[];
   sources: Source[];
   nextRecommendation?: { personaId: string; reason: string };
+  /** A reframing of the idea itself, where the evidence changes how it should read. */
+  structureUpdate?: StructureUpdate;
+  /** Assumptions the evidence tested, and what it showed. */
+  testedAssumptions?: { statement: string; verdict: AssumptionVerdict; note: string }[];
 }
+
+export type StructureUpdate = Partial<Pick<IdeaStructure, "headline" | "understanding" | "problem" | "solution" | "users">>;
+export const STRUCTURE_FIELDS = ["headline", "understanding", "problem", "solution", "users"] as const;
 
 export interface ConversationRecord {
   id: string;

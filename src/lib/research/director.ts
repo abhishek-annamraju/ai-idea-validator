@@ -628,7 +628,9 @@ export function ingestMission(session: ResearchSession, missionId: string, out: 
   s.synthesis = synthesize(s);
   s.events.push(event("RESEARCH_SYNTHESIS_UPDATED", "The team updated its picture of the idea."));
 
-  if (isComplete(s)) {
+  if (s.status === "complete") {
+    // Already wrapped up: a mission that was still running just adds what it found.
+  } else if (isComplete(s)) {
     s.status = "complete";
     s.events.push(
       event("RESEARCH_COMPLETED", `Your investigation produced ${meaningfulFindings(s).length} meaningful findings.`, { notify: true }),
@@ -842,6 +844,32 @@ export function postponeRabbitHole(s: ResearchSession, rabbitHoleId: string): Re
   return { ...s, rabbitHoles: s.rabbitHoles.map((r) => (r.id === rabbitHoleId ? { ...r, status: "later" } : r)), updatedAt: now() };
 }
 
+/**
+ * "Wrap up now": whatever hasn't started is left out, and the investigation
+ * ends here (a mission already running finishes and adds what it found).
+ */
+export function wrapUpResearch(s: ResearchSession): ResearchSession {
+  if (s.status !== "researching") return s;
+  const next: ResearchSession = {
+    ...s,
+    status: "complete",
+    paused: false,
+    pauseReason: undefined,
+    missions: s.missions.map((m) => (m.status === "pending" ? { ...m, status: "skipped", skippedBecause: WRAPPED_UP_EARLY } : m)),
+    rabbitHoles: s.rabbitHoles.map((r) => (r.status === "investigating" ? { ...r, status: "later" } : r)),
+    events: [...s.events, event("RESEARCH_PROGRESS", "You wrapped up the research.")],
+    updatedAt: now(),
+  };
+  return { ...next, synthesis: synthesize(next) };
+}
+
+export const WRAPPED_UP_EARLY = "You wrapped up early.";
+
+/** The wrap-up is done: you've seen what changed (and updated the idea, or not). */
+export function markConcluded(s: ResearchSession, applied: boolean): ResearchSession {
+  return { ...s, concluded: { at: now(), applied }, updatedAt: now() };
+}
+
 /** Keep going: the biggest remaining unknowns become the next round. */
 export function continueResearch(s: ResearchSession): ResearchSession {
   const questions = (s.synthesis?.stillUnknown ?? s.context.unknowns).slice(0, 3);
@@ -862,7 +890,7 @@ export function continueResearch(s: ResearchSession): ResearchSession {
       });
     });
   if (!fresh.length) return s;
-  return { ...s, status: "researching", missions: [...s.missions, ...fresh], updatedAt: now() };
+  return { ...s, status: "researching", concluded: undefined, missions: [...s.missions, ...fresh], updatedAt: now() };
 }
 
 // ---- Talking to the team -----------------------------------------------------
@@ -953,10 +981,9 @@ const PROVENANCE_FOR_EVIDENCE: Record<Provenance, Provenance> = {
 export function observatoryUpdate(s: ResearchSession): { result: InvestigationResult; findingIds: string[] } | null {
   const fresh = s.findings.filter((f) => !s.appliedFindingIds.includes(f.id));
   if (!fresh.length) return null;
-  const sourceOf = (f: ResearchFinding) => {
-    const src = s.sources.find((x) => x.id === f.sourceIds[0]);
-    return src ? { title: src.title, url: src.url } : undefined;
-  };
+  const sourcesOf = (f: ResearchFinding) =>
+    f.sourceIds.map((id) => s.sources.find((x) => x.id === id)).filter(Boolean).map((src) => ({ title: src!.title, url: src!.url }));
+  const sourceOf = (f: ResearchFinding) => sourcesOf(f)[0];
   const evidence: EvidenceItem[] = fresh
     .filter((f) => f.kind !== "unknown" && f.kind !== "lead")
     .map((f) => ({
@@ -967,6 +994,9 @@ export function observatoryUpdate(s: ResearchSession): { result: InvestigationRe
       dimension: f.dimension,
       personaId: "researcher",
       source: sourceOf(f),
+      moreSources: sourcesOf(f).length > 1 ? sourcesOf(f).slice(1) : undefined,
+      sourceTier: f.sourceTier,
+      quote: f.quote,
       createdAt: f.createdAt,
     }));
   return {
@@ -983,7 +1013,7 @@ export function observatoryUpdate(s: ResearchSession): { result: InvestigationRe
         .filter((f) => f.kind === "risk" || f.kind === "dependency")
         .map((f) => ({ statement: f.statement, severity: f.confidence === "high" ? ("high" as const) : ("medium" as const) })),
       dimensionUpdates: [],
-      sources: fresh.map(sourceOf).filter(Boolean) as { title: string; url?: string }[],
+      sources: fresh.flatMap(sourcesOf),
     },
   };
 }

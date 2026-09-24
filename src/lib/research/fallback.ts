@@ -1,4 +1,4 @@
-import { PROVENANCE_LABELS } from "../types";
+import { PROVENANCE_LABELS, type InvestigationResult } from "../types";
 import { droppablePlan, isResearchRequest, ownerOf, routeQuestion, sharedWords, similarity, type DraftFinding, type MissionOutput } from "./director";
 import { RESEARCHER_BY_ID, type ResearcherId } from "./team";
 import type { ResearchContext, ResearchMission, ResearchSession } from "./types";
@@ -510,3 +510,44 @@ export function answerOffline(session: ResearchSession, text: string): TeamAnswe
   }
   return { lines };
 }
+
+// ---- The wrap-up ----------------------------------------------------------------
+
+/** What they say when you leave for good (the research is done, or you wrapped it up). */
+export const RESEARCH_GOODBYES: DraftLine[] = [
+  { speaker: "business", emotion: "grin", text: "That's our report. Everything we found is on the board, with its sources." },
+  { speaker: "technology", emotion: "content", text: "And we were honest about what we still don't know. That's where to look next." },
+  { speaker: "problem", emotion: "content", text: "Go talk to someone who lives in this world. Come back when you want us to dig again!" },
+];
+
+/**
+ * The wrap-up without the live engine: built from the team's own synthesis.
+ * It doesn't reframe the idea (that needs judgement); it marks assumptions a
+ * finding explicitly challenged, and carries the open questions forward.
+ */
+export function concludeOffline(session: ResearchSession, openAssumptions: string[]): InvestigationResult {
+  const c = session.context.idea;
+  const syn = session.synthesis;
+  const strip = (x: string) => x.replace(/^[^:]{1,20}:\s*/, "");
+  const changes = (syn?.whatChanged ?? []).map(strip).slice(0, 4);
+  const challenged = new Map<string, { statement: string; verdict: "challenged"; note: string }>();
+  for (const f of session.findings) {
+    if (!f.challenges) continue;
+    const a = openAssumptions.find((x) => similarity(x, f.challenges!) >= 0.34);
+    if (a && !challenged.has(a)) challenged.set(a, { statement: a, verdict: "challenged", note: f.statement });
+  }
+  return {
+    before: c.understanding || c.problem || c.headline,
+    after: changes[0] ? `After the research: ${changes[0]}` : "The research didn't change the picture much yet; the open questions below are what matters next.",
+    changes,
+    newEvidence: [],
+    newAssumptions: [],
+    newUnknowns: (syn?.stillUnknown ?? []).slice(0, 3),
+    resolvedUnknowns: [],
+    newRisks: [],
+    dimensionUpdates: [],
+    sources: [],
+    testedAssumptions: challenged.size ? [...challenged.values()] : undefined,
+  };
+}
+

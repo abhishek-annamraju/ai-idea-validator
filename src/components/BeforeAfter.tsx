@@ -1,12 +1,26 @@
 "use client";
 
 import { EvidencePill, ProvenanceTag } from "@/components/atoms";
-import { EVIDENCE_STATE_META, type InvestigationResult } from "@/lib/types";
+import { EVIDENCE_STATE_META, STRUCTURE_FIELDS, type AssumptionVerdict, type InvestigationResult } from "@/lib/types";
 import { DIMENSIONS } from "@/lib/types";
 
 const DIM_LABEL: Record<string, string> = Object.fromEntries(
   DIMENSIONS.map((d) => [d.key, d.label]),
 );
+
+const STRUCTURE_LABEL: Record<string, string> = {
+  headline: "Headline",
+  understanding: "Understanding",
+  problem: "Problem",
+  solution: "Solution",
+  users: "Who it's for",
+};
+
+const VERDICT: Record<AssumptionVerdict, { label: string; className: string }> = {
+  holds: { label: "holds up", className: "bg-moss-soft text-[#3F5A2A]" },
+  challenged: { label: "challenged", className: "bg-coral-soft text-coral" },
+  mixed: { label: "mixed", className: "bg-amber-soft text-[#7A5418]" },
+};
 
 /**
  * The signature "That changed something" reveal — a transparent before/after
@@ -18,14 +32,21 @@ export function BeforeAfter({
   onApply,
   onDiscard,
   discardLabel = "Keep talking",
+  eyebrow,
+  footnote,
 }: {
   result: InvestigationResult;
   personaName: string;
+  /** Replaces "After talking with …" (e.g. after research). */
+  eyebrow?: string;
+  /** Replaces the "what this conversation suggests" note. */
+  footnote?: string;
   onApply: () => void;
   onDiscard: () => void;
   /** What "don't apply" means here ("Keep talking" in the room; something else once you've left). */
   discardLabel?: string;
 }) {
+  const reframed = STRUCTURE_FIELDS.flatMap((k) => (result.structureUpdate?.[k] ? [[k, result.structureUpdate[k]!] as const] : []));
   return (
     <div
       className="fixed inset-0 z-50 grid place-items-center bg-charcoal/50 p-4 backdrop-blur-sm"
@@ -35,7 +56,7 @@ export function BeforeAfter({
     >
       <div className="max-h-[88dvh] w-full max-w-2xl overflow-y-auto scroll-slim">
         <div className="card animate-risein p-6 sm:p-8">
-          <p className="label-eyebrow">After talking with {personaName}</p>
+          <p className="label-eyebrow">{eyebrow ?? `After talking with ${personaName}`}</p>
           <h2 className="mt-1 font-display text-3xl font-semibold text-ink">
             That changed something.
           </h2>
@@ -66,6 +87,43 @@ export function BeforeAfter({
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {reframed.length > 0 && (
+            <div className="mt-5">
+              <p className="label-eyebrow">How your idea reads now</p>
+              <dl className="mt-2 space-y-2 text-sm">
+                {reframed.map(([k, v]) => (
+                  <div key={k} className="rounded-xl bg-teal-soft/50 p-3">
+                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-navy/55">{STRUCTURE_LABEL[k]}</dt>
+                    <dd className="mt-0.5 text-ink/90">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
+
+          {(result.testedAssumptions?.length ?? 0) > 0 && (
+            <div className="mt-5">
+              <p className="label-eyebrow">Assumptions tested</p>
+              <ul className="mt-2 space-y-2 text-sm">
+                {result.testedAssumptions!.map((t, i) => (
+                  <li key={i} className="rounded-xl border border-stone/70 p-3">
+                    <p className="flex flex-wrap items-center gap-2 text-ink/85">
+                      <span className={`chip ${VERDICT[t.verdict].className}`}>{VERDICT[t.verdict].label}</span>
+                      {t.statement}
+                    </p>
+                    {t.note && <p className="mt-1 text-xs text-navy/65">{t.note}</p>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {result.resolvedUnknowns.length > 0 && (
+            <div className="mt-5">
+              <Mini title="Questions answered" tone="unknown" items={result.resolvedUnknowns} />
             </div>
           )}
 
@@ -123,8 +181,7 @@ export function BeforeAfter({
           )}
 
           <p className="mt-5 text-xs text-navy/50">
-            Nothing here is treated as proof — it&apos;s what this conversation
-            suggests, honestly labelled. You decide what to believe.
+            {footnote ?? "Nothing here is treated as proof — it's what this conversation suggests, honestly labelled. You decide what to believe."}
           </p>
 
           <div className="mt-6 flex flex-wrap gap-3">

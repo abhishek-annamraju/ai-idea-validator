@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { BackLink } from "@/components/atoms";
 import { Inline, BuddyFace, prefersReducedMotion } from "@/components/ChatBits";
 import { HangoutStage } from "@/components/HangoutStage";
-import { ArrivalScene } from "@/components/ConversationExperience";
+import { ArrivalScene, FarewellScene } from "@/components/ConversationExperience";
+import { BeforeAfter } from "@/components/BeforeAfter";
 import { SceneBackdrop } from "@/components/SceneBackdrop";
 import { ObservatoryPhone } from "@/components/ObservatoryPhone";
 import { VoiceButton, VoiceNote } from "@/components/VoiceButton";
@@ -36,12 +37,13 @@ import {
   progress,
   startResearch,
   topFindings,
+  wrapUpResearch,
 } from "@/lib/research/director";
-import { askTeam, openMeeting, replyInMeeting, researchCapabilities, type Capabilities } from "@/lib/research/client";
+import { askTeam, concludeResearch, openMeeting, replyInMeeting, researchCapabilities, type Capabilities } from "@/lib/research/client";
 import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, type ResearcherId } from "@/lib/research/team";
 import type { ResearchSession, TeamLine } from "@/lib/research/types";
-import { PAUSE_LINE, prioritiesFrom, RESUME_LINE, RETRY_SCAN_LINE, SPLIT_UP_LINE, type DraftLine } from "@/lib/research/fallback";
-import type { ChatMessage, Idea } from "@/lib/types";
+import { PAUSE_LINE, prioritiesFrom, RESEARCH_GOODBYES, RESUME_LINE, RETRY_SCAN_LINE, SPLIT_UP_LINE, type DraftLine } from "@/lib/research/fallback";
+import type { ChatMessage, Idea, InvestigationResult } from "@/lib/types";
 import { setUsageTag } from "@/lib/usageTags";
 
 /**
@@ -181,16 +183,147 @@ export function ResearchExperience({ idea }: { idea: Idea }) {
   );
 }
 
+/** Saying goodbye to the team: the wrap-up anyone in the room can start. */
+const WrapUp = createContext<() => void>(() => {});
+
 function Room({ idea, session }: { idea: Idea; session: ResearchSession }) {
   const [caps, setCaps] = useState<Capabilities | null>(null);
   useEffect(() => {
     void researchCapabilities().then(setCaps);
   }, []);
+  const [leaving, setLeaving] = useState(false);
   return (
-    <>
+    <WrapUp.Provider value={() => setLeaving(true)}>
       <OfficeStage idea={idea} session={session} caps={caps} />
       {session.status !== "meeting" && <Workspace idea={idea} session={session} caps={caps} />}
+      {leaving && <ResearchFarewell idea={idea} session={session} />}
+    </WrapUp.Provider>
+  );
+}
+
+const farewell = getPersona("researcher")!.environment.farewell!;
+const domainExpert = getPersona("domain_expert")!;
+
+/**
+ * Leaving the office: the triplets say goodbye (the research ends here if it
+ * hadn't), Nex writes up what it changed, you update your idea or not, and then
+ * it's on to the domain expert (your SME) — or back to the Observatory.
+ */
+function ResearchFarewell({ idea, session }: { idea: Idea; session: ResearchSession }) {
+  const update = useIdeaStore((s) => s.updateResearch);
+  const conclude = useIdeaStore((s) => s.concludeResearch);
+  const [result, setResult] = useState<InvestigationResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<"applied" | "discarded" | null>(null);
+  const said = useRef(false);
+  // You say bye; they say bye (and whatever hasn't started is left out).
+  useEffect(() => {
+    if (said.current) return;
+    said.current = true;
+    const ts = now();
+    update(idea.id, session.id, (s) => ({
+      ...wrapUpResearch(s),
+      chat: [
+        ...s.chat,
+        { id: uid("tl"), speaker: "user", text: farewell.userLine, createdAt: ts },
+        ...RESEARCH_GOODBYES.map((l, i) => ({ id: uid("tl"), speaker: l.speaker, emotion: l.emotion, text: l.text, createdAt: ts + i + 1 })),
+      ],
+    }));
+  }, [idea.id, session.id, update]);
+  const goodbyes = useMemo(
+    () => RESEARCH_GOODBYES.map((l, i) => ({ id: `bye-${i}`, role: "persona" as const, speaker: RESEARCHER_BY_ID[l.speaker as ResearcherId].castId, content: l.text, createdAt: 0 })),
+    [],
+  );
+  async function seeWhatChanged() {
+    setBusy(true);
+    const latest = useIdeaStore.getState().ideas[idea.id];
+    const s = latest?.research?.find((r) => r.id === session.id) ?? session;
+    const r = await concludeResearch(s, latest ?? idea).catch(() => null);
+    setBusy(false);
+    if (r) setResult(r);
+    else {
+      conclude(idea.id, session.id, emptyResult(), false);
+      setDone("discarded");
+    }
+  }
+  const next = done ? (
+    <div className="mx-auto max-w-md animate-risein rounded-3xl bg-paper/95 p-6 text-left text-ink shadow-lift">
+      <p className="label-eyebrow">{done === "applied" ? "Your idea evolved" : "Nothing saved"}</p>
+      <h2 className="mt-1 font-display text-2xl font-semibold">Where to next?</h2>
+      <p className="mt-1 text-sm text-navy/70">
+        {done === "applied"
+          ? "Take what the research found to someone who lives in this field. The domain expert (your SME) gets all of it: the findings, their sources, and what's still open."
+          : "Nothing from the research was saved to your idea's framing (the findings are still on the board)."}
+      </p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <Link href={`/idea/${idea.id}/talk/${domainExpert.id}`} className="btn-primary">
+          {domainExpert.emoji} Talk to the Domain Expert (your SME) →
+        </Link>
+        <Link href={`/idea/${idea.id}`} className="btn-ghost">
+          Back to the Observatory
+        </Link>
+      </div>
+    </div>
+  ) : undefined;
+  return (
+    <>
+      <FarewellScene farewell={farewell} goodbyes={goodbyes} busy={busy} onContinue={() => void seeWhatChanged()} after={next} />
+      {result && (
+        <BeforeAfter
+          result={result}
+          personaName="the research triplets"
+          eyebrow="After the research"
+          footnote="Everything here comes from the team's findings and their sources, honestly labelled. Nothing is treated as proof; you decide what to believe."
+          discardLabel="Not now, don't update"
+          onApply={() => {
+            conclude(idea.id, session.id, result, true);
+            setResult(null);
+            setDone("applied");
+          }}
+          onDiscard={() => {
+            conclude(idea.id, session.id, result, false);
+            setResult(null);
+            setDone("discarded");
+          }}
+        />
+      )}
     </>
+  );
+}
+
+function emptyResult(): InvestigationResult {
+  return { before: "", after: "", changes: [], newEvidence: [], newAssumptions: [], newUnknowns: [], resolvedUnknowns: [], newRisks: [], dimensionUpdates: [], sources: [] };
+}
+
+/** "Say bye & see what changed" (or, mid-way, "Wrap up now"). */
+function WrapUpButton({ session, tone = "light", className = "" }: { session: ResearchSession; tone?: "light" | "dark"; className?: string }) {
+  const leave = useContext(WrapUp);
+  const [confirming, setConfirming] = useState(false);
+  if (session.status === "meeting" || session.concluded) return null;
+  if (session.status === "complete") {
+    return (
+      <button onClick={leave} className={`btn !py-2 ${tone === "dark" ? "bg-paper text-indigo-deep hover:bg-warmbg" : "btn-primary"} ${className}`}>
+        {farewell.button}
+      </button>
+    );
+  }
+  const left = session.missions.filter((m) => m.status === "pending").length;
+  return confirming ? (
+    <span className={`inline-flex flex-wrap items-center gap-2 text-xs ${className}`}>
+      <span className="text-navy/70">
+        Wrap up now? {left ? `${left} line${left === 1 ? "" : "s"} of inquiry won't be looked into.` : ""}
+      </span>
+      <button onClick={leave} className="btn-primary !py-1 text-xs">
+        Yes, wrap up
+      </button>
+      <button onClick={() => setConfirming(false)} className="btn-quiet !py-1 text-xs">
+        Keep going
+      </button>
+    </span>
+  ) : (
+    <button onClick={() => setConfirming(true)} className={`btn-ghost !py-1.5 text-sm ${className}`}>
+      👋 Wrap up now & see what changed
+    </button>
   );
 }
 
@@ -471,9 +604,17 @@ function WhileTheyWork({ idea, session, caps }: { idea: Idea; session: ResearchS
     return (
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-moss-soft/80 px-3 py-2 text-sm">
         <span className="font-medium text-ink">✅ {p.milestone}</span>
-        <a href="#top" className="font-medium text-indigo underline-offset-2 hover:underline">
-          See the top findings ↓
-        </a>
+        <span className="flex flex-wrap items-center gap-3">
+          <a href="#top" className="font-medium text-indigo underline-offset-2 hover:underline">
+            See the top findings ↓
+          </a>
+          <WrapUpButton session={session} className="!py-1 text-sm" />
+          {session.concluded && (
+            <Link href={`/idea/${idea.id}/talk/${domainExpert.id}`} className="font-medium text-indigo underline-offset-2 hover:underline">
+              {domainExpert.emoji} Talk to the Domain Expert →
+            </Link>
+          )}
+        </span>
       </div>
     );
   }
@@ -502,7 +643,10 @@ function WhileTheyWork({ idea, session, caps }: { idea: Idea; session: ResearchS
           <span aria-hidden>⏸ </span>
           <span className="font-medium">Research paused</span> <span className="text-navy/65">· ask them anything, then pick it back up</span>
         </span>
-        <PauseButton idea={idea} session={session} />
+        <span className="flex flex-wrap gap-2">
+          <WrapUpButton session={session} />
+          <PauseButton idea={idea} session={session} />
+        </span>
       </div>
     );
   }
@@ -523,6 +667,7 @@ function WhileTheyWork({ idea, session, caps }: { idea: Idea; session: ResearchS
         </span>
       </div>
       <p className="text-xs text-navy/60">No need to wait here. Go anywhere in the app; they&apos;ll text you when something turns up.</p>
+      <WrapUpButton session={session} className="mt-1.5" />
       <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-stone/60" aria-hidden>
         <div className="h-full rounded-full bg-gradient-to-r from-coral via-indigo to-teal transition-[width] duration-700" style={{ width: `${Math.max(p.pct, 4)}%` }} />
       </div>
@@ -1038,7 +1183,8 @@ function Summary({
         <span className="font-semibold">Next best investigation:</span> {syn.nextBest.label}. {syn.nextBest.reason}
       </p>
       <div className="mt-5 flex flex-wrap gap-2">
-        <button onClick={onTalk} className="btn !py-2 bg-paper text-indigo-deep hover:bg-warmbg">
+        <WrapUpButton session={session} tone="dark" />
+        <button onClick={onTalk} className="btn !py-2 border border-white/30 text-paper hover:bg-white/10">
           💬 Talk to the team
         </button>
         {openHole && (
@@ -1050,7 +1196,7 @@ function Summary({
           👤 Talk to a customer
         </Link>
         <Link href={`/idea/${idea.id}/talk/${syn.nextBest.personaId === "tech_expert" ? "tech_expert" : "domain_expert"}`} className="btn !py-2 border border-white/30 text-paper hover:bg-white/10">
-          🧑‍🔬 Talk to an expert
+          🧑‍🔬 Talk to {syn.nextBest.personaId === "tech_expert" ? "an expert" : "the Domain Expert (SME)"}
         </Link>
         <Link href={`/idea/${idea.id}/talk/experiment_designer`} className="btn !py-2 border border-white/30 text-paper hover:bg-white/10">
           🧪 Run an experiment
