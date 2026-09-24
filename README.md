@@ -393,7 +393,8 @@ present. To enable it, copy `.env.example` to `.env.local` and set:
 ANTHROPIC_API_KEY=sk-ant-...
 ANTHROPIC_MODEL=claude-haiku-4-5               # optional: small jobs (default)
 ANTHROPIC_CONVERSATION_MODEL=claude-haiku-4-5  # optional: chats with buddies, Remy, the triplets (default)
-ANTHROPIC_RESEARCH_MODEL=claude-sonnet-5       # optional: the triplets' background research (default)
+ANTHROPIC_SEARCH_MODEL=claude-haiku-4-5        # optional: the triplets' web searches (default)
+ANTHROPIC_RESEARCH_MODEL=claude-sonnet-5       # optional: the triplets' research write-up (default)
 ENABLE_WEB_RESEARCH=1                          # optional; enables real web search (1/true/yes/on)
 ANTHROPIC_WEB_SEARCH_TOOL=                     # optional; "dynamic" = slower filtered search (cites less)
 ```

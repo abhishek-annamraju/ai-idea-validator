@@ -27,10 +27,10 @@ export function claude(): Anthropic | null {
 }
 
 /**
- * Three models, each set in the environment: an everyday one for small jobs
+ * Four models, each set in the environment: an everyday one for small jobs
  * (idea capture, Nex, phone texts, the "what changed" summary), one for the
- * chats (buddies, Remy, the triplets), and one for the triplets' background
- * research (web search and turning sources into findings).
+ * chats (buddies, Remy, the triplets), one for the triplets' web searches, and
+ * one for their background research write-up (turning sources into findings).
  */
 export function claudeModel(): string {
   return process.env.ANTHROPIC_MODEL?.trim() || "claude-haiku-4-5";
@@ -41,8 +41,14 @@ export function conversationModel(): string {
   return process.env.ANTHROPIC_CONVERSATION_MODEL?.trim() || "claude-haiku-4-5";
 }
 
+/** The triplets' background research write-up: turning what the searches found into findings (where judgement matters). */
 export function researchModel(): string {
   return process.env.ANTHROPIC_RESEARCH_MODEL?.trim() || "claude-sonnet-5";
+}
+
+/** The triplets' web searches: gathering cited notes (the write-up, on the research model, does the judging). */
+export function searchModel(): string {
+  return process.env.ANTHROPIC_SEARCH_MODEL?.trim() || "claude-haiku-4-5";
 }
 
 /**

@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod/v4";
-import { claude, claudeAvailable, completeJSON, conversationModel, researchModel, supportsEffort, thinkingParam } from "../ai/claude";
+import { claude, claudeAvailable, completeJSON, conversationModel, researchModel, searchModel, supportsEffort, thinkingParam } from "../ai/claude";
 import { contextText } from "./context";
 import type { DraftFinding, MissionOutput } from "./director";
 import { PLAN_QUESTION, type DraftLine, type TeamAnswer } from "./fallback";
@@ -203,7 +203,7 @@ export async function liveMissionSearch(
 ): Promise<SearchNotes | null> {
   const client = claude();
   if (!client || !researchEnabled()) return null;
-  const model = researchModel();
+  const model = searchModel();
   const layer = layerFor(m, layerId);
   // The playbook and the team come first so every search shares the same cached prefix.
   const system: Anthropic.TextBlockParam[] = [

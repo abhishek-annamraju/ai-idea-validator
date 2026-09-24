@@ -7,6 +7,7 @@ vi.mock("../ai/claude", () => ({
   claudeAvailable: () => true,
   claudeModel: () => "claude-haiku-4-5",
   researchModel: () => "claude-sonnet-5",
+  searchModel: () => "claude-haiku-4-5",
   conversationModel: () => "claude-haiku-4-5",
   supportsEffort: (m: string) => /sonnet-5/.test(m),
   thinkingParam: (m: string, t?: "off") => (t === "off" && /sonnet-5/.test(m) ? { thinking: { type: "disabled" } } : {}),
@@ -59,11 +60,11 @@ describe("the live search worker", () => {
     expect(out?.queries).toEqual(["RFP drafting tools"]);
     // Its own time budget, no retries (so it can't overrun the route's limit).
     expect(create.mock.calls[0][1]).toMatchObject({ maxRetries: 0 });
-    // Background research runs on the research model, low effort, no thinking, and the basic
-    // web search (fast, and it cites its results).
-    expect(create.mock.calls[0][0].model).toBe("claude-sonnet-5");
-    expect(create.mock.calls[0][0].output_config).toEqual({ effort: "low" });
-    expect(create.mock.calls[0][0].thinking).toEqual({ type: "disabled" });
+    // Searches run on the search model (Haiku: no effort or thinking settings, which it rejects), with the basic
+    // web search; the write-up is what runs on the research model.
+    expect(create.mock.calls[0][0].model).toBe("claude-haiku-4-5");
+    expect(create.mock.calls[0][0].output_config).toBeUndefined();
+    expect(create.mock.calls[0][0].thinking).toBeUndefined();
     expect(create.mock.calls[0][0].tools[0].type).toBe("web_search_20250305");
     expect(create.mock.calls[0][0].tools[0].max_uses).toBe(3);
   });

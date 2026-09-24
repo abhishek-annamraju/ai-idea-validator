@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { claude, claudeAvailable, researchModel } from "../ai/claude";
+import { claude, claudeAvailable, searchModel } from "../ai/claude";
 import type { Source } from "../types";
 import { recordClaude } from "../usage/record";
 
@@ -74,17 +74,17 @@ export async function runResearch(query: string, depth: "quick" | "deep"): Promi
   }
 
   const tools: Anthropic.ToolUnion[] = [
-    webSearchTool(researchModel(), depth === "deep" ? 5 : 2),
+    webSearchTool(searchModel(), depth === "deep" ? 5 : 2),
   ];
   try {
     const messages: Anthropic.MessageParam[] = [{ role: "user", content: query }];
-    let res = await c.messages.create({ model: researchModel(), max_tokens: 4000, system: SYSTEM, tools, messages });
-    await recordClaude(res, researchModel());
+    let res = await c.messages.create({ model: searchModel(), max_tokens: 4000, system: SYSTEM, tools, messages });
+    await recordClaude(res, searchModel());
     // Long server-tool turns can pause; resume a couple of times.
     for (let i = 0; i < 2 && res.stop_reason === "pause_turn"; i++) {
       messages.push({ role: "assistant", content: res.content });
-      res = await c.messages.create({ model: researchModel(), max_tokens: 4000, system: SYSTEM, tools, messages });
-      await recordClaude(res, researchModel());
+      res = await c.messages.create({ model: searchModel(), max_tokens: 4000, system: SYSTEM, tools, messages });
+      await recordClaude(res, searchModel());
     }
     if (res.stop_reason === "refusal") {
       return unavailable(query, "The research request was declined; nothing has been assumed.");

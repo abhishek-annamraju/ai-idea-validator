@@ -15,7 +15,7 @@ vi.mock("@anthropic-ai/sdk", async (orig) => {
 vi.mock("../usage/record", () => ({ recordClaude: vi.fn(async () => undefined) }));
 
 describe("which model each call uses", () => {
-  const saved = { key: process.env.ANTHROPIC_API_KEY, model: process.env.ANTHROPIC_MODEL, research: process.env.ANTHROPIC_RESEARCH_MODEL };
+  const saved = { key: process.env.ANTHROPIC_API_KEY, model: process.env.ANTHROPIC_MODEL, research: process.env.ANTHROPIC_RESEARCH_MODEL, search: process.env.ANTHROPIC_SEARCH_MODEL };
   const restore = (k: string, v: string | undefined) => (v === undefined ? delete process.env[k] : (process.env[k] = v));
   beforeEach(() => {
     vi.resetModules();
@@ -24,11 +24,13 @@ describe("which model each call uses", () => {
     process.env.ANTHROPIC_API_KEY = "test-key";
     delete process.env.ANTHROPIC_MODEL;
     delete process.env.ANTHROPIC_RESEARCH_MODEL;
+    delete process.env.ANTHROPIC_SEARCH_MODEL;
   });
   afterEach(() => {
     restore("ANTHROPIC_API_KEY", saved.key);
     restore("ANTHROPIC_MODEL", saved.model);
     restore("ANTHROPIC_RESEARCH_MODEL", saved.research);
+    restore("ANTHROPIC_SEARCH_MODEL", saved.search);
   });
 
   it("chats and small jobs use Haiku 4.5, without `effort` (which it rejects)", async () => {
@@ -50,12 +52,20 @@ describe("which model each call uses", () => {
     expect(parse.mock.calls[0][0].output_config.effort).toBe("medium");
   });
 
-  it("both can be changed in the environment", async () => {
+  it("web searches default to Haiku; the write-up stays on the research model", async () => {
+    const { searchModel, researchModel } = await import("./claude");
+    expect(searchModel()).toBe("claude-haiku-4-5");
+    expect(researchModel()).toBe("claude-sonnet-5");
+  });
+
+  it("each can be changed in the environment", async () => {
     process.env.ANTHROPIC_MODEL = "claude-sonnet-5";
     process.env.ANTHROPIC_RESEARCH_MODEL = "claude-opus-5";
-    const { claudeModel, researchModel } = await import("./claude");
+    process.env.ANTHROPIC_SEARCH_MODEL = "claude-sonnet-5";
+    const { claudeModel, researchModel, searchModel } = await import("./claude");
     expect(claudeModel()).toBe("claude-sonnet-5");
     expect(researchModel()).toBe("claude-opus-5");
+    expect(searchModel()).toBe("claude-sonnet-5");
   });
 });
 
