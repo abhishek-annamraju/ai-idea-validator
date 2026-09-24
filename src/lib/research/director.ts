@@ -287,12 +287,12 @@ export function markMissionRunning(session: ResearchSession, missionId: string):
 /** "Pause your research, I have some queries": nothing new starts until you resume. */
 export function pauseResearch(s: ResearchSession): ResearchSession {
   if (s.paused || s.status !== "researching") return s;
-  return { ...s, paused: true, events: [...s.events, event("RESEARCH_PROGRESS", "You paused the research to ask questions.")], updatedAt: now() };
+  return { ...s, paused: true, pauseReason: "user", events: [...s.events, event("RESEARCH_PROGRESS", "You paused the research to ask questions.")], updatedAt: now() };
 }
 
 export function resumeResearch(s: ResearchSession): ResearchSession {
   if (!s.paused) return s;
-  return { ...s, paused: false, events: [...s.events, event("RESEARCH_PROGRESS", "The team picked the research back up.")], updatedAt: now() };
+  return { ...s, paused: false, pauseReason: undefined, events: [...s.events, event("RESEARCH_PROGRESS", "The team picked the research back up.")], updatedAt: now() };
 }
 
 /**
@@ -599,6 +599,22 @@ export function ingestMission(session: ResearchSession, missionId: string, out: 
     s.events.push(
       event("RESEARCH_COMPLETED", `Your investigation produced ${meaningfulFindings(s).length} meaningful findings.`, { notify: true }),
     );
+  } else if (m.step === 0 && s.status === "researching") {
+    // A checkpoint: they stop after the signal scan so you can read it, and go on when you say so.
+    s.paused = true;
+    s.pauseReason = "signal_scan";
+    const covered = progress(s).signalsCovered.length;
+    s.chat = [
+      ...s.chat,
+      {
+        id: uid("tl"),
+        speaker: "problem",
+        emotion: "content",
+        text: `That's the signal scan done: ${covered} of ${SIGNAL_SCAN.questions.length} questions have something on them. Have a read, ask us anything about it, and tell us when to keep going. Then we split up.`,
+        createdAt: ts,
+      },
+    ];
+    s.events.push(event("SIGNAL_SCAN_READY", "The signal scan is in. The team is waiting for your go-ahead.", { notify: true, missionId: m.id }));
   }
   return s;
 }
@@ -666,6 +682,7 @@ export function progress(s: ResearchSession): ResearchProgress {
   const scanDone = s.missions.some((m) => m.step === 0 && m.status === "done");
   let milestone: string;
   if (s.status === "complete") milestone = `Investigation complete: ${meaningfulFindings(s).length} meaningful findings.`;
+  else if (s.paused && s.pauseReason === "signal_scan") milestone = "Signal scan done. Have a read, then tell them to keep going.";
   else if (s.paused) milestone = running ? `Paused for your questions (${RESEARCHER_BY_ID[running.researcherIds[0]].name} is finishing what's in her hands).` : "Paused for your questions.";
   else if (!scanDone) milestone = signalsCovered.length ? "Scout signal emerging…" : "The team is scanning for signal together…";
   else if (s.contradictions.length && pct >= 80) milestone = "The team is reconciling conflicting evidence…";

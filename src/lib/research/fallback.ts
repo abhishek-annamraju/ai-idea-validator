@@ -99,7 +99,7 @@ export function meetingOpen(c: ResearchContext, webResearch: boolean, plan: Rese
   return lines;
 }
 
-const GO_AHEAD = /^(no|nope|nothing( specific)?|none|all good|go ahead|go|start|yes|yep|sure|ok(ay)?|perfect|great|sounds (good|great)|looks (good|great)|go for it|not really|no changes?|let'?s go)([,.! ]+(go ahead|start|thanks|thank you|let'?s go|go for it))*[.! ]*$/i;
+const GO_AHEAD = /^(no|nope|nothing( specific)?|none|all good|go ahead|go|start|yes|yep|sure|ok(ay)?|perfect|great|sounds (good|great)|looks (good|great)|go for it|not really|no changes?|let'?s go|keep going|go on|carry on|continue|proceed|move on|next)([,.! ]+(go ahead|start|thanks|thank you|let'?s go|go for it|keep going|go on|carry on|continue|proceed))*[.! ]*$/i;
 
 /** Your answer in the meeting → what you want looked at (empty if "go ahead"). */
 export function prioritiesFrom(text: string): string[] {
@@ -156,6 +156,12 @@ export const LEAVING_LINES: DraftLine[] = [
 /** When you pause them for questions, and when you send them back to work. */
 export const PAUSE_LINE: DraftLine = { speaker: "technology", emotion: "sip", text: "Pens down. We're all ears. What's on your mind?" };
 export const RESUME_LINE: DraftLine = { speaker: "business", emotion: "grin", text: "Right, back to it. We'll pick up exactly where we left off." };
+/** After the signal scan, when you tell them to keep going. */
+export const SPLIT_UP_LINE: DraftLine = {
+  speaker: "business",
+  emotion: "grin",
+  text: "On it. We split up from here, each to her own desk. We'll text you when something turns up.",
+};
 
 export function meetingReply(
   c: ResearchContext,

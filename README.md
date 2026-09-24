@@ -270,6 +270,11 @@ Then:
    app, and they'll text you. Come back and they look up and say hi, with the
    board below; there's no second knock at the door. If you stay, the page
    scrolls down to the board once they've got going.
+   - **A checkpoint after the signal scan**: they stop, Naya tells you it's
+     in ("Have a read… tell us when to keep going"), you get a text if you're
+     elsewhere, and the page takes you to the scan. Ask them anything about
+     it; nothing more happens until you press "Go ahead, keep digging →" (or
+     just say "keep going"). Then they split up to their own desks.
    - **Time left**: "⏱ About 3 min left", estimated from how long their
      missions have actually taken so far (`estimateRemainingMs`).
    - **"⏸ Pause your research, I have some queries"**: nothing new starts

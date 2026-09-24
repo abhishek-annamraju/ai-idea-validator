@@ -16,6 +16,7 @@ export interface ResearchNotification {
 
 const PRIORITY: ResearchEventType[] = [
   "RESEARCH_COMPLETED",
+  "SIGNAL_SCAN_READY",
   "TOP_FINDINGS_READY",
   "RESEARCH_CONTRADICTION_FOUND",
   "RESEARCH_RABBIT_HOLE_FOUND",
@@ -55,6 +56,12 @@ function build(s: ResearchSession, e: ResearchEvent): ResearchNotification {
         link: { href: `${base}#summary`, label: "See what we found →" },
       };
     }
+    case "SIGNAL_SCAN_READY":
+      return {
+        senderId: "problem",
+        content: "The signal scan is in 🛰️ Have a read, and tell us when to keep going. We'll wait for you.",
+        link: { href: `${base}#signal-scan`, label: "Read the scan →" },
+      };
     case "TOP_FINDINGS_READY":
       return { senderId: "problem", content: "Your research team found something interesting. The top 6 findings are ready 🗂️", link: { href: `${base}#top`, label: "Open the top 6 →" } };
     case "RESEARCH_CONTRADICTION_FOUND":

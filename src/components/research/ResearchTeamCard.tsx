@@ -57,7 +57,7 @@ export function ResearchTeamCard({ idea }: { idea: Idea }) {
     <div className="card overflow-hidden" aria-live="polite">
       <div className="border-b border-stone/70 bg-gradient-to-r from-coral-soft/50 via-indigo-soft/40 to-teal-soft/50 px-5 py-3">
         <div className="flex items-center justify-between gap-2">
-          <p className="label-eyebrow">🔬 {complete ? "Research complete" : session.paused ? "Research paused" : "Research in progress"}</p>
+          <p className="label-eyebrow">🔬 {complete ? "Research complete" : session.pauseReason === "signal_scan" ? "Signal scan ready for you" : session.paused ? "Research paused" : "Research in progress"}</p>
           <span className="text-xs font-medium text-navy/60">{meaningfulFindings(session).length} findings</span>
         </div>
         <p className="mt-1 text-sm font-medium text-ink">{p.milestone}</p>

@@ -38,7 +38,7 @@ import {
 import { askTeam, openMeeting, replyInMeeting, researchCapabilities, type Capabilities } from "@/lib/research/client";
 import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, type ResearcherId } from "@/lib/research/team";
 import type { ResearchSession, TeamLine } from "@/lib/research/types";
-import { PAUSE_LINE, RESUME_LINE, type DraftLine } from "@/lib/research/fallback";
+import { PAUSE_LINE, prioritiesFrom, RESUME_LINE, SPLIT_UP_LINE, type DraftLine } from "@/lib/research/fallback";
 import type { ChatMessage, Idea } from "@/lib/types";
 
 /**
@@ -81,7 +81,7 @@ function useEta(session: ResearchSession, caps: Capabilities | null): string | n
     return () => clearInterval(t);
   }, [active]);
   if (session.status !== "researching") return null;
-  if (session.paused) return "Paused";
+  if (session.paused) return session.pauseReason === "signal_scan" ? "Waiting for you" : "Paused";
   return formatRemaining(estimateRemainingMs(session, firstGuessPerWeight(caps, session), at));
 }
 
@@ -100,7 +100,7 @@ function usePause(idea: Idea, session: ResearchSession) {
       setTimeout(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message to the Research Triplets"]')?.focus({ preventScroll: true }), 400);
     },
     resume() {
-      update(idea.id, session.id, (s) => say(resumeResearch(s), RESUME_LINE));
+      update(idea.id, session.id, (s) => say(resumeResearch(s), s.pauseReason === "signal_scan" ? SPLIT_UP_LINE : RESUME_LINE));
     },
   };
 }
@@ -108,6 +108,13 @@ function usePause(idea: Idea, session: ResearchSession) {
 function PauseButton({ idea, session, className = "" }: { idea: Idea; session: ResearchSession; className?: string }) {
   const { pause, resume } = usePause(idea, session);
   if (session.status !== "researching") return null;
+  if (session.pauseReason === "signal_scan") {
+    return (
+      <button onClick={resume} className={`btn-primary !py-1.5 text-sm ${className}`}>
+        Go ahead, keep digging →
+      </button>
+    );
+  }
   return session.paused ? (
     <button onClick={resume} className={`btn-primary !py-1.5 text-sm ${className}`}>
       ▶ Resume research
@@ -224,7 +231,11 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
     if (!startedHere.current || revealing || session.status !== "researching") return;
     startedHere.current = false;
     const t = setTimeout(
-      () => document.getElementById("board")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" }),
+      () => {
+        // If the scan already came in while they were saying goodbye, go straight to it.
+        const scanIn = useIdeaStore.getState().ideas[idea.id]?.research?.find((r) => r.id === session.id)?.pauseReason === "signal_scan";
+        document.getElementById(scanIn ? "signal-scan" : "board")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+      },
       prefersReducedMotion() ? 0 : 900,
     );
     return () => clearTimeout(t);
@@ -254,6 +265,17 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
   async function ask(text: string) {
     const said = text.trim();
     if (!said || awaiting) return;
+    // At the signal scan checkpoint, "keep going" is the go-ahead, not a question.
+    if (session.pauseReason === "signal_scan" && !prioritiesFrom(said).length) {
+      setInput("");
+      set((s) => {
+        const next = resumeResearch(s);
+        const line = (l: DraftLine) => ({ id: uid("tl"), speaker: l.speaker, text: l.text, emotion: l.emotion, createdAt: now() });
+        return { ...next, chat: [...s.chat, { id: uid("tl"), speaker: "user", text: said, createdAt: now() }, line(SPLIT_UP_LINE)] };
+      });
+      setShown((n) => Math.max(n, lines.length));
+      return;
+    }
     add("chat", [{ speaker: "user", text: said }]);
     setShown((n) => Math.max(n, lines.length));
     setInput("");
@@ -322,7 +344,9 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
                 ? "e.g. Also check whether restaurant owners would actually pay for this. Skip what's been tried before…"
                 : awaiting
                   ? "They're looking through their notes…"
-                  : session.paused
+                  : session.pauseReason === "signal_scan"
+                    ? "Ask about the scan, or just say “keep going”…"
+                    : session.paused
                     ? "The research is paused. Ask them anything…"
                     : "Ask Naya, Aarini & Vera anything, or tell them what to check…"
             }
@@ -428,6 +452,21 @@ function WhileTheyWork({ idea, session, caps }: { idea: Idea; session: ResearchS
         <a href="#top" className="font-medium text-indigo underline-offset-2 hover:underline">
           See the top findings ↓
         </a>
+      </div>
+    );
+  }
+  if (session.pauseReason === "signal_scan") {
+    return (
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-indigo-soft/80 px-3 py-2 text-sm">
+        <span className="text-ink">
+          <span aria-hidden>{SIGNAL_SCAN.emoji} </span>
+          <span className="font-medium">The signal scan is in.</span>{" "}
+          <span className="text-navy/65">Have a read; they&apos;ll wait for you.</span>{" "}
+          <a href="#signal-scan" className="whitespace-nowrap text-xs font-medium text-indigo underline-offset-2 hover:underline">
+            Read it ↓
+          </a>
+        </span>
+        <PauseButton idea={idea} session={session} />
       </div>
     );
   }
@@ -540,6 +579,19 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
   const scanMission = session.missions.find((m) => m.step === 0);
   const noWeb = caps ? !caps.web : !session.webResearch;
   const eta = useEta(session, caps);
+  const checkpoint = session.pauseReason === "signal_scan";
+  // The scan just came in while you're here: take you to it.
+  const wasCheckpoint = useRef(checkpoint);
+  useEffect(() => {
+    const arrived = checkpoint && !wasCheckpoint.current;
+    wasCheckpoint.current = checkpoint;
+    if (!arrived) return;
+    const t = setTimeout(
+      () => document.getElementById("signal-scan")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" }),
+      prefersReducedMotion() ? 0 : 600,
+    );
+    return () => clearTimeout(t);
+  }, [checkpoint]);
 
   return (
     <div id="board" className="mt-5 scroll-mt-4 space-y-6">
@@ -559,7 +611,7 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
             </div>
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wider text-navy/55">
-                {complete ? "Investigation complete" : session.paused ? "Paused" : "Investigating"}
+                {complete ? "Investigation complete" : session.pauseReason === "signal_scan" ? "Waiting for you" : session.paused ? "Paused" : "Investigating"}
               </p>
               <p aria-live="polite" className="font-medium text-ink">
                 {p.milestone}
@@ -579,7 +631,12 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
         {!complete && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <PauseButton idea={idea} session={session} />
-            {session.paused && <span className="text-xs text-navy/60">Ask them anything up top; nothing new starts until you resume.</span>}
+            {session.pauseReason === "user" && <span className="text-xs text-navy/60">Ask them anything up top; nothing new starts until you resume.</span>}
+            {session.pauseReason === "signal_scan" && (
+              <a href="#signal-scan" className="text-xs font-medium text-indigo underline-offset-2 hover:underline">
+                Read the signal scan first ↓
+              </a>
+            )}
           </div>
         )}
         {noWeb && (
@@ -590,7 +647,11 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
       </section>
 
       {/* Step 0: the signal scan, together */}
-      <section aria-label="Signal scan" className="card overflow-hidden bg-paper/90 backdrop-blur">
+      <section
+        id="signal-scan"
+        aria-label="Signal scan"
+        className={`card scroll-mt-4 overflow-hidden bg-paper/90 backdrop-blur ${checkpoint ? "ring-2 ring-indigo/60 ring-offset-2 ring-offset-transparent" : ""}`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone/60 bg-gradient-to-r from-coral-soft/60 via-indigo-soft/50 to-teal-soft/60 px-5 py-3">
           <p className="font-display text-lg font-semibold text-ink">
             {SIGNAL_SCAN.emoji} {SIGNAL_SCAN.title} <span className="text-sm font-normal text-navy/60">· all three, together</span>
@@ -606,11 +667,20 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
                 <p className="text-xs font-semibold text-navy/70">
                   <span aria-hidden>{hit ? "✓" : scanning ? "…" : "○"}</span> {i + 1}. {q.label}
                 </p>
-                <p className="mt-1 text-sm text-ink/80">{hit ? <Inline text={short(hit.statement, 150)} /> : <span className="italic text-navy/45">{q.question}</span>}</p>
+                <p className="mt-1 text-sm text-ink/80">{hit ? <Inline text={short(hit.statement, checkpoint ? 320 : 150)} /> : <span className="italic text-navy/45">{q.question}</span>}</p>
               </li>
             );
           })}
         </ol>
+        {checkpoint && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone/60 bg-indigo-soft/50 px-5 py-3">
+            <p className="text-sm text-ink">
+              <span className="font-medium">Take your time.</span>{" "}
+              <span className="text-navy/70">Ask them about any of it up top. When you&apos;re ready, they split up and dig in.</span>
+            </p>
+            <PauseButton idea={idea} session={session} />
+          </div>
+        )}
       </section>
 
       {/* Each researcher's desk */}

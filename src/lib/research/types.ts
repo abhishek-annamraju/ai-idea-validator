@@ -163,6 +163,7 @@ export type ResearchEventType =
   | "RESEARCH_SYNTHESIS_UPDATED"
   | "OBSERVATORY_UPDATED"
   | "TOP_FINDINGS_READY"
+  | "SIGNAL_SCAN_READY"
   | "RESEARCH_COMPLETED";
 
 export interface ResearchEvent {
@@ -227,6 +228,8 @@ export interface ResearchSession {
   webResearch: boolean;
   /** Top 6 have been announced. */
   topAnnounced: boolean;
-  /** You asked them to stop for your questions: no new missions start until you resume. */
+  /** No new missions start until you resume. */
   paused?: boolean;
+  /** Why: you asked for a pause, or they finished the signal scan and are waiting for your go-ahead. */
+  pauseReason?: "user" | "signal_scan";
 }

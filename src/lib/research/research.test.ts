@@ -25,6 +25,7 @@ import {
   topFindings,
   type MissionOutput,
 } from "./director";
+import { notificationFor } from "./notify";
 import { answerOffline, meetingOpen, meetingReply, planFeedback, prioritiesFrom, runMissionOffline } from "./fallback";
 import { RESEARCH_TEAM } from "./team";
 import type { ResearchSession } from "./types";
@@ -105,6 +106,8 @@ function runAll(s: ResearchSession): ResearchSession {
   while (m && guard++ < 50) {
     s = markMissionRunning(s, m.id);
     s = ingestMission(s, m.id, runMissionOffline(s, m));
+    // After the signal scan they wait for your go-ahead.
+    if (s.pauseReason === "signal_scan") s = resumeResearch(s);
     m = nextMission(s);
   }
   return s;
@@ -185,7 +188,8 @@ describe("the research plan", () => {
     expect(user.map((m) => m.researcherIds[0])).toEqual(["business", "technology"]);
     // after the scan, your questions come before the rest
     const afterScan = ingestMission(markMissionRunning(s, first.id), first.id, runMissionOffline(s, first));
-    expect(nextMission(afterScan)?.origin).toBe("user");
+    expect(nextMission(afterScan)).toBeUndefined(); // waiting for your go-ahead
+    expect(nextMission(resumeResearch(afterScan))?.origin).toBe("user");
   });
 
   it("doesn't repeat what earlier research already covered", () => {
@@ -370,5 +374,27 @@ describe("pausing, and how long is left", () => {
     expect(formatRemaining(90_000)).toBe("About 2 min left");
     expect(formatRemaining(20_000)).toBe("Less than a minute left");
     expect(estimateRemainingMs(runAll(s), 1000)).toBeNull();
+  });
+});
+
+describe("the signal scan checkpoint", () => {
+  it("stops after the scan so you can read it, tells you, and goes on when you say so", () => {
+    const s = startResearch(createSession(idea()), []);
+    const scan = nextMission(s)!;
+    const after = ingestMission(markMissionRunning(s, scan.id), scan.id, runMissionOffline(s, scan));
+    expect(after.paused).toBe(true);
+    expect(after.pauseReason).toBe("signal_scan");
+    expect(after.status).toBe("researching");
+    expect(nextMission(after)).toBeUndefined();
+    expect(after.chat[after.chat.length - 1].text).toMatch(/Have a read/);
+    expect(progress(after).milestone).toMatch(/Signal scan done/);
+    expect(estimateRemainingMs(after, 1000)).not.toBeNull();
+    const note = notificationFor(s, after);
+    expect(note?.content).toMatch(/signal scan is in/);
+    expect(note?.link.href).toMatch(/#signal-scan$/);
+    const going = resumeResearch(after);
+    expect(going.pauseReason).toBeUndefined();
+    expect(nextMission(going)?.step).toBe(1);
+    expect(prioritiesFrom("keep going")).toEqual([]);
   });
 });
