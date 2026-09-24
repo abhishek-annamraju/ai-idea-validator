@@ -407,9 +407,11 @@ Marketplace; whichever of the variables it adds, `DATABASE_URL`, `POSTGRES_URL`,
 
 1. Set `AUTH_SECRET` (32+ random characters, e.g. `openssl rand -base64 32`),
    `ADMIN_USERNAME` and `ADMIN_PASSWORD` (10+ characters) in Vercel, and deploy.
-2. Log in with those. The first login to an empty database creates you as the
-   admin; the password is stored as a salted scrypt hash in the `app_users`
-   table (created automatically). You can then delete `ADMIN_PASSWORD`.
+2. Log in with those. The first login creates you as the admin; the password
+   is stored as a salted scrypt hash in the `app_users` table (created
+   automatically). While the two variables are set, exactly those credentials
+   always work (if you change `ADMIN_PASSWORD` in Vercel and redeploy, the
+   stored password follows). You can then delete `ADMIN_PASSWORD`.
 3. At **/account** (👤 on the home page) add people: a strong password is
    generated and shown once for you to pass on. You can reset passwords and
    remove people; everyone can change their own password.

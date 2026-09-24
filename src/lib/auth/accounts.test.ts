@@ -38,14 +38,42 @@ run("accounts (Postgres)", async () => {
     await pool!.end();
   });
 
-  it("creates the first admin from the environment on first login to an empty database, only then", async () => {
+  it("creates the admin from the environment on first login", async () => {
     const ok = await accounts.login("founder", "a-long-admin-secret");
     expect(ok.ok && ok.user.role).toBe("admin");
     const [{ password_hash }] = (await pool!.query("select password_hash from app_users where username = 'founder'")).rows;
     expect(password_hash).toMatch(/^scrypt\$/);
-    // With users present, env credentials don't create anyone new.
-    process.env.ADMIN_USERNAME = "someone-else";
-    expect((await accounts.login("someone-else", "a-long-admin-secret")).ok).toBe(false);
+    expect((await accounts.login("founder", "wrong-password-1")).ok).toBe(false);
+  });
+
+  it("keeps working when ADMIN_PASSWORD is changed after the first try (no lock-out trap)", async () => {
+    process.env.ADMIN_PASSWORD = "the-first-value-1";
+    expect((await accounts.login("founder", "the-first-value-1")).ok).toBe(true);
+    process.env.ADMIN_PASSWORD = "a-newer-value-22";
+    const now = await accounts.login("founder", "a-newer-value-22");
+    expect(now.ok).toBe(true);
+    // The old one no longer works, and older sessions ended with it.
+    expect((await accounts.login("founder", "the-first-value-1")).ok).toBe(false);
+    expect(now.ok && now.user.tokenVersion).toBe(2);
+  });
+
+  it("ignores stray spaces, newlines and quotes around the values in Vercel", async () => {
+    process.env.ADMIN_USERNAME = " Founder\n";
+    process.env.ADMIN_PASSWORD = '"a-long-admin-secret"\n';
+    expect((await accounts.login("founder", "a-long-admin-secret")).ok).toBe(true);
+  });
+
+  it("creates the env admin even when other people already have accounts, and unlocks it", async () => {
+    await accounts.createUser("kai", "blue-harbor-123");
+    process.env.ADMIN_USERNAME = "owner";
+    expect((await accounts.login("owner", "a-long-admin-secret")).ok).toBe(true);
+    for (let i = 0; i < 5; i++) await accounts.login("owner", "nope-nope-nope");
+    expect(await accounts.login("owner", "blue-harbor-123")).toMatchObject({ status: 429 });
+    expect((await accounts.login("owner", "a-long-admin-secret")).ok).toBe(true);
+    // Env credentials never help anyone else's account.
+    process.env.ADMIN_USERNAME = "kai";
+    process.env.ADMIN_PASSWORD = "";
+    expect((await accounts.login("kai", "a-long-admin-secret")).ok).toBe(false);
   });
 
   it("refuses a weak ADMIN_PASSWORD rather than creating a weak admin", async () => {

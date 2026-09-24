@@ -1,11 +1,12 @@
+import { timingSafeEqual } from "node:crypto";
 import { db } from "./db";
 import { PASSWORD_MIN, dummyHash, generatePassword, hashPassword, normalizeUsername, passwordProblem, verifyPassword } from "./password";
 import type { Role } from "./token";
 
 /**
- * Invite-only accounts. There's no sign-up: the first admin comes from
- * ADMIN_USERNAME / ADMIN_PASSWORD the first time anyone logs in to an empty
- * database, and admins add everyone else. Five wrong passwords lock an account
+ * Invite-only accounts. There's no sign-up: the owner's admin account comes
+ * from ADMIN_USERNAME / ADMIN_PASSWORD (see envAdmin), and admins add everyone
+ * else. Five wrong passwords lock an account
  * for 15 minutes.
  */
 
@@ -68,23 +69,53 @@ export async function createUser(rawUsername: unknown, password: string | undefi
   return { user: toUser(rows[0]), password: pw, generated };
 }
 
-/** The first admin, from the environment, when the database has no users yet. */
-async function bootstrapAdmin(username: string): Promise<void> {
-  const envUser = normalizeUsername(process.env.ADMIN_USERNAME);
-  const envPass = process.env.ADMIN_PASSWORD;
+/** An env value as typed into Vercel: surrounding spaces, newlines and quotes don't count. */
+function envValue(name: string): string {
+  return (process.env[name] ?? "").trim().replace(/^(["'])(.*)\1$/s, "$2");
+}
+
+function sameText(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+/**
+ * The owner's admin login from ADMIN_USERNAME / ADMIN_PASSWORD. While both are
+ * set, exactly those credentials always work: the first time they create the
+ * admin account, and if the password in Vercel has changed since, the stored
+ * one is updated to match (so a first try with an older value can't lock you
+ * out). Remove ADMIN_PASSWORD once you're in and manage passwords at /account.
+ */
+async function envAdmin(username: string, password: string): Promise<void> {
+  const envUser = normalizeUsername(envValue("ADMIN_USERNAME"));
+  const envPass = envValue("ADMIN_PASSWORD");
   if (!envUser || !envPass || envUser !== username) return;
-  const q = await db();
-  const [{ n }] = await q("select count(*)::int as n from app_users");
-  if (Number(n) > 0) return;
   if (envPass.length < PASSWORD_MIN) {
-    // Too weak to use: refuse rather than create a weak admin, and say why in the logs.
-    console.warn(`[auth] ADMIN_PASSWORD is shorter than ${PASSWORD_MIN} characters, so the first admin wasn't created.`);
+    console.warn(`[auth] ADMIN_PASSWORD is shorter than ${PASSWORD_MIN} characters, so it can't be used to log in.`);
     return;
   }
-  await q("insert into app_users (username, password_hash, role) values ($1, $2, 'admin') on conflict (username) do nothing", [
-    envUser,
-    await hashPassword(envPass),
-  ]);
+  if (!sameText(password, envPass)) return;
+  const q = await db();
+  const [r] = await q("select id, password_hash, role from app_users where username = $1", [envUser]);
+  if (!r) {
+    await q("insert into app_users (username, password_hash, role) values ($1, $2, 'admin') on conflict (username) do nothing", [
+      envUser,
+      await hashPassword(envPass),
+    ]);
+    return;
+  }
+  const current = await verifyPassword(envPass, String(r.password_hash));
+  if (!current || r.role !== "admin") {
+    await q(
+      "update app_users set role = 'admin', failed_attempts = 0, locked_until = null" +
+        (current ? "" : ", password_hash = $2, token_version = token_version + 1") +
+        " where id = $1",
+      current ? [r.id] : [r.id, await hashPassword(envPass)],
+    );
+  } else {
+    await q("update app_users set failed_attempts = 0, locked_until = null where id = $1", [r.id]);
+  }
 }
 
 export type LoginResult = { ok: true; user: User } | { ok: false; status: 401 | 429; message: string };
@@ -96,7 +127,7 @@ export async function login(rawUsername: unknown, password: unknown): Promise<Lo
     await verifyPassword("x", await dummyHash());
     return wrong;
   }
-  await bootstrapAdmin(username);
+  await envAdmin(username, password);
   const q = await db();
   const [r] = await q("select *, (locked_until is not null and locked_until > now()) as locked from app_users where username = $1", [username]);
   if (!r) {
