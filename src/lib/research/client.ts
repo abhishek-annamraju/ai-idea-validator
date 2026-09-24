@@ -1,0 +1,122 @@
+"use client";
+
+import { redactPii } from "../pii";
+import { routeQuestion, type MissionOutput } from "./director";
+import { answerOffline, meetingOpen, meetingReply, prioritiesFrom, runMissionOffline, type DraftLine, type TeamAnswer } from "./fallback";
+import type { SearchNotes } from "./live";
+import type { ResearchContext, ResearchMission, ResearchSession } from "./types";
+
+/**
+ * The browser's side of the research team: every step asks the server (live
+ * Claude, with web search when enabled) and falls back to the honest offline
+ * team on anything else. User text is redacted before it leaves the device.
+ */
+
+const ENDPOINT = "/api/research/team";
+
+export interface Capabilities {
+  live: boolean;
+  web: boolean;
+}
+
+let caps: Promise<Capabilities> | null = null;
+export function researchCapabilities(): Promise<Capabilities> {
+  caps ??= fetch(ENDPOINT)
+    .then((r) => (r.ok ? r.json() : { live: false, web: false }))
+    .then((d: Partial<Capabilities>) => ({ live: Boolean(d.live), web: Boolean(d.web) }))
+    .catch(() => ({ live: false, web: false }));
+  return caps;
+}
+
+function safeContext(c: ResearchContext): ResearchContext {
+  return {
+    ...c,
+    idea: { ...c.idea, pitch: redactPii(c.idea.pitch).redacted },
+    userPriorities: c.userPriorities.map((p) => redactPii(p).redacted),
+  };
+}
+
+async function post<T>(body: Record<string, unknown>): Promise<T | null> {
+  try {
+    const res = await fetch(ENDPOINT, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return res.ok ? ((await res.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function openMeeting(session: ResearchSession): Promise<DraftLine[]> {
+  const { live, web } = await researchCapabilities();
+  if (live) {
+    const res = await post<{ lines: DraftLine[] | null }>({ action: "meeting_open", context: safeContext(session.context) });
+    if (res?.lines?.length) return res.lines;
+  }
+  await sleep(900);
+  return meetingOpen(session.context, web);
+}
+
+export async function replyInMeeting(session: ResearchSession, text: string): Promise<{ lines: DraftLine[]; priorities: string[] }> {
+  const { live, web } = await researchCapabilities();
+  const said = redactPii(text).redacted;
+  if (live) {
+    const res = await post<{ reply: { lines: DraftLine[]; priorities: string[] } | null }>({
+      action: "meeting_reply",
+      context: safeContext(session.context),
+      text: said,
+    });
+    if (res?.reply?.lines.length) return res.reply;
+  }
+  await sleep(1100);
+  const priorities = prioritiesFrom(said);
+  return { lines: meetingReply(session.context, priorities, web), priorities };
+}
+
+function teamSoFar(session: ResearchSession) {
+  return session.findings.slice(-20).map((f) => ({ researcherId: f.researcherId, statement: f.statement }));
+}
+
+/** One mission, by the internal workers: search (if web research is on), then extraction. */
+export async function runMission(session: ResearchSession, mission: ResearchMission): Promise<MissionOutput> {
+  const { live, web } = await researchCapabilities();
+  if (live) {
+    const context = safeContext(session.context);
+    let search: SearchNotes | null = null;
+    if (web) {
+      const res = await post<{ search: SearchNotes | null }>({ action: "mission_search", context, mission, teamSoFar: teamSoFar(session) });
+      search = res?.search ?? null;
+    }
+    const res = await post<{ output: MissionOutput | null }>({ action: "mission_extract", context, mission, search, teamSoFar: teamSoFar(session) });
+    if (res?.output) return res.output;
+  }
+  // Offline, the team still takes a moment per mission so progress reads as work, not a flash.
+  await sleep(mission.step === 0 ? 7000 : mission.origin === "user" ? 5000 : 3600 + Math.random() * 1400);
+  return runMissionOffline(session, mission);
+}
+
+export async function askTeam(session: ResearchSession, text: string): Promise<TeamAnswer> {
+  const { live } = await researchCapabilities();
+  const said = redactPii(text).redacted;
+  if (live) {
+    const route = routeQuestion(said, session);
+    const res = await post<{ answer: TeamAnswer | null }>({
+      action: "ask",
+      context: safeContext(session.context),
+      findings: session.findings.map((f) => ({
+        id: f.id,
+        researcherId: f.researcherId,
+        statement: f.statement,
+        provenance: f.provenance,
+        sources: f.sourceIds.map((id) => session.sources.find((s) => s.id === id)?.title ?? "").filter(Boolean),
+      })),
+      chat: session.chat.map((l) => ({ speaker: l.speaker, text: l.text })),
+      text: said,
+      route,
+      webResearch: session.webResearch,
+    });
+    if (res?.answer?.lines.length) return res.answer;
+  }
+  await sleep(1200);
+  return answerOffline(session, said);
+}

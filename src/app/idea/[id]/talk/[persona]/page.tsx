@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Companion } from "@/components/Companion";
 import { ConversationExperience } from "@/components/ConversationExperience";
 import { useIdea } from "@/lib/store";
@@ -13,8 +14,14 @@ export default function TalkPage() {
   const hydrated = useHydrated();
   const idea = useIdea(params.id);
   const persona = getPersona(params.persona);
+  const router = useRouter();
+  // Your research team works in their own room (a meeting, then background research).
+  const toResearch = persona?.id === "researcher";
+  useEffect(() => {
+    if (toResearch) router.replace(`/idea/${params.id}/research`);
+  }, [toResearch, router, params.id]);
 
-  if (!hydrated) {
+  if (!hydrated || toResearch) {
     return (
       <main className="paper-grain grid min-h-dvh place-items-center">
         <Companion size={64} state="thinking" />

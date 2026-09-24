@@ -15,6 +15,7 @@ import { PersonaChooser } from "@/components/PersonaChooser";
 import { JourneyTrail } from "@/components/JourneyTrail";
 import { EvidenceLedger, OpenQuestions } from "@/components/KnowledgePanels";
 import { MetricsPanel, ExperimentsPanel } from "@/components/IdeaMeta";
+import { ResearchTeamCard } from "@/components/research/ResearchTeamCard";
 import { useIdea } from "@/lib/store";
 import { observatoryUnlocked } from "@/lib/observatory";
 import { buddySprite } from "@/lib/buddies";
@@ -171,6 +172,7 @@ export default function ObservatoryPage() {
           {/* Right rail */}
           <div className="min-w-0 space-y-6">
             <PersonaChooser idea={idea} />
+            {unlocked && <ResearchTeamCard idea={idea} />}
             {unlocked && <MetricsPanel idea={idea} />}
           </div>
         </div>

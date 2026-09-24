@@ -232,6 +232,68 @@ stoppingPoint}` and clamped to his faces and referral list; the offline engine
 (`lib/conversation/fallback.ts`) plays him honestly without a key. He's
 recommended right after the buddies' visit, or when the evidence pulls both ways.
 
+### Your research team (Leila, Nadia & Rin)
+
+You don't click "Research"; you **hire three investigators** (`lib/research/team.ts`):
+**Leila** (Problem & Need), **Nadia** (Business & Competition) and **Rin**
+(Technology & Operations). From the Observatory ("Meet your research team"), or
+whenever anyone points you at research, you go to `/idea/[id]/research`:
+
+1. **The meeting.** They've read everything already (the idea, the Observatory,
+   earlier conversations and research, evidence, assumptions, contradictions,
+   unknowns: `buildResearchContext`). Each says what they're curious about, then
+   asks what *you* want looked at. Your answer becomes research priorities, and
+   whoever owns each one acknowledges it and changes their plan. "Alright. Give
+   us a little while."
+2. **Background research.** The plan starts with the joint **🛰️ Signal scan**
+   (all three together: find the conversation, the tribe, their words, the
+   signal, outside the obvious, the first clue), then your questions, then each
+   researcher's own beat. A runner in the root layout
+   (`components/research/ResearchRunner.tsx`) works through the missions one at a
+   time while you're anywhere in the app. It resumes when you come back, and a
+   lease stops two tabs from duplicating work.
+3. **Streaming discovery.** Every mission's results go through the **Research
+   Director** (`lib/research/director.ts`):
+   - It applies evidence discipline and drops duplicates.
+   - It links findings across researchers and notices contradictions and rabbit
+     holes.
+   - It ranks findings by **information value** and keeps the synthesis current.
+   - It pushes new findings into the Observatory through the same evidence engine
+     as conversations, so the map and "What I know so far" fill in live.
+   - Progress is real (weighted missions done) and milestones are meaningful.
+4. **Notifications** (`lib/research/notify.ts`) arrive as texts from the
+   researchers, only for material moments (a major discovery, conflicting
+   evidence, a rabbit hole, the top 6, completion), at most one per step. Each
+   one opens straight into the discovery.
+5. **Top 6 → full investigation.** The six most informative findings come first.
+   Behind "Explore the full investigation" are all findings by researcher,
+   sources, conflicts, unknowns, the research trail (queries included) and
+   discarded leads. When done: what changed, what contradicts the idea, what's
+   still unknown, the biggest unknown, rabbit holes, the next best investigation,
+   and the actions (talk to the team, a customer or an expert, run an
+   experiment, continue researching).
+6. **Talk to the team** at any point. Questions go to whoever owns them
+   (competitors → Nadia, users → Leila, feasibility → Rin, "why did you say
+   that?" → whoever found it, or `@name`). "Can you check …" becomes a new
+   mission for the owner.
+
+**Evidence discipline** is enforced in code, not just in prompts
+(`disciplineFinding`):
+- A finding is only "Source" or "Fact" with a real source behind it.
+- Unsourced numbers, companies and prices are dropped, never guessed.
+- Everything else unsourced is at most the team's inference.
+
+**Live vs. offline.** With `ANTHROPIC_API_KEY` and `ENABLE_WEB_RESEARCH=1`, each
+mission runs as two internal workers (`lib/research/live.ts`, via
+`/api/research/team`): a web-search worker that gathers cited notes, then an
+extraction worker that turns them into findings, team moments and rabbit holes.
+They're separate requests so each stays within serverless time limits.
+
+With a key but no web search, the team reasons from your notes. With neither, the
+offline team (`lib/research/fallback.ts`) still holds the meeting, plans, works
+and answers. It says plainly that it can't see the outside world, and turns every
+open question into exactly what would settle it.
+
 ### One-on-one conversations feel like texting
 
 With the other personas, replies arrive one text at a time behind a typing

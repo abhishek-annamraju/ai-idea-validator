@@ -11,6 +11,7 @@
 
 import { BUDDY_CAST, CAST_BY_ID, buddySprite } from "./buddies";
 import { PERSONAS, canonicalPersonaId, getPersona } from "./personas";
+import { RESEARCHER_BY_ID, RESEARCH_TEAM, isResearcherId } from "./research/team";
 import { redactPii } from "./pii";
 import type { Idea, InvestigationMessage, MessageSenderType, MessageTrigger } from "./types";
 
@@ -36,6 +37,20 @@ export interface MessageSender {
 }
 
 export function getSender(id: string): MessageSender | undefined {
+  // Your research team texts when they find something.
+  if (isResearcherId(id)) {
+    const r = RESEARCHER_BY_ID[id];
+    return {
+      id: r.id,
+      name: r.name,
+      type: "contact",
+      avatar: { kind: "emoji", emoji: r.emoji, token: r.token },
+      relationship: `${r.name}, your ${r.title.toLowerCase()} researcher.`,
+      personality: r.personality,
+      texting: "Brief, specific, a little excited when something's interesting. One emoji at most.",
+      emoji: "🔎",
+    };
+  }
   // Kai and Maya text as your friends; anyone else texts as their persona.
   const cast = BUDDY_CAST.find((c) => c.id === id);
   if (cast) {
@@ -85,6 +100,7 @@ export interface TriggerPlan {
 
 /** Everyone who texts in a thread: the persona's cast for a group, else the persona. */
 export function threadSenders(threadId: string): string[] {
+  if (threadId === "researcher") return RESEARCH_TEAM.map((r) => r.id);
   const persona = getPersona(threadId);
   if (persona?.cast?.length) return persona.cast;
   return persona?.contact ? [persona.id] : [];
@@ -176,7 +192,9 @@ export function threadsOf(idea: Idea): ThreadSummary[] {
       const senders = threadSenders(threadId).map(getSender).filter(Boolean) as MessageSender[];
       return {
         threadId,
-        title: senders.map((s) => s.name).join(" & ") || messages[0].senderName,
+        // A group with a name ("Research team") goes by it; friends go by theirs.
+        title:
+          (senders.length > 2 && getPersona(threadId)?.contact?.name) || senders.map((s) => s.name).join(" & ") || messages[0].senderName,
         senders,
         messages,
         last: messages[messages.length - 1],

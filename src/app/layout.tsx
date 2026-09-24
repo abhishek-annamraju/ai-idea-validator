@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Inter, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
+import { ResearchRunner } from "@/components/research/ResearchRunner";
 
 const display = Fraunces({
   subsets: ["latin"],
@@ -46,7 +47,11 @@ export default function RootLayout({
       lang="en"
       className={`${display.variable} ${sans.variable} ${mono.variable}`}
     >
-      <body>{children}</body>
+      <body>
+        {children}
+        {/* your research team keeps working in the background, wherever you are */}
+        <ResearchRunner />
+      </body>
     </html>
   );
 }

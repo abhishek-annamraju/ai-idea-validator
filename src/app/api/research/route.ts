@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { runResearch } from "@/lib/research/engine";
+import { runResearch } from "@/lib/research/webSearch";
 import { sanitizeForExternal } from "@/lib/pii";
 
 export const runtime = "nodejs";

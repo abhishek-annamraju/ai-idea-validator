@@ -259,7 +259,7 @@ function SpeechBubble({
  * Words appear at speaking pace. The full line is laid out from the start (unsaid
  * words are just invisible) so the bubble never jumps around as it fills.
  */
-function SpokenText({ text }: { text: string }) {
+export function SpokenText({ text }: { text: string }) {
   const words = useMemo(
     () =>
       parseInline(text).flatMap((s) =>

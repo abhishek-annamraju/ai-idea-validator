@@ -6,6 +6,8 @@
  * conclusion is traceable through the evidence graph.
  */
 
+import type { ResearchSession } from "./research/types";
+
 export type Mode = "hobby" | "venture" | "growth";
 
 /** How a statement came to be known. Never conflate these in the UI. */
@@ -302,6 +304,8 @@ export interface Idea {
   nexNote?: { key: string; text: string };
   /** Texts from the people in your investigation, shown on the Observatory phone. */
   messages?: InvestigationMessage[];
+  /** Engagements of the research team, oldest first (the last is the current one). */
+  research?: ResearchSession[];
   createdAt: number;
   updatedAt: number;
 }
@@ -314,6 +318,7 @@ export type MessageTrigger =
   | "buddies_arrival" // new idea: your friends read it and are coming over
   | "mentor_followup" // after the buddies' visit: the mentor offers to meet
   | "mentor_confirm" // you said yes: the mentor proposes a time
+  | "research_update" // your research team found something worth knowing
   | "user_reply"; // your own quick reply
 
 export type MessageSenderType = "you" | "friend" | "mentor" | "contact";
@@ -336,6 +341,8 @@ export interface InvestigationMessage {
     purpose?: string;
     /** Written by the model (true) or the short built-in fallback (false). */
     live: boolean;
+    /** Where tapping it takes you (e.g. straight to a research discovery). */
+    link?: { href: string; label: string };
   };
 }
 

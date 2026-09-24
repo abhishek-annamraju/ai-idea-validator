@@ -1,0 +1,319 @@
+import { describe, it, expect } from "vitest";
+import { makeEmptyDimensions, type Idea } from "../types";
+import { buildResearchContext } from "./context";
+import {
+  addUserMission,
+  continueResearch,
+  createSession,
+  disciplineFinding,
+  domainStatus,
+  informationValue,
+  ingestMission,
+  investigateRabbitHole,
+  isComplete,
+  markMissionRunning,
+  nextMission,
+  observatoryUpdate,
+  progress,
+  routeQuestion,
+  startResearch,
+  topFindings,
+  type MissionOutput,
+} from "./director";
+import { answerOffline, meetingOpen, meetingReply, prioritiesFrom, runMissionOffline } from "./fallback";
+import { RESEARCH_TEAM } from "./team";
+import type { ResearchSession } from "./types";
+
+function idea(extra: Partial<Idea> = {}): Idea {
+  return {
+    id: "idea1",
+    mode: "venture",
+    status: "investigating",
+    rawInput: "An assistant that automates RFQs for small manufacturers so procurement stops living in email",
+    structure: {
+      headline: "RFQ automation for small manufacturers",
+      understanding: "You're exploring automating RFQs for small manufacturers.",
+      problem: "Small manufacturers spend days chasing supplier quotes by email.",
+      solution: "An assistant that sends RFQs and compares quotes.",
+      users: "Procurement leads at small manufacturers",
+      context: "",
+      motivation: "",
+      potentialValue: "",
+      potentialMetrics: [],
+      domain: "procurement",
+    },
+    dimensions: makeEmptyDimensions(),
+    evidence: [
+      {
+        id: "e1",
+        statement: "Buyers may not trust automated supplier recommendations",
+        provenance: "ai_inference",
+        polarity: "contradictory",
+        dimension: "user_need",
+        createdAt: 1,
+      },
+    ],
+    assumptions: [
+      { id: "a1", statement: "Procurement leads will pay for a tool that saves them time", tested: false, createdAt: 1 },
+      { id: "a2", statement: "Supplier data can be pulled from existing ERP systems", tested: false, createdAt: 1 },
+      { id: "a3", statement: "People complain about chasing quotes", tested: false, createdAt: 1 },
+    ],
+    unknowns: [
+      { id: "u1", question: "Would suppliers respond to automated RFQs?", resolved: false, createdAt: 1 },
+      { id: "u2", question: "Which competitors already automate RFQs?", resolved: false, createdAt: 1 },
+    ],
+    risks: [],
+    conversations: [
+      {
+        id: "c1",
+        personaId: "buddies",
+        startedAt: 1,
+        endedAt: 2,
+        messages: [],
+        result: {
+          before: "",
+          after: "The pain seems real, but trust in automated picks is the open question.",
+          changes: ["Trust came up twice", "Buyers want to stay in control"],
+          newEvidence: [],
+          newAssumptions: [],
+          newUnknowns: [],
+          resolvedUnknowns: [],
+          newRisks: [],
+          dimensionUpdates: [],
+          sources: [],
+        },
+      },
+    ],
+    experiments: [],
+    journey: [{ id: "j1", kind: "conversation", title: "Talked with buddies", createdAt: 2 }],
+    personasVisited: ["buddies"],
+    createdAt: 1,
+    updatedAt: 2,
+    ...extra,
+  };
+}
+
+/** Run the whole plan with the offline engine, like the background runner does. */
+function runAll(s: ResearchSession): ResearchSession {
+  let guard = 0;
+  let m = nextMission(s);
+  while (m && guard++ < 50) {
+    s = markMissionRunning(s, m.id);
+    s = ingestMission(s, m.id, runMissionOffline(s, m));
+    m = nextMission(s);
+  }
+  return s;
+}
+
+describe("the research team", () => {
+  it("is exactly three researchers with distinct beats", () => {
+    expect(RESEARCH_TEAM.map((r) => r.title)).toEqual(["Problem & Need", "Business & Competition", "Technology & Operations"]);
+  });
+});
+
+describe("research context", () => {
+  it("starts from everything the idea already knows, not a blank page", () => {
+    const c = buildResearchContext(idea(), ["Would hospitals pay?"]);
+    expect(c.idea.headline).toMatch(/RFQ/);
+    expect(c.conversations[0].after).toMatch(/trust/);
+    expect(c.assumptions).toHaveLength(3);
+    expect(c.unknowns).toHaveLength(2);
+    expect(c.contradictions.join(" ")).toMatch(/trust/);
+    expect(c.userPriorities).toEqual(["Would hospitals pay?"]);
+    expect(c.whatIKnow).toHaveLength(10);
+  });
+});
+
+describe("the meeting", () => {
+  it("each researcher says what they'll look at, then asks what you want looked at", () => {
+    const lines = meetingOpen(buildResearchContext(idea()), false);
+    for (const r of RESEARCH_TEAM) expect(lines.filter((l) => l.speaker === r.id).length).toBeGreaterThanOrEqual(2);
+    expect(lines.map((l) => l.text).join(" ")).toMatch(/web search isn't switched on/);
+  });
+
+  it("your answer becomes priorities; 'go ahead' becomes none", () => {
+    expect(prioritiesFrom("go ahead")).toEqual([]);
+    expect(prioritiesFrom("I want to know whether hospitals would actually pay for this. I'm worried the data isn't available.")).toHaveLength(2);
+  });
+
+  it("acknowledges your input with the right person, states the plan, then leaves", () => {
+    const c = buildResearchContext(idea());
+    const lines = meetingReply(c, ["Would hospitals actually pay for this?", "I'm worried the data isn't available."], true);
+    expect(lines.find((l) => /hospitals/.test(l.text))?.speaker).toBe("business");
+    expect(lines.find((l) => /data isn't available/.test(l.text))?.speaker).toBe("technology");
+    expect(lines[lines.length - 1].text).toMatch(/Give us a little while/);
+  });
+});
+
+describe("the research plan", () => {
+  it("starts with the joint signal scan, puts your questions first, and routes them to the right person", () => {
+    const s = startResearch(createSession(idea()), ["Would hospitals actually pay for this?", "Is the data even available?"]);
+    expect(s.status).toBe("researching");
+    const first = nextMission(s)!;
+    expect(first.step).toBe(0);
+    expect(first.researcherIds).toHaveLength(3);
+    const user = s.missions.filter((m) => m.origin === "user");
+    expect(user.map((m) => m.researcherIds[0])).toEqual(["business", "technology"]);
+    // after the scan, your questions come before the rest
+    const afterScan = ingestMission(markMissionRunning(s, first.id), first.id, runMissionOffline(s, first));
+    expect(nextMission(afterScan)?.origin).toBe("user");
+  });
+
+  it("doesn't repeat what earlier research already covered", () => {
+    const earlier = runAll(startResearch(createSession(idea()), []));
+    const again = startResearch(createSession(idea({ research: [earlier] })), []);
+    // earlier findings are part of the context…
+    expect(again.context.previousResearch.length).toBeGreaterThan(0);
+    // …and a finding that repeats one is discarded, not re-reported
+    const m = nextMission(again)!;
+    const out = runMissionOffline(again, m);
+    const s2 = ingestMission(markMissionRunning(again, m.id), m.id, out);
+    expect(s2.discarded.some((d) => d.reason === "Already known.")).toBe(true);
+  });
+});
+
+describe("evidence discipline", () => {
+  const base = { researcherId: "business", polarity: "neutral", confidence: "medium", sourceIndexes: [] as number[] };
+  it("never lets an unsourced claim pass as fact, and drops unsourced numbers, companies and prices", () => {
+    const asFact = disciplineFinding({ ...base, statement: "Buyers hate email", kind: "pattern", provenance: "fact" }, []);
+    expect(asFact.ok && asFact.finding.provenance).toBe("ai_inference");
+    expect(disciplineFinding({ ...base, statement: "The market is worth $4B", kind: "signal", provenance: "fact" }, []).ok).toBe(false);
+    expect(disciplineFinding({ ...base, statement: "Acme does this already", kind: "competitor", provenance: "source" }, []).ok).toBe(false);
+    expect(disciplineFinding({ ...base, statement: "It costs too much", kind: "money", provenance: "ai_inference" }, []).ok).toBe(false);
+  });
+  it("keeps your own numbers, and marks sourced claims as sourced", () => {
+    const yours = disciplineFinding({ ...base, statement: "You said you spend 3 hours a day on quotes", kind: "pattern", provenance: "user_statement" }, []);
+    expect(yours.ok).toBe(true);
+    const sourced = disciplineFinding({ ...base, statement: "Acme automates RFQs", kind: "competitor", provenance: "ai_inference" }, ["src1"]);
+    expect(sourced.ok && sourced.finding.provenance).toBe("source");
+  });
+});
+
+describe("streaming research into the session", () => {
+  const live: MissionOutput = {
+    webResearch: true,
+    sources: [
+      { title: "Forum thread on RFQ pain", url: "https://example.org/a" },
+      { title: "Acme RFQ product page", url: "https://example.org/b" },
+      { title: "Forum thread on RFQ pain (dup)", url: "https://example.org/a" },
+    ],
+    findings: [
+      { researcherId: "problem", statement: "Small manufacturers repeatedly complain about chasing supplier quotes by email", kind: "pattern", provenance: "source", polarity: "supporting", dimension: "problem_severity", sourceIndexes: [0], confidence: "high", signal: "words" },
+      { researcherId: "business", statement: "Acme already automates RFQs, but only for large enterprises with ERP integration", kind: "competitor", provenance: "source", polarity: "neutral", dimension: "competition", sourceIndexes: [1], confidence: "high", surprising: true },
+      { researcherId: "technology", statement: "ERP integration is the main technical dependency for automated RFQs", kind: "dependency", provenance: "ai_inference", polarity: "neutral", dimension: "technical_feasibility", sourceIndexes: [], confidence: "medium" },
+      { researcherId: "problem", statement: "Most small manufacturers say chasing quotes is not a real problem for them", kind: "pattern", provenance: "source", polarity: "contradictory", dimension: "problem_severity", sourceIndexes: [2], confidence: "medium", challenges: "The problem is painful" },
+      { researcherId: "business", statement: "The market is worth $4B", kind: "signal", provenance: "fact", polarity: "supporting", sourceIndexes: [], confidence: "high" },
+    ],
+    moments: [
+      {
+        lines: [
+          { researcherId: "business", text: "All of them require ERP integration." },
+          { researcherId: "technology", text: "ERP integration is also my biggest dependency." },
+          { researcherId: "problem", text: "That might explain why smaller customers aren't adopting." },
+        ],
+        aboutFindings: [1, 2],
+      },
+    ],
+    rabbitHole: { researcherId: "problem", title: "Trust, not accuracy", why: "Buyers worry about trusting automated picks.", question: "Is trust the real barrier?", valuable: true },
+  };
+
+  it("folds findings in with sources, links, contradictions, a rabbit hole and team moments", () => {
+    let s = startResearch(createSession(idea()), []);
+    const m = nextMission(s)!;
+    s = ingestMission(markMissionRunning(s, m.id), m.id, live);
+    expect(s.sources).toHaveLength(2); // deduplicated by URL
+    expect(s.findings).toHaveLength(4); // the unsourced $4B claim was dropped
+    expect(s.discarded.some((d) => /number/.test(d.reason))).toBe(true);
+    expect(s.webResearch).toBe(true);
+    const erp = s.findings.filter((f) => /ERP/.test(f.statement));
+    expect(erp[0].relatedFindingIds).toContain(erp[1].id); // cross-domain link
+    expect(s.contradictions).toHaveLength(1);
+    expect(s.rabbitHoles[0].status).toBe("open");
+    expect(s.moments[0].lines).toHaveLength(3);
+    const notified = s.events.filter((e) => e.notify).map((e) => e.type);
+    expect(notified).toContain("RESEARCH_CONTRADICTION_FOUND");
+    expect(notified).toContain("RESEARCH_RABBIT_HOLE_FOUND");
+    expect(progress(s).pct).toBeGreaterThan(0);
+  });
+
+  it("ranks by information value: challenges, surprises and sourced evidence beat open leads", () => {
+    let s = startResearch(createSession(idea()), []);
+    const m = nextMission(s)!;
+    s = ingestMission(markMissionRunning(s, m.id), m.id, live);
+    const top = topFindings(s);
+    expect(top[0].challenges || top[0].surprising).toBeTruthy();
+    const values = top.map((f) => informationValue(f, s));
+    expect([...values].sort((a, b) => b - a)).toEqual(values);
+  });
+
+  it("pushes new findings into the Observatory once, with their sources", () => {
+    let s = startResearch(createSession(idea()), []);
+    const m = nextMission(s)!;
+    s = ingestMission(markMissionRunning(s, m.id), m.id, live);
+    const upd = observatoryUpdate(s)!;
+    expect(upd.result.newEvidence.find((e) => /Acme/.test(e.statement))?.source?.url).toBe("https://example.org/b");
+    expect(upd.result.newEvidence.every((e) => e.personaId === "researcher")).toBe(true);
+    expect(upd.result.newRisks.some((r) => /ERP/.test(r.statement))).toBe(true);
+    expect(observatoryUpdate({ ...s, appliedFindingIds: upd.findingIds })).toBeNull();
+  });
+});
+
+describe("the whole offline investigation", () => {
+  it("runs to completion honestly: nothing claimed as fact, progress is real, a next step is offered", () => {
+    const s = runAll(startResearch(createSession(idea()), ["Would procurement leads actually pay for this?"]));
+    expect(s.status).toBe("complete");
+    expect(isComplete(s)).toBe(true);
+    expect(progress(s).pct).toBe(100);
+    expect(s.findings.length).toBeGreaterThan(5);
+    expect(s.findings.every((f) => f.provenance !== "fact" && f.provenance !== "source")).toBe(true);
+    expect(s.sources).toHaveLength(0);
+    expect(s.events.map((e) => e.type)).toContain("RESEARCH_COMPLETED");
+    expect(s.synthesis?.nextBest.label).toBeTruthy();
+    expect(s.synthesis?.stillUnknown.length).toBeGreaterThan(0);
+    expect(s.findings.some((f) => f.answersPriority)).toBe(true);
+    for (const r of RESEARCH_TEAM) expect(domainStatus(s, r.id).headline).toBeTruthy();
+  });
+
+  it("finds a rabbit hole in what your conversations keep returning to, and chasing it adds a mission", () => {
+    let s = runAll(startResearch(createSession(idea()), []));
+    const rh = s.rabbitHoles[0];
+    expect(rh?.title).toMatch(/trust/i);
+    s = investigateRabbitHole(s, rh.id);
+    expect(s.status).toBe("researching");
+    expect(isComplete(s)).toBe(false);
+    s = runAll(s);
+    expect(s.rabbitHoles[0].status).toBe("done");
+    expect(s.status).toBe("complete");
+  });
+
+  it("can keep going on the biggest unknowns", () => {
+    const s = continueResearch(runAll(startResearch(createSession(idea()), [])));
+    expect(s.status).toBe("researching");
+    expect(s.missions.some((m) => m.origin === "follow_up" && m.status === "pending")).toBe(true);
+  });
+});
+
+describe("talking to the team", () => {
+  const s = runAll(startResearch(createSession(idea()), []));
+  it("routes questions to whoever owns them, without needing a name", () => {
+    expect(routeQuestion("Who are the competitors?", s).lead).toBe("business");
+    expect(routeQuestion("Do users actually care about this?", s).lead).toBe("problem");
+    expect(routeQuestion("Can we technically build this?", s).lead).toBe("technology");
+    expect(routeQuestion("@Rin what do you think about pricing?", s).lead).toBe("technology");
+  });
+
+  it("'why did you say that?' goes to whoever's finding it was", () => {
+    const f = s.findings.find((x) => x.researcherId === "technology")!;
+    expect(routeQuestion(`Why did you say "${f.statement}"?`, s).lead).toBe("technology");
+  });
+
+  it("answers from what they actually found, and a request becomes a mission", () => {
+    const a = answerOffline(s, "What do you know about who feels this problem?");
+    expect(a.lines.length).toBeGreaterThan(0);
+    const req = answerOffline(s, "Can you check whether hospitals would pay for this?");
+    expect(req.newMission?.researcherId).toBe("business");
+    const redirected = addUserMission(s, req.newMission!.question, req.newMission!.researcherId);
+    expect(redirected.status).toBe("researching");
+    expect(nextMission(redirected)?.origin).toBe("user");
+  });
+});

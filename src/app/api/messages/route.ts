@@ -66,6 +66,7 @@ const TRIGGER_BRIEF: Record<MessageTrigger, (req: MessagesRequest) => string> = 
     `The user shared their notes with their mentor${r.ongoing ? ` (right now they're hanging out with ${r.ongoing.with}, talking the idea through)` : ""}. The mentor texts ONE message suggesting they meet, later today if they're free or else tomorrow, because there's enough here for a useful conversation. Mention ONE specific open thread worth digging into (a question, not a verdict)${r.reason ? `. Why a mentor is useful now: ${r.reason}` : ""}.`,
   mentor_confirm: () =>
     `The user just replied to the mentor's offer to meet (their reply is the last text in the thread). The mentor answers in ONE short text that fits the reply: if they're coming soon, "see you at the café" warmly; if tomorrow, propose a simple specific time.`,
+  research_update: () => `Share one short update from your research: what you found, in plain words. Never invent facts.`,
   user_reply: () => `Reply briefly and naturally.`,
 };
 

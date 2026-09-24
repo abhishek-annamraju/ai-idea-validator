@@ -17,6 +17,8 @@ import {
 } from "./types";
 import { uid, now } from "./id";
 import { applyInvestigationResult } from "./evidenceEngine";
+import { observatoryUpdate } from "./research/director";
+import type { ResearchSession } from "./research/types";
 import {
   detectInitialAssumptions,
   detectInitialUnknowns,
@@ -51,6 +53,14 @@ interface IdeaState {
   setNexNote: (ideaId: string, note: { key: string; text: string }) => void;
   addMessages: (ideaId: string, messages: InvestigationMessage[]) => void;
   markThreadRead: (ideaId: string, threadId: string) => void;
+
+  /** Hire the research team: a new session on the idea. */
+  startResearchSession: (ideaId: string, session: ResearchSession) => void;
+  /**
+   * Change a research session. Anything new it found flows straight into the
+   * Observatory (evidence, open questions, risks) through the evidence engine.
+   */
+  updateResearch: (ideaId: string, sessionId: string, change: (s: ResearchSession) => ResearchSession) => void;
 }
 
 function pushJourney(idea: Idea, kind: JourneyKind, title: string, detail?: string, personaId?: string) {
@@ -255,6 +265,36 @@ export const useIdeaStore = create<IdeaState>()(
           if (!idea?.messages?.some((m) => m.threadId === threadId && !m.read)) return s;
           const messages = idea.messages.map((m) => (m.threadId === threadId ? { ...m, read: true } : m));
           return { ideas: { ...s.ideas, [ideaId]: { ...idea, messages } } };
+        }),
+
+      startResearchSession: (ideaId, session) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea) return s;
+          const draft: Idea = { ...idea, research: [...(idea.research ?? []), session], status: "investigating", updatedAt: now() };
+          pushJourney(draft, "investigation", "Research team hired", "Leila, Nadia and Rin met you and started investigating.", "researcher");
+          return { ideas: { ...s.ideas, [ideaId]: draft } };
+        }),
+
+      updateResearch: (ideaId, sessionId, change) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          const current = idea?.research?.find((r) => r.id === sessionId);
+          if (!idea || !current) return s;
+          let session = change(current);
+          if (session === current) return s;
+          let draft: Idea = { ...idea };
+          // Stream what they found into the Observatory.
+          const update = observatoryUpdate(session);
+          if (update) {
+            draft = applyInvestigationResult(draft, "researcher", update.result);
+            session = { ...session, appliedFindingIds: [...session.appliedFindingIds, ...update.findingIds] };
+          }
+          if (current.status !== "complete" && session.status === "complete") {
+            pushJourney(draft, "investigation", "Research complete", `${session.findings.length} findings from your research team.`, "researcher");
+          }
+          draft = { ...draft, research: (idea.research ?? []).map((r) => (r.id === sessionId ? session : r)) };
+          return { ideas: { ...s.ideas, [ideaId]: draft } };
         }),
 
       setNextAction: (ideaId, action) =>

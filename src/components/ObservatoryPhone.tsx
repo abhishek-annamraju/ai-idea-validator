@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useIdeaStore } from "@/lib/store";
 import { generateMessages } from "@/lib/client";
 import { recommendNext } from "@/lib/recommend";
@@ -152,6 +153,7 @@ async function deliver(idea: Idea, plan: TriggerPlan, hooks: DeliveryHooks) {
 export function ObservatoryPhone({ idea, variant = "desk" }: { idea: Idea; variant?: "desk" | "pocket" }) {
   const addMessages = useIdeaStore((s) => s.addMessages);
   const markThreadRead = useIdeaStore((s) => s.markThreadRead);
+  const router = useRouter();
 
   const [open, setOpen] = useState(false);
   const [threadId, setThreadId] = useState<string | null>(null);
@@ -278,15 +280,23 @@ export function ObservatoryPhone({ idea, variant = "desk" }: { idea: Idea; varia
           }`}
         >
           {latestUnread && (
-            <p
+            <button
               key={latestUnread.id}
+              onClick={() => {
+                // A research discovery opens straight into it; anything else opens the phone.
+                if (latestUnread.context.link) {
+                  markThreadRead(idea.id, latestUnread.threadId);
+                  router.push(latestUnread.context.link.href);
+                } else pickUp(latestUnread.threadId);
+              }}
               // sits just above the part of the phone that's showing (half of it, while there's news)
-              className={`pointer-events-auto absolute z-10 w-max animate-pop rounded-full bg-paper/95 px-3 py-1.5 text-xs font-medium text-ink shadow-lift backdrop-blur sm:text-sm ${
+              className={`pointer-events-auto absolute z-10 w-max max-w-[min(80vw,340px)] animate-pop truncate rounded-full bg-paper/95 px-3 py-1.5 text-left text-xs font-medium text-ink shadow-lift backdrop-blur hover:bg-paper sm:text-sm ${
                 pocket ? "bottom-[152px] left-0" : "bottom-[128px] right-0 sm:bottom-[180px]"
               }`}
             >
-              <span aria-hidden>💬</span> New message from {latestUnread.senderName}
-            </p>
+              <span aria-hidden>{latestUnread.context.link ? "🔎" : "💬"}</span>{" "}
+              {latestUnread.context.link ? `${latestUnread.senderName}: ${latestUnread.content}` : `New message from ${latestUnread.senderName}`}
+            </button>
           )}
           {restingPhone}
         </div>
@@ -314,7 +324,14 @@ export function ObservatoryPhone({ idea, variant = "desk" }: { idea: Idea; varia
       {pocket && banner && !open && (
         <button
           key={banner.id}
-          onClick={() => pickUp(banner.threadId)}
+          onClick={() => {
+            // Tap a discovery → go straight to it.
+            if (banner.context.link) {
+              markThreadRead(idea.id, banner.threadId);
+              setBanner(null);
+              router.push(banner.context.link.href);
+            } else pickUp(banner.threadId);
+          }}
           className="fixed left-1/2 top-3 z-40 flex w-[min(92vw,380px)] -translate-x-1/2 animate-dropin items-start gap-3 rounded-3xl border border-white/60 bg-paper/90 p-3 text-left shadow-lift backdrop-blur-md"
         >
           <Avatar sender={getSender(banner.senderId)} size={38} />
@@ -591,6 +608,16 @@ function Thread({
                   </div>
                 );
               })}
+              {/* a research update opens straight into the discovery */}
+              {!mine && m.context.link && (
+                <Link
+                  href={m.context.link.href}
+                  onClick={onGo}
+                  className="mb-1 ml-9 inline-block rounded-full bg-white px-3 py-1 text-xs font-medium text-[#0A84FF] shadow-sm ring-1 ring-stone hover:bg-[#F0F6FF]"
+                >
+                  {m.context.link.label}
+                </Link>
+              )}
               {lastOfRun && !mine && (
                 <p className="mb-1 ml-10 text-[10px] text-navy/40">{clock(m.timestamp)}</p>
               )}
