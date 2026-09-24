@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { userScopedStorage } from "./auth/browserStorage";
 import {
   makeEmptyDimensions,
   type ChatMessage,
@@ -308,7 +309,8 @@ export const useIdeaStore = create<IdeaState>()(
     }),
     {
       name: "ei-idea-store-v1",
-      storage: createJSONStorage(() => localStorage),
+      // Each signed-in person has their own ideas in this browser.
+      storage: createJSONStorage(() => userScopedStorage(localStorage)),
       partialize: (s) => ({ ideas: s.ideas, order: s.order }),
       onRehydrateStorage: () => (state) => {
         if (state) state.hydrated = true;

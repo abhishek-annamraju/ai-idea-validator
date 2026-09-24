@@ -1,0 +1,41 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { userById, type User } from "./accounts";
+import { databaseUrl } from "./db";
+import { SESSION_COOKIE, SESSION_DAYS, USER_COOKIE, authSecret, signSession, verifySession } from "./token";
+
+/** Login is on when there's a secret to sign sessions with and a database to keep accounts in. */
+export function authConfigured(): boolean {
+  return Boolean(authSecret() && databaseUrl());
+}
+
+/** The signed-in user, checked against the database (so a removed user or a changed password ends the session). */
+export async function currentUser(req: NextRequest): Promise<User | null> {
+  const secret = authSecret();
+  if (!secret || !databaseUrl()) return null;
+  const claims = await verifySession(req.cookies.get(SESSION_COOKIE)?.value, secret);
+  if (!claims) return null;
+  const user = await userById(claims.uid).catch(() => null);
+  return user && user.tokenVersion === claims.v ? user : null;
+}
+
+const secure = () => process.env.NODE_ENV === "production" && process.env.AUTH_INSECURE_COOKIES !== "1";
+
+export async function startSession(res: NextResponse, user: User): Promise<NextResponse> {
+  const token = await signSession({ uid: user.id, u: user.username, role: user.role, v: user.tokenVersion }, authSecret()!);
+  const maxAge = SESSION_DAYS * 86400;
+  res.cookies.set(SESSION_COOKIE, token, { httpOnly: true, secure: secure(), sameSite: "lax", path: "/", maxAge });
+  // Readable by the page: only used to keep each person's ideas apart in this browser.
+  res.cookies.set(USER_COOKIE, user.username, { httpOnly: false, secure: secure(), sameSite: "lax", path: "/", maxAge });
+  return res;
+}
+
+export function endSession(res: NextResponse): NextResponse {
+  res.cookies.set(SESSION_COOKIE, "", { httpOnly: true, secure: secure(), sameSite: "lax", path: "/", maxAge: 0 });
+  res.cookies.set(USER_COOKIE, "", { httpOnly: false, secure: secure(), sameSite: "lax", path: "/", maxAge: 0 });
+  return res;
+}
+
+/** Auth endpoints only take JSON: a cross-site form can't send it without a preflight, which blocks CSRF. */
+export function isJson(req: NextRequest): boolean {
+  return (req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json");
+}

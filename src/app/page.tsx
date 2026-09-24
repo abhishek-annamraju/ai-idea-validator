@@ -11,6 +11,7 @@ import { recommendNext } from "@/lib/recommend";
 import { computeConfidence, biggestUncertainty } from "@/lib/evidenceEngine";
 import { callName } from "@/lib/personas";
 import { SceneBackdrop } from "@/components/SceneBackdrop";
+import { AccountChip } from "@/components/AccountChip";
 import { token } from "@/lib/palette";
 import type { Idea } from "@/lib/types";
 
@@ -41,9 +42,12 @@ export default function HomePage() {
             <Companion size={34} />
             <span className="font-display text-lg font-semibold tracking-tight">Nex</span>
           </div>
-          <Link href="/new" className="btn-primary">
-            New idea
-          </Link>
+          <div className="flex items-center gap-1">
+            <AccountChip />
+            <Link href="/new" className="btn-primary">
+              New idea
+            </Link>
+          </div>
         </header>
 
         {/* Hero */}

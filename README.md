@@ -397,6 +397,28 @@ to finish inside the research route's 60s limit: the search step has its own
 timed out") and logged as `[research] web search failed: …`. It never pretends
 there was no access.
 
+### Login (invite-only)
+
+The whole app sits behind a login once `AUTH_SECRET` and a Postgres database
+are configured (on Vercel: connect a **Neon** database from Storage →
+Marketplace; it sets `DATABASE_URL`). There's no public sign-up:
+
+1. Set `AUTH_SECRET` (32+ random characters, e.g. `openssl rand -base64 32`),
+   `ADMIN_USERNAME` and `ADMIN_PASSWORD` (10+ characters) in Vercel, and deploy.
+2. Log in with those. The first login to an empty database creates you as the
+   admin; the password is stored as a salted scrypt hash in the `app_users`
+   table (created automatically). You can then delete `ADMIN_PASSWORD`.
+3. At **/account** (👤 on the home page) add people: a strong password is
+   generated and shown once for you to pass on. You can reset passwords and
+   remove people; everyone can change their own password.
+
+Details: sessions are signed, httpOnly cookies that last 14 days; changing or
+resetting a password ends that person's other sessions; five wrong passwords
+lock an account for 15 minutes; the middleware (`src/middleware.ts`) guards
+every page and API, and on Vercel it fails closed if login isn't configured.
+Ideas still live in the browser, but now per person (`ei-idea-store-v1:u:<username>`),
+so people sharing a browser don't see each other's ideas.
+
 ### Voice: speech → text → Claude
 
 Every place you can speak (describing your idea on `/new`, and each turn with

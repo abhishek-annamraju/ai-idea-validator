@@ -1,0 +1,161 @@
+import { db } from "./db";
+import { PASSWORD_MIN, dummyHash, generatePassword, hashPassword, normalizeUsername, passwordProblem, verifyPassword } from "./password";
+import type { Role } from "./token";
+
+/**
+ * Invite-only accounts. There's no sign-up: the first admin comes from
+ * ADMIN_USERNAME / ADMIN_PASSWORD the first time anyone logs in to an empty
+ * database, and admins add everyone else. Five wrong passwords lock an account
+ * for 15 minutes.
+ */
+
+export interface User {
+  id: number;
+  username: string;
+  role: Role;
+  tokenVersion: number;
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export const MAX_ATTEMPTS = 5;
+export const LOCK_MINUTES = 15;
+
+function toUser(r: Record<string, unknown>): User {
+  return {
+    id: Number(r.id),
+    username: String(r.username),
+    role: r.role === "admin" ? "admin" : "member",
+    tokenVersion: Number(r.token_version),
+    createdAt: new Date(r.created_at as string).toISOString(),
+    lastLoginAt: r.last_login_at ? new Date(r.last_login_at as string).toISOString() : null,
+  };
+}
+
+export async function userById(id: number): Promise<User | null> {
+  const q = await db();
+  const [r] = await q("select * from app_users where id = $1", [id]);
+  return r ? toUser(r) : null;
+}
+
+export async function listUsers(): Promise<User[]> {
+  const q = await db();
+  return (await q("select * from app_users order by role, username")).map(toUser);
+}
+
+export class AccountError extends Error {
+  constructor(
+    message: string,
+    public status = 400,
+  ) {
+    super(message);
+  }
+}
+
+export async function createUser(rawUsername: unknown, password: string | undefined, role: Role = "member"): Promise<{ user: User; password: string; generated: boolean }> {
+  const username = normalizeUsername(rawUsername);
+  if (!username) throw new AccountError("Usernames are 3–32 characters: letters, numbers, dots, dashes or underscores.");
+  const generated = !password;
+  const pw = password || generatePassword();
+  const problem = passwordProblem(pw, username);
+  if (problem) throw new AccountError(problem);
+  const q = await db();
+  const rows = await q(
+    "insert into app_users (username, password_hash, role) values ($1, $2, $3) on conflict (username) do nothing returning *",
+    [username, await hashPassword(pw), role],
+  );
+  if (!rows.length) throw new AccountError("That username is taken.", 409);
+  return { user: toUser(rows[0]), password: pw, generated };
+}
+
+/** The first admin, from the environment, when the database has no users yet. */
+async function bootstrapAdmin(username: string): Promise<void> {
+  const envUser = normalizeUsername(process.env.ADMIN_USERNAME);
+  const envPass = process.env.ADMIN_PASSWORD;
+  if (!envUser || !envPass || envUser !== username) return;
+  const q = await db();
+  const [{ n }] = await q("select count(*)::int as n from app_users");
+  if (Number(n) > 0) return;
+  if (envPass.length < PASSWORD_MIN) {
+    // Too weak to use: refuse rather than create a weak admin, and say why in the logs.
+    console.warn(`[auth] ADMIN_PASSWORD is shorter than ${PASSWORD_MIN} characters, so the first admin wasn't created.`);
+    return;
+  }
+  await q("insert into app_users (username, password_hash, role) values ($1, $2, 'admin') on conflict (username) do nothing", [
+    envUser,
+    await hashPassword(envPass),
+  ]);
+}
+
+export type LoginResult = { ok: true; user: User } | { ok: false; status: 401 | 429; message: string };
+
+export async function login(rawUsername: unknown, password: unknown): Promise<LoginResult> {
+  const wrong: LoginResult = { ok: false, status: 401, message: "That username and password don't match." };
+  const username = normalizeUsername(rawUsername);
+  if (!username || typeof password !== "string" || !password || password.length > 200) {
+    await verifyPassword("x", await dummyHash());
+    return wrong;
+  }
+  await bootstrapAdmin(username);
+  const q = await db();
+  const [r] = await q("select *, (locked_until is not null and locked_until > now()) as locked from app_users where username = $1", [username]);
+  if (!r) {
+    await verifyPassword(password, await dummyHash());
+    return wrong;
+  }
+  if (r.locked) {
+    return { ok: false, status: 429, message: `Too many wrong passwords. Try again in ${LOCK_MINUTES} minutes.` };
+  }
+  if (!(await verifyPassword(password, String(r.password_hash)))) {
+    await q(
+      `update app_users set
+         failed_attempts = case when failed_attempts + 1 >= $2 then 0 else failed_attempts + 1 end,
+         locked_until = case when failed_attempts + 1 >= $2 then now() + ($3 || ' minutes')::interval else locked_until end
+       where id = $1`,
+      [r.id, MAX_ATTEMPTS, String(LOCK_MINUTES)],
+    );
+    return wrong;
+  }
+  const [fresh] = await q("update app_users set failed_attempts = 0, locked_until = null, last_login_at = now() where id = $1 returning *", [r.id]);
+  return { ok: true, user: toUser(fresh) };
+}
+
+/** Change a password (yours, after checking the current one). Ends your other sessions. */
+export async function changePassword(userId: number, current: string, next: string): Promise<User> {
+  const q = await db();
+  const [r] = await q("select * from app_users where id = $1", [userId]);
+  if (!r) throw new AccountError("Your account no longer exists.", 401);
+  if (!(await verifyPassword(current, String(r.password_hash)))) throw new AccountError("Your current password isn't right.", 403);
+  const problem = passwordProblem(next, String(r.username));
+  if (problem) throw new AccountError(problem);
+  const [fresh] = await q("update app_users set password_hash = $2, token_version = token_version + 1 where id = $1 returning *", [
+    userId,
+    await hashPassword(next),
+  ]);
+  return toUser(fresh);
+}
+
+/** An admin resets someone's password: a new generated one, shown once; their sessions end. */
+export async function resetPassword(userId: number): Promise<{ user: User; password: string }> {
+  const q = await db();
+  const password = generatePassword();
+  const [r] = await q(
+    "update app_users set password_hash = $2, token_version = token_version + 1, failed_attempts = 0, locked_until = null where id = $1 returning *",
+    [userId, await hashPassword(password)],
+  );
+  if (!r) throw new AccountError("No such user.", 404);
+  return { user: toUser(r), password };
+}
+
+/** Remove a user (never yourself, never the last admin). */
+export async function removeUser(userId: number, byUserId: number): Promise<void> {
+  if (userId === byUserId) throw new AccountError("You can't remove yourself.");
+  const q = await db();
+  const [target] = await q("select * from app_users where id = $1", [userId]);
+  if (!target) throw new AccountError("No such user.", 404);
+  if (target.role === "admin") {
+    const [{ n }] = await q("select count(*)::int as n from app_users where role = 'admin'");
+    if (Number(n) <= 1) throw new AccountError("You can't remove the last admin.");
+  }
+  await q("delete from app_users where id = $1", [userId]);
+}
