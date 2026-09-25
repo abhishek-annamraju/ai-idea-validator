@@ -48,6 +48,10 @@ async function handle(req: NextRequest) {
     openAssumptions: (body.idea.openAssumptions || []).map(scrub),
     knowledge: typeof body.idea.knowledge === "string" ? scrub(body.idea.knowledge.slice(0, 8000)) : undefined,
     hasResearch: body.idea.hasResearch === true,
+    sme:
+      body.idea.sme && typeof body.idea.sme.role === "string"
+        ? { role: scrub(body.idea.sme.role.slice(0, 120)), experience: scrub(String(body.idea.sme.experience ?? "").slice(0, 200)) }
+        : undefined,
   };
   const safeMessages = (body.messages || []).map((m) => ({
     ...m,

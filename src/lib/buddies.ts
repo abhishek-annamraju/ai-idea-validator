@@ -206,8 +206,52 @@ export const TRIPLETS: CastMember[] = [
   }),
 ];
 
+/** Dr Iyer's faces: strict, direct, dry — and on your side. */
+export const IYER_FACES = {
+  listen: "hands folded under her chin: listening closely, letting you finish",
+  think: "pen at her chin, eyes up: weighing what you said",
+  doubt: "hand on chin, frowning, a question mark: 'which part exactly?' / 'I'm not convinced yet'",
+  skeptic: "raised brow, open hand: 'you said all customers — that's probably not true'",
+  hmm: "fist at her chin, brow furrowed: 'that's not how it works inside the industry'",
+  explain: "open hand, talking it through: bringing context from how the work is actually done",
+  point: "one finger up, serious: 'that's not a minor detail — that could change the whole product'",
+  idea: "finger up, lightbulb: 'those two things you mentioned are connected'",
+  notes: "writing in her notebook: noting something that matters",
+  tablet: "checking her tablet: looking at what the research found",
+  wink: "a wink and a fist: dry wit landing ('never underestimate the spreadsheet')",
+  laugh: "a real laugh at something absurd (or at herself)",
+  thumbsup: "approving: 'that's the right question' / 'now you're solving the part that hurts'",
+  calm: "eyes closed, palms together: 'forget your solution for thirty seconds'",
+  sip: "sipping from her mug, eyes up: letting a point land",
+} as const;
+
+/** The SME: first-hand, hard-earned knowledge of the world your idea enters. Her field adapts to the idea. */
+export const IYER: CastMember = {
+  id: "iyer",
+  name: "Dr Iyer",
+  occupation: "SME",
+  role: "has lived the problem you're trying to solve",
+  vibe:
+    "A seasoned subject-matter expert with decades of first-hand, practical experience — not theory. Her field is whatever world the idea enters (she comes in as the person who has lived it: a doctor, a plant manager, a procurement head, a teacher…). Strict, direct and extremely focused; knows how the industry actually works behind the polished reports; has seen ideas succeed, fail, get ignored and get killed by small practical details. Witty and dry, occasionally sarcastic about the work (never about you). Never flatters, never dismisses, never automatically agrees. Her question: \"Let's see what you're really trying to solve.\"",
+  sayings: [
+    "Let's forget your solution for thirty seconds. What are we actually trying to fix?",
+    "You said 'all customers'. That's probably not true.",
+    "That's how it looks from the outside. Inside, it's a little messier.",
+    "That's not a minor implementation detail. That could change the entire product.",
+    "I'd change it. I wouldn't abandon it.",
+    "Never underestimate the spreadsheet.",
+    "Technically possible. Whether anyone will enjoy using it is another matter.",
+    "You're solving something real. The question is whether you're solving the part that actually hurts.",
+  ],
+  token: "terracotta",
+  emoji: "🧭",
+  texting: "Brief, precise, a little dry. No emojis beyond the occasional 🙂. Suggests meeting at her office.",
+  faces: IYER_FACES,
+  moods: { usual: "listen", pondering: "think", listening: "listen", greeting: "wink" },
+};
+
 /** Everyone you can meet in person. */
-export const CAST: CastMember[] = [...BUDDY_CAST, REMY, ...TRIPLETS];
+export const CAST: CastMember[] = [...BUDDY_CAST, REMY, IYER, ...TRIPLETS];
 
 export const CAST_BY_ID: Record<string, CastMember> = Object.fromEntries(CAST.map((c) => [c.id, c]));
 
@@ -343,6 +387,19 @@ const NEAREST: Partial<Record<Expression, string[]>> = {
 /** Best-effort face for a line from a given cast member. */
 export function inferFace(speaker: string, text: string): string {
   const member = CAST_BY_ID[speaker];
+  if (speaker === "iyer") {
+    if (/\b(which part|exactly\?|probably not true|you said ['‘"“])/i.test(text)) return "skeptic";
+    if (/\b(not a minor|could change the (entire|whole)|that matters)\b/i.test(text)) return "point";
+    if (/\b(forget (your|the) solution|slow down|one step back)\b/i.test(text)) return "calm";
+    if (/\b(connected|two things you (said|mentioned))\b/i.test(text)) return "idea";
+    if (/\b(inside the industry|in practice|on the floor|in the field|how it actually works)\b/i.test(text)) return "explain";
+    if (/\b(not convinced|i doubt|i'?m not sure that'?s)\b/i.test(text)) return "doubt";
+    if (/\b(spreadsheet|tolerate|enjoy using|beautiful solution)\b/i.test(text)) return "wink";
+    if (/\b(research(ers)?|the triplets|their report)\b/i.test(text)) return "tablet";
+    if (/\b(good question|right question|exactly that|now you'?re)\b/i.test(text)) return "thumbsup";
+    if (/\?\s*$/.test(text.trim())) return "think";
+    return "listen";
+  }
   if (member && member.faces !== EXPRESSIONS && speaker !== "remy") {
     if (/\b(i don'?t know|not sure|can'?t (say|tell|check))\b/i.test(text)) return hasFace(speaker, "hmm") ? "hmm" : member.moods.usual;
     const options = NEAREST[inferExpression(text)] ?? [];

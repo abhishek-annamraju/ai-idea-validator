@@ -255,6 +255,21 @@ export interface InvestigationResult {
 export type StructureUpdate = Partial<Pick<IdeaStructure, "headline" | "understanding" | "problem" | "solution" | "users">>;
 export const STRUCTURE_FIELDS = ["headline", "understanding", "problem", "solution", "users"] as const;
 
+/**
+ * Who the SME is for this idea: the person with lived, first-hand experience
+ * of the world it enters (her personality stays the same; this changes).
+ */
+export interface SmePerspective {
+  /** e.g. "a hospital procurement head" */
+  role: string;
+  /** e.g. "25 years running procurement for a hospital group" */
+  experience: string;
+  /** Why this perspective would change the idea most right now. */
+  why: string;
+  /** Other lived realities worth hearing next (cross-domain ideas). */
+  alternates: { role: string; lens: string }[];
+}
+
 export interface ConversationRecord {
   id: string;
   personaId: string;
@@ -262,6 +277,8 @@ export interface ConversationRecord {
   endedAt?: number;
   messages: ChatMessage[];
   result?: InvestigationResult;
+  /** For the SME: who she was, this time. */
+  sme?: SmePerspective;
 }
 
 export interface Experiment {

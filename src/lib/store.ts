@@ -16,6 +16,7 @@ import {
   type JourneyEvent,
   type JourneyKind,
   type Mode,
+  type SmePerspective,
 } from "./types";
 import { uid, now } from "./id";
 import { applyInvestigationResult } from "./evidenceEngine";
@@ -45,6 +46,8 @@ interface IdeaState {
 
   startConversation: (ideaId: string, personaId: string) => string;
   appendMessages: (ideaId: string, convId: string, messages: ChatMessage[]) => void;
+  /** Who the SME is, this conversation (her lived-experience role). */
+  setConversationSme: (ideaId: string, convId: string, sme: SmePerspective) => void;
   concludeConversation: (
     ideaId: string,
     convId: string,
@@ -185,6 +188,14 @@ export const useIdeaStore = create<IdeaState>()(
         });
         return convId;
       },
+
+      setConversationSme: (ideaId, convId, sme) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea) return s;
+          const conversations = idea.conversations.map((c) => (c.id === convId ? { ...c, sme } : c));
+          return { ideas: { ...s.ideas, [ideaId]: { ...idea, conversations, updatedAt: now() } } };
+        }),
 
       appendMessages: (ideaId, convId, messages) =>
         set((s) => {

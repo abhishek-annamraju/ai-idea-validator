@@ -7,7 +7,7 @@ import type {
   Provenance,
 } from "../types";
 import type { ConversationSuggestion, ConverseRequest, ConverseResponse, IdeaSnapshot } from "./contract";
-import type { Expression, REMY_FACES } from "../buddies";
+import type { Expression, IYER_FACES, REMY_FACES } from "../buddies";
 
 /**
  * Deterministic, honest conversation engine used when no model API is
@@ -485,6 +485,104 @@ function remyFarewell(): ChatMessage[] {
   return remy([["warm", "Go on. And don't answer the big question too quickly. ☕"]]);
 }
 
+// ---- Dr Iyer: your SME, in her office -------------------------------------------
+
+type IyerFace = keyof typeof IYER_FACES;
+
+function iyer(lines: [IyerFace, string][]): ChatMessage[] {
+  return lines.map(([emotion, text]) => msg("persona", text, { speaker: "iyer", emotion }));
+}
+
+function iyerOpen(persona: PersonaDefinition, idea: IdeaSnapshot): ChatMessage[] {
+  const s = nickname(idea);
+  const who = idea.sme?.role ? ` I'm looking at this as ${idea.sme.role}.` : "";
+  return iyer([
+    ["wink", `Come in. I've read your notes on "${s}".${who}`],
+    ["listen", pick(persona.openers, s.length)],
+  ]);
+}
+
+/** Words she won't let slide. */
+const IMPRECISE: [RegExp, (w: string) => [IyerFace, string][]][] = [
+  [/\b(all|every|everyone|everybody|any)\s*(\w+)?/i, (w) => [["skeptic", `You said "${w}". That's probably not true. Who exactly?`]]],
+  [/\bautomat\w*/i, () => [["doubt", "You said automated. Which part exactly? And who does it today?"]]],
+  [/\breal[- ]time\b/i, () => [["hmm", "Real-time sounds impressive. Do we actually need it, or does next morning do the job?"]]],
+  [/\b(simply|just|easy|easily)\b/i, (w) => [["wink", `"${w}". In my experience that word hides most of the work.`]]],
+];
+
+function iyerReply(
+  persona: PersonaDefinition,
+  idea: IdeaSnapshot,
+  messages: ChatMessage[],
+): { messages: ChatMessage[]; suggestion?: ConversationSuggestion } {
+  const turn = Math.max(0, messages.filter((m) => m.role === "user").length - 1);
+  const last = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
+  const researcher = getPersona("researcher");
+  if (FACT_CHECK.test(last) && researcher && !alreadySaid(messages, /triplets can find out/i)) {
+    return {
+      messages: iyer([
+        ["tablet", "That's a number, not an experience. I won't guess it."],
+        ["explain", "The triplets can find out. What I can tell you is how it plays out inside, day to day."],
+      ]),
+      suggestion: { kind: "refer", personaId: researcher.id, reason: "What's actually out there: who's doing this, and what do people say?" },
+    };
+  }
+  for (const r of persona.referrals ?? []) {
+    const who = getPersona(r.personaId);
+    if (!who || !r.cues.test(last) || alreadySaid(messages, new RegExp(r.question.slice(0, 20).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"))) continue;
+    return {
+      messages: iyer([["explain", `"${r.question}" That's worth doing properly, not guessing. But we can keep going first.`]]),
+      suggestion: { kind: "refer", personaId: who.id, reason: r.question },
+    };
+  }
+  for (const [re, say] of IMPRECISE) {
+    const m = re.exec(last);
+    if (m && !alreadySaid(messages, new RegExp(`You said "?${m[0].split(/\s/)[0]}`, "i"))) return { messages: iyer(say(m[0].trim())) };
+  }
+  if (turn >= 5 && turn % 3 === 2) {
+    return {
+      messages: iyer([
+        ["calm", "We're going round the same point."],
+        ["point", "More talk won't settle it. A real test, or someone who does this work every day, will."],
+      ]),
+      suggestion: { kind: "pause", reason: "We're starting to circle the same question." },
+    };
+  }
+  const assumption = idea.openAssumptions[turn % Math.max(1, idea.openAssumptions.length)];
+  const beats: [IyerFace, string][][] = [
+    [
+      ["calm", "Let's forget your solution for thirty seconds."],
+      ["listen", "What are we actually trying to fix, and who loses sleep over it?"],
+    ],
+    [
+      ["explain", "That's how it looks from the outside. Inside, it's a little messier."],
+      ["think", "Walk me through what happens today, step by step. Who touches it first?"],
+    ],
+    assumption
+      ? [
+          ["point", `"${assumption}" isn't a minor detail. If that's wrong, the product changes.`],
+          ["doubt", "What have you actually seen that makes you believe it?"],
+        ]
+      : [
+          ["point", "That's not a minor implementation detail. That could change the entire product."],
+          ["doubt", "What have you seen that makes you believe it?"],
+        ],
+    [
+      ["wink", "Never underestimate the spreadsheet. It has survived twenty years of digital transformation."],
+      ["skeptic", "What would make someone give up the thing they use today?"],
+    ],
+    [
+      ["thumbsup", "I'd keep the idea. I'd change the target."],
+      ["notes", "The part that hurts is usually one step earlier than where people point. Where is it here?"],
+    ],
+  ];
+  return { messages: iyer(beats[turn % beats.length]) };
+}
+
+function iyerFarewell(): ChatMessage[] {
+  return iyer([["wink", "Go on. And next time someone says 'automated', ask them which part."]]);
+}
+
 // ---- Conclusion (Before / After + evidence deltas) ------------------------
 
 function evidence(
@@ -718,11 +816,12 @@ export function runFallback(req: ConverseRequest): ConverseResponse {
     notices.push("Live web research is not configured — external claims are marked Unknown rather than guessed.");
   }
   const cast = persona.cast ?? [];
-  // One person, in person (Remy at the café).
+  // One person, in person (Remy at the café, Dr Iyer in her office).
   if (cast.length === 1 && req.action !== "conclude") {
-    if (req.action === "open") return { messages: remyOpen(persona, req.idea), live: false, researched: false, notices };
-    if (req.action === "farewell") return { messages: remyFarewell(), live: false, researched: false, notices };
-    return { ...remyReply(persona, req.idea, req.messages), live: false, researched: false, notices };
+    const who = cast[0] === "iyer" ? { open: iyerOpen, bye: iyerFarewell, reply: iyerReply } : { open: remyOpen, bye: remyFarewell, reply: remyReply };
+    if (req.action === "open") return { messages: who.open(persona, req.idea), live: false, researched: false, notices };
+    if (req.action === "farewell") return { messages: who.bye(), live: false, researched: false, notices };
+    return { ...who.reply(persona, req.idea, req.messages), live: false, researched: false, notices };
   }
   const group = cast.length > 1;
   if (req.action === "open") {

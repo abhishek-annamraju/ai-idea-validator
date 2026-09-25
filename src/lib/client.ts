@@ -1,7 +1,7 @@
 "use client";
 
-import type { ConverseRequest, ConverseResponse } from "./conversation/contract";
-import type { IdeaStructure, Mode, Source } from "./types";
+import type { ConverseRequest, ConverseResponse, IdeaSnapshot } from "./conversation/contract";
+import type { IdeaStructure, Mode, SmePerspective, Source } from "./types";
 import { redactPii } from "./pii";
 import { usageHeaders, type UsageTag } from "./usageTags";
 
@@ -20,6 +20,20 @@ export async function converse(req: ConverseRequest, tag?: UsageTag): Promise<Co
   });
   if (!res.ok) throw new Error(`converse failed: ${res.status}`);
   return (await res.json()) as ConverseResponse;
+}
+
+/** Who the SME should be for this idea (whose lived experience would change it most). */
+export async function pickSme(idea: IdeaSnapshot, tag?: UsageTag): Promise<SmePerspective | null> {
+  try {
+    const res = await fetch("/api/sme", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...usageHeaders(tag) },
+      body: JSON.stringify({ idea: { ...idea, pitch: redactPii(idea.pitch ?? "").redacted } }),
+    });
+    return res.ok ? (((await res.json()) as { sme?: SmePerspective }).sme ?? null) : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface StructureResponse {

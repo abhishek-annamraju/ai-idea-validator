@@ -60,6 +60,12 @@ export function recommendNext(idea: Idea): Recommendation {
     (ended === 1 || idea.dimensions[dimension].state === "contradictory" || openAssumptions >= 5);
   if (wantsPerspective) primary = mentor;
 
+  // After the research team has reported: someone who has lived this problem.
+  const sme = byId("domain_expert");
+  const researched = (idea.research ?? []).some((r) => r.concluded);
+  const wantsSme = Boolean(sme && researched && !visited.has(sme.id) && !wantsPerspective);
+  if (wantsSme) primary = sme!;
+
   // If already visited and there's an unvisited good option, nudge onward.
   if (visited.has(primary.id)) {
     const fresh = pool.find(
@@ -68,7 +74,11 @@ export function recommendNext(idea: Idea): Recommendation {
     if (fresh) primary = fresh;
   }
 
-  const reason = wantsPerspective ? mentorReason(idea, dimension, label) : reasonFor(idea, dimension, label);
+  const reason = wantsPerspective
+    ? mentorReason(idea, dimension, label)
+    : wantsSme
+      ? "The research team has reported. Dr Iyer has lived this problem: she'll tell you what the research can't see from outside. 🧭"
+      : reasonFor(idea, dimension, label);
 
   const alternates = pool
     .filter((p) => p.id !== primary.id)

@@ -233,7 +233,7 @@ async function groupTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ch
   return lines.length ? lines : null;
 }
 
-// ---- One person, in person (Remy at the café) -------------------------------
+// ---- One person, in person (Remy at the café, Dr Iyer in her office) ----------
 
 export const SoloBurst = z.object({
   lines: z.array(
@@ -281,25 +281,45 @@ If the question on the table really belongs to one of them, say so in your own w
 There is no timer and no fixed length. If you're clearly circling the same question and more guessing won't teach much, say so gently ("I think we're starting to circle the same question." / "Another five minutes of us guessing probably won't teach us much.") and set stoppingPoint to true. The user can always keep talking.`;
 }
 
+/** How a one-person persona speaks on stage (Remy's ways, unless the persona says otherwise). */
+function stageOf(p: PersonaDefinition): NonNullable<PersonaDefinition["stage"]> {
+  return p.stage ?? getPersona("mentor")!.stage!;
+}
+
+/** The SME's identity for this idea: who she is here, from lived experience. */
+function smeText(p: PersonaDefinition, idea: IdeaSnapshot): string {
+  if (!p.domainAdaptive) return "";
+  if (idea.sme?.role)
+    return `For this idea you are here as ${idea.sme.role}${idea.sme.experience ? ` (${idea.sme.experience})` : ""}. Speak from that lived reality: what the work is actually like, day to day. Say plainly where your experience runs out.`;
+  return idea.domain
+    ? `For this idea you are a subject-matter expert (SME) in ${idea.domain}: speak from how that field actually works (its workflows, buyers, rules and constraints), and say plainly where your knowledge of it runs out.`
+    : "";
+}
+
 function soloSystem(p: PersonaDefinition, idea: IdeaSnapshot, castId: string): string {
   const c = CAST_BY_ID[castId];
+  const st = stageOf(p);
   const faces = Object.entries(c.faces)
     .map(([f, when]) => `- ${f}: ${when}`)
     .join("\n");
   return [
     `You are ${c.name}, speaking in person with the user. ${p.environment.description}`,
     p.systemPrompt,
+    smeText(p, idea),
+    p.research
+      ? "You care about evidence. If you cannot verify an external fact from a real source in this turn, mark it clearly as UNKNOWN. Never invent sources, numbers or competitors."
+      : "",
     profileText(p),
     referralText(p),
     `How to write this turn:
-- What you say out loud, as 2–4 short lines (each a sentence or two).
-- Make your point: your read, the crux, a pattern you've seen, or a concrete next step. Reflect their words only when it sets up your point; never just paraphrase them back.
+- What you say out loud, as ${st.lines} (each a sentence or two).
+- ${st.point}
 - At most ONE question in the whole turn, and only a sharp one; sometimes none.
 - Stage directions only as a word or two in asterisks, rarely (*small smile*).`,
     `For every line, pick the face that fits its beat (vary them):\n${faces}`,
     UNIVERSAL_RULES,
-    `Where the universal rules and your character differ on style, follow your character: you're speaking, not texting, so at most one calm emoji now and then (☕ 🙂), and dry wit instead of sarcasm.`,
-    "The idea being discussed (from the notes the user shared with you):\n" + ideaContext(idea),
+    `Where the universal rules and your character differ on style, follow your character: ${st.voice}.`,
+    `${st.contextHeading}\n` + ideaContext(idea),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -323,8 +343,8 @@ async function soloStageTurn(
   req: ConverseRequest,
 ): Promise<{ messages: ChatMessage[]; suggestion?: ConversationSuggestion } | null> {
   const castId = p.cast![0];
-  const opening =
-    "[Stage direction: the user just walked into the café and sat down with you. You've already read the notes they shared (see the idea context), so don't ask what the idea is. Greet them warmly and briefly, then give your first read: what you suspect this idea really stands or falls on. Then ask the one thing you need to know to test that read. No questionnaire, no verdict.]";
+  const st = stageOf(p);
+  const opening = req.idea.hasResearch && st.openingAfterResearch ? st.openingAfterResearch : st.opening;
   const farewell =
     req.action === "farewell"
       ? "[Stage direction: the user has to go now. Say a short, warm goodbye with one parting thought worth carrying (a question, never a verdict).]"
@@ -333,14 +353,15 @@ async function soloStageTurn(
     system: soloSystem(p, req.idea, castId),
     messages: withDirection(toApiMessages(req.action === "open" ? [] : req.messages, opening), farewell),
     schema: SoloBurst,
-    // Remy keeps thinking (low effort): guiding well is where it pays.
-    maxTokens: 900,
+    // One-person stages keep thinking (low effort): guiding well is where it pays.
+    maxTokens: st.maxTokens,
     effort: "low",
     model: conversationModel(),
   });
   const lines = normalizeBurst(
     (burst?.lines ?? []).map((l) => ({ ...l, speaker: castId })),
     [castId],
+    st.maxLines,
   );
   if (!lines.length) return null;
   const suggestion = req.action === "reply" ? normalizeSuggestion(p, burst?.referTo ?? "", Boolean(burst?.stoppingPoint)) : undefined;

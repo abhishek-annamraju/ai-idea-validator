@@ -1,4 +1,4 @@
-import { DIMENSIONS, EVIDENCE_STATE_META, PROVENANCE_LABELS, type ChatMessage, type Idea, type InvestigationResult } from "../types";
+import { DIMENSIONS, EVIDENCE_STATE_META, PROVENANCE_LABELS, type ChatMessage, type Idea, type InvestigationResult, type SmePerspective } from "../types";
 import { getPersona } from "../personas";
 import { topFindings } from "../research/director";
 
@@ -36,6 +36,8 @@ export interface IdeaSnapshot {
   knowledge?: string;
   /** The research team has reported (so a persona can start from their report). */
   hasResearch?: boolean;
+  /** For the SME: whose lived experience she brings to this idea. */
+  sme?: Pick<SmePerspective, "role" | "experience">;
 }
 
 export interface ConverseResponse {

@@ -252,12 +252,12 @@ function ResearchFarewell({ idea, session }: { idea: Idea; session: ResearchSess
       <h2 className="mt-1 font-display text-2xl font-semibold">Where to next?</h2>
       <p className="mt-1 text-sm text-navy/70">
         {done === "applied"
-          ? "Take what the research found to someone who lives in this field. The domain expert (your SME) gets all of it: the findings, their sources, and what's still open."
+          ? "Take what the research found to someone who has lived this problem. Dr Iyer, your SME, gets all of it: the findings, their sources, and what's still open."
           : "Nothing from the research was saved to your idea's framing (the findings are still on the board)."}
       </p>
       <div className="mt-4 flex flex-wrap gap-3">
         <Link href={`/idea/${idea.id}/talk/${domainExpert.id}`} className="btn-primary">
-          {domainExpert.emoji} Talk to the Domain Expert (your SME) →
+          {domainExpert.emoji} Talk to {domainExpert.callName ?? domainExpert.name}, your SME →
         </Link>
         <Link href={`/idea/${idea.id}`} className="btn-ghost">
           Back to the Observatory
@@ -611,7 +611,7 @@ function WhileTheyWork({ idea, session, caps }: { idea: Idea; session: ResearchS
           <WrapUpButton session={session} className="!py-1 text-sm" />
           {session.concluded && (
             <Link href={`/idea/${idea.id}/talk/${domainExpert.id}`} className="font-medium text-indigo underline-offset-2 hover:underline">
-              {domainExpert.emoji} Talk to the Domain Expert →
+              {domainExpert.emoji} Talk to {domainExpert.callName ?? domainExpert.name}, your SME →
             </Link>
           )}
         </span>
@@ -1196,7 +1196,7 @@ function Summary({
           👤 Talk to a customer
         </Link>
         <Link href={`/idea/${idea.id}/talk/${syn.nextBest.personaId === "tech_expert" ? "tech_expert" : "domain_expert"}`} className="btn !py-2 border border-white/30 text-paper hover:bg-white/10">
-          🧑‍🔬 Talk to {syn.nextBest.personaId === "tech_expert" ? "an expert" : "the Domain Expert (SME)"}
+          🧑‍🔬 Talk to {syn.nextBest.personaId === "tech_expert" ? "an expert" : "Dr Iyer, your SME"}
         </Link>
         <Link href={`/idea/${idea.id}/talk/experiment_designer`} className="btn !py-2 border border-white/30 text-paper hover:bg-white/10">
           🧪 Run an experiment

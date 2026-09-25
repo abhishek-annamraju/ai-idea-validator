@@ -8,7 +8,7 @@ import { BeforeAfter } from "@/components/BeforeAfter";
 import { useIdeaStore } from "@/lib/store";
 import { useVoiceInput } from "@/lib/useVoiceInput";
 import { VoiceButton, VoiceNote } from "@/components/VoiceButton";
-import { converse, research } from "@/lib/client";
+import { converse, pickSme, research } from "@/lib/client";
 import { ideaToSnapshot, type ConversationSuggestion } from "@/lib/conversation/contract";
 import { recommendNext } from "@/lib/recommend";
 import { BuddyFace, Inline, prefersReducedMotion } from "@/components/ChatBits";
@@ -20,7 +20,7 @@ import { FIRST_LINE_PAUSE, beatAfter, speakDuration } from "@/lib/hangout";
 import { token } from "@/lib/palette";
 import { uid, now } from "@/lib/id";
 import { callName, getPersona, type PersonaDefinition, type PersonaEnvironment } from "@/lib/personas";
-import type { ChatMessage, Idea, InvestigationResult, Source } from "@/lib/types";
+import type { ChatMessage, Idea, InvestigationResult, SmePerspective, Source } from "@/lib/types";
 import { setUsageTag } from "@/lib/usageTags";
 
 /**
@@ -79,7 +79,12 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const dark = persona.environment.dark ?? false;
   // This conversation gets everything learned so far (only the one you chose to have).
-  const snapshot = useMemo(() => ideaToSnapshot(idea, { withKnowledge: true }), [idea]);
+  const base = useMemo(() => ideaToSnapshot(idea, { withKnowledge: true }), [idea]);
+  // The SME is a role, not a fixed character: whose lived experience she brings is chosen per idea.
+  const setConversationSme = useIdeaStore((s) => s.setConversationSme);
+  const [sme, setSme] = useState<SmePerspective | null>(() => findOpenConversation(idea, persona)?.sme ?? null);
+  const smeRef = useRef<SmePerspective | null>(sme);
+  const snapshotNow = () => (smeRef.current ? { ...base, sme: { role: smeRef.current.role, experience: smeRef.current.experience } } : base);
   // Token usage is counted per idea, conversation and persona (see /admin); voice notes on this page too.
   const usageTag = (sessionId: string | null | undefined) => ({ ideaId: idea.id, ideaTitle: idea.structure.headline, sessionId: sessionId ?? undefined, persona: persona.id });
   useEffect(() => {
@@ -109,7 +114,32 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     }
     const id = startConversation(idea.id, persona.id);
     setConvId(id);
-    void request("open", [], id);
+    if (!persona.domainAdaptive) {
+      void request("open", [], id);
+      return;
+    }
+    // Who she is here: asked for by name ("?as=a nurse"), or whose lived reality would change the idea most.
+    void (async () => {
+      setAwaiting(true);
+      const asked = new URLSearchParams(window.location.search).get("as")?.trim();
+      const earlier = [...idea.conversations].reverse().find((c) => c.personaId === persona.id && c.sme)?.sme;
+      const picked: SmePerspective | null = asked
+        ? {
+            role: asked,
+            experience: earlier?.alternates.find((a) => a.role === asked)?.lens ?? "",
+            why: "",
+            alternates: [earlier?.role ? { role: earlier.role, lens: "the first perspective" } : null, ...(earlier?.alternates ?? [])]
+              .filter((a): a is { role: string; lens: string } => Boolean(a && a.role !== asked))
+              .slice(0, 3),
+          }
+        : await pickSme(base, usageTag(id));
+      if (picked) {
+        smeRef.current = picked;
+        setSme(picked);
+        setConversationSme(idea.id, id, picked);
+      }
+      await request("open", [], id);
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -161,7 +191,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   async function request(action: "open" | "reply" | "farewell", history: ChatMessage[], id = convId) {
     setAwaiting(true);
     try {
-      const res = await converse({ action, personaId: persona.id, idea: snapshot, messages: history }, usageTag(id));
+      const res = await converse({ action, personaId: persona.id, idea: snapshotNow(), messages: history }, usageTag(id));
       if (res.notices?.length) setNotices((n) => [...new Set([...n, ...res.notices!])]);
       commit(res.messages ?? [], id);
       setSuggestion(res.suggestion ?? null);
@@ -255,7 +285,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     setShown(messages.length);
     setAwaiting(true);
     try {
-      const res = await converse({ action: "conclude", personaId: persona.id, idea: snapshot, messages }, usageTag(convId));
+      const res = await converse({ action: "conclude", personaId: persona.id, idea: snapshotNow(), messages }, usageTag(convId));
       if (res.notices?.length) setNotices((n) => [...new Set([...n, ...res.notices!])]);
       let r = res.result ?? emptyResult();
       if (stagedEvidence.current.length > 0) {
@@ -434,6 +464,19 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
           Back to the Observatory
         </Link>
       </div>
+      {sme?.alternates.length ? (
+        <div className="mt-4 border-t border-stone/60 pt-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-navy/55">Hear another perspective</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {sme.alternates.map((a) => (
+              <a key={a.role} href={`/idea/${idea.id}/talk/${persona.id}?as=${encodeURIComponent(a.role)}`} className="btn-ghost !py-1.5 text-sm">
+                {callName(persona)} as {a.role}
+                {a.lens ? <span className="text-navy/55"> · {a.lens}</span> : null} →
+              </a>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </div>
   ) : null;
 
@@ -536,6 +579,15 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
           <h1 className="sr-only">
             {persona.name}: {persona.role}
           </h1>
+          {sme && (
+            <div className="mt-3 rounded-2xl bg-paper/85 px-4 py-2.5 shadow-card backdrop-blur">
+              <p className="text-sm text-ink">
+                <span className="font-semibold">{callName(persona)}</span> · today as <span className="font-medium italic">{sme.role}</span>
+                {sme.experience && <span className="text-navy/65"> — {sme.experience}</span>}
+              </p>
+              {sme.why && <p className="mt-0.5 text-xs text-navy/65">{sme.why}</p>}
+            </div>
+          )}
 
           <div className="mt-3">{noticeBox}</div>
           <HangoutStage
@@ -551,6 +603,11 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
             {offer}
             {composer}
           </div>
+          {persona.research && (
+            <button onClick={runResearch} disabled={researching} className="btn-ghost mt-2 bg-paper/85 backdrop-blur">
+              {researching ? "Searching…" : "🔎 Run a quick web search on this"}
+            </button>
+          )}
           {completion}
           <Transcript messages={visible} persona={persona} dark={dark} />
         </div>
