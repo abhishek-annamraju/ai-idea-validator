@@ -402,7 +402,7 @@ export const CustomerBurst = z.object({
   lines: z.array(
     z.object({
       emotion: z.string().describe("one of your listed faces"),
-      text: z.string().describe("one thing said out loud on the call: a sentence or two"),
+      text: z.string().describe("one thing said out loud on the call: one or two SHORT sentences, under about 25 words"),
     }),
   ),
 });
@@ -436,7 +436,7 @@ async function customerTurn(p: PersonaDefinition, req: ConverseRequest, id: Cust
     system: customerSystem(p, req, id),
     messages: withDirection(toApiMessages(own, CUSTOMER_OPENING), req.action === "farewell" ? CUSTOMER_FAREWELL : ""),
     schema: CustomerBurst,
-    maxTokens: 700,
+    maxTokens: 400,
     effort: "low",
     model: conversationModel(),
     thinking: "off",
@@ -444,7 +444,7 @@ async function customerTurn(p: PersonaDefinition, req: ConverseRequest, id: Cust
   const lines = normalizeBurst(
     (burst?.lines ?? []).map((l) => ({ ...l, speaker: id })),
     [id],
-    3,
+    2,
     lastFacesOf(own),
   ).map((m) => ({ ...m, thread: id }));
   return lines.length ? lines : null;

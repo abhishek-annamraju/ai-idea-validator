@@ -145,7 +145,7 @@ export function HangoutStage({
   );
 }
 
-function YouBubble({ text, dim }: { text: string; dim: boolean }) {
+export function YouBubble({ text, dim }: { text: string; dim: boolean }) {
   return (
     <div
       className={`relative max-w-[85%] animate-pop whitespace-pre-wrap rounded-2xl bg-indigo px-4 py-2.5 text-paper shadow-lift transition-opacity sm:max-w-full ${
@@ -207,7 +207,7 @@ function Figure({ member, large = false, small = false }: { member: CastOnStage;
  * breathes: the little bubbles puff up one after another, the cloud bobs, and
  * the dots bounce, so it reads as "thinking" at a glance.
  */
-function ThoughtCloud() {
+export function ThoughtCloud() {
   return (
     <div aria-hidden className="absolute -right-3 -top-6 z-20 animate-pop sm:-right-12 sm:-top-2">
       <div className="relative animate-bob">
@@ -227,7 +227,7 @@ function ThoughtCloud() {
   );
 }
 
-function SpeechBubble({
+export function SpeechBubble({
   message,
   active,
   faded = false,

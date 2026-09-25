@@ -115,7 +115,7 @@ export const CUSTOMER_RULES = `THIS IS A PRIVATE 1:1 VIDEO CALL. You are talking
 - Never give a validation score, never say "this is definitely a great business", never decide for the user.
 - Never invent market statistics, other customers' behaviour, competitor facts or research. You can name the kind of tool or service you use in general terms from your own situation; if you're unsure of a fact, say so.
 - Disagreement is valuable: don't validate the idea to be nice. Be honest in your own way.
-- Keep it spoken and short: 1–3 lines, a sentence or two each.`;
+- This is a DISCUSSION, spoken out loud, not a chat or an essay: usually ONE short line (one or two short sentences, under about 25 words). Two lines only when you really need them; never three, never a paragraph. Leave room for the user to talk.`;
 
 /** Your archetype, as the model reads it. */
 export function archetypeText(id: CustomerId): string {

@@ -12,7 +12,7 @@ import { inferExpression, inferFace, varyFace } from "./buddies";
 import { getPersona, personasForMode } from "./personas";
 import { normalizeBurst, runLive } from "./conversation/live";
 import { runFallback } from "./conversation/fallback";
-import { recommendNext, researchState } from "./recommend";
+import { recommendNext, researchState, visitedPersonaIds } from "./recommend";
 import { nexNotePose, nexPoseFor } from "./nex";
 import { createSession, markConcluded } from "./research/director";
 import { makeEmptyDimensions, type ChatMessage, type ConversationRecord, type Idea } from "./types";
@@ -151,5 +151,18 @@ describe("Dr Iyer guides, not just critiques", () => {
     expect(guiding.length).toBeGreaterThanOrEqual(2);
     const bye = runFallback({ action: "farewell", personaId: "domain_expert", idea: snapshot, messages: turns });
     expect(bye.messages?.map((m) => m.content).join(" ")).toMatch(/talk to two people/i);
+  });
+});
+
+describe("after you've seen someone", () => {
+  it("counts a conversation you had (even unsaved) as visited, so Nex moves on", () => {
+    const talked = (personaId: string, i: number): ConversationRecord => ({ id: `t${i}`, personaId, startedAt: i, messages: [{ id: `u${i}`, role: "user", content: "hi", createdAt: i }] });
+    const base = idea({ conversations: [convo("buddies", 1), convo("mentor", 3)], personasVisited: ["buddies", "mentor"] });
+    const done = { ...base, research: [markConcluded({ ...createSession(base), status: "complete" }, true)] };
+    expect(recommendNext(done).primary.id).toBe("domain_expert");
+    // You talked to Dr Iyer but left without saving what changed: she still counts.
+    const afterIyer = { ...done, conversations: [...done.conversations, talked("domain_expert", 9)] };
+    expect(visitedPersonaIds(afterIyer).has("domain_expert")).toBe(true);
+    expect(recommendNext(afterIyer).primary.id).toBe("end_user");
   });
 });

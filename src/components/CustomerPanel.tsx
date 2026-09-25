@@ -8,6 +8,8 @@ import { BeforeAfter } from "@/components/BeforeAfter";
 import { ArrivalScene, FarewellScene } from "@/components/ConversationExperience";
 import { Inline, prefersReducedMotion } from "@/components/ChatBits";
 import { ObservatoryPhone } from "@/components/ObservatoryPhone";
+import { SpeechBubble, ThoughtCloud, YouBubble } from "@/components/HangoutStage";
+import { FIRST_LINE_PAUSE, beatAfter, speakDuration } from "@/lib/hangout";
 import { useIdeaStore } from "@/lib/store";
 import { converse, pickCustomers } from "@/lib/client";
 import { ideaToSnapshot } from "@/lib/conversation/contract";
@@ -38,7 +40,6 @@ const ROOMS: Record<CustomerId, string> = {
 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const speakDelay = (text: string) => (prefersReducedMotion() ? 0 : Math.min(2600, 500 + text.length * 16));
 
 function findOpenConversation(idea: Idea, persona: PersonaDefinition) {
   const ids = [persona.id, ...(persona.aliases ?? [])];
@@ -116,10 +117,12 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
       if (res.notices?.length) setNotices((n) => [...new Set([...n, ...res.notices!])]);
       const lines = (res.messages ?? []).map((m) => ({ ...m, thread: id, speaker: m.role === "persona" ? (m.speaker ?? id) : m.speaker }));
       setCall(id, "speaking");
-      for (const l of lines) {
-        await sleep(speakDelay(l.content));
+      // Spoken, not typed: the first line lands after a breath, the next once the last has been said.
+      for (const [i, l] of lines.entries()) {
+        await sleep(prefersReducedMotion() ? 0 : i === 0 ? FIRST_LINE_PAUSE : beatAfter(lines[i - 1].content));
         commit([l]);
       }
+      if (lines.length) await sleep(prefersReducedMotion() ? 0 : speakDuration(lines[lines.length - 1].content));
     } catch {
       commit([sysLine("The line dropped for a second. Say that again?", id)]);
     } finally {
@@ -448,132 +451,123 @@ function CallCard({
   disabled: boolean;
 }) {
   const a = CUSTOMERS[id];
-  const t = token(CAST_BY_ID[id].token);
+  const c = CAST_BY_ID[id];
+  const t = token(c.token);
   const face = faceFor(id, thread, state);
-  const lastTheirs = [...thread].reverse().find((m) => m.role === "persona" || m.role === "system");
   const [more, setMore] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const scroll = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: "smooth" });
-  }, [thread.length, state, focused]);
+    scroll.current?.scrollTo({ top: scroll.current.scrollHeight });
+  }, [thread.length, showAll]);
+
+  // The moment, like the hangout: what you just said, and their answer to it (not a chat log).
+  const lastUserIdx = thread.map((m) => m.role).lastIndexOf("user");
+  const lastUser = lastUserIdx >= 0 ? thread[lastUserIdx] : undefined;
+  const exchange = thread.slice(lastUserIdx + 1).filter((m) => m.role === "persona");
+  const lines = exchange.slice(focused ? -2 : -1);
+  const note = [...thread.slice(lastUserIdx + 1)].reverse().find((m) => m.role === "system");
+  const newest = lines[lines.length - 1];
   const identity = who?.role ? `${who.role}${who.situation ? ` · ${who.situation}` : ""}` : "";
-  // The portrait fades into the room at its edges, like someone framed on a video call.
-  const fade = "linear-gradient(to right, transparent 0%, black 16%, black 84%, transparent 100%)";
 
   return (
     <section
       aria-label={`Private call with ${a.name}`}
-      className={`${focused ? "flex" : "hidden lg:flex"} min-w-0 flex-col overflow-hidden rounded-3xl border bg-charcoal-light shadow-lift transition-all duration-300 ${
-        focused ? "border-white/30" : "border-white/10 lg:opacity-90 lg:hover:opacity-100"
+      className={`${focused ? "flex" : "hidden lg:flex"} relative min-w-0 flex-col overflow-hidden rounded-3xl border shadow-lift transition-all duration-300 ${
+        focused ? "border-white/30" : "border-white/10"
       }`}
       style={focused ? { boxShadow: `0 0 0 2px ${t.base}, 0 20px 50px -20px rgba(0,0,0,0.6)` } : undefined}
     >
-      {/* the video: the person, framed in their own room */}
-      <button
-        onClick={onFocus}
-        aria-label={focused ? `${a.name} is in focus` : `Talk to ${a.name}`}
-        className={`relative block w-full shrink-0 overflow-hidden text-left transition-[height] duration-300 ${focused ? "h-[260px] lg:h-[300px]" : "h-[220px]"}`}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={ROOMS[id]} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover blur-md brightness-75" />
-        {state !== "connecting" && (
-          // Centred by the flex box (the fade-in animates transform, so it can't also centre).
-          <div className="absolute inset-0 flex justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              key={face}
-              src={buddySprite(id, face)}
-              alt={`${a.name}, ${face}`}
-              className="h-full w-auto max-w-none animate-risein object-contain"
-              style={{ WebkitMaskImage: fade, maskImage: fade }}
-            />
-          </div>
-        )}
-        {state === "connecting" && (
-          <div className="absolute inset-0 grid place-items-center">
-            <p className="flex items-center gap-2 rounded-full bg-charcoal/75 px-3 py-1.5 text-sm">
-              <span aria-hidden className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" /> Calling {a.name}…
-            </p>
-          </div>
-        )}
-        <div className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-charcoal/60 to-transparent" />
-        <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
-          <span className="min-w-0 rounded-xl bg-charcoal/75 px-2.5 py-1 backdrop-blur">
-            <span className="block truncate text-sm font-semibold leading-tight">
-              {a.name} <span aria-hidden>{a.emoji}</span>
-            </span>
-            <span className="block truncate text-[11px] leading-tight text-paper/75">
-              <span aria-label="private call">🔒</span> {a.archetype}
-            </span>
-          </span>
-          <span className="shrink-0 rounded-full bg-charcoal/70 px-2 py-0.5 backdrop-blur">
+      {/* their room, as the backdrop of their call */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={ROOMS[id]} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
+      <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-charcoal/35 via-charcoal/55 to-charcoal/95" />
+
+      <div className="relative flex flex-1 flex-col p-3.5">
+        <div className="flex items-center justify-between gap-2 text-paper">
+          <span className="rounded-full bg-charcoal/60 px-2 py-0.5 text-[11px] text-paper/80 backdrop-blur">🔒 private call</span>
+          <span className="rounded-full bg-charcoal/60 px-2 py-0.5 backdrop-blur">
             <StatusDot state={state} />
           </span>
         </div>
-        {state === "speaking" && (
-          <span aria-hidden className="absolute bottom-3 left-3 flex h-6 items-end gap-0.5 rounded-full bg-charcoal/70 px-2 py-1">
-            {[0, 1, 2, 3].map((i) => (
-              <span key={i} className="w-1 animate-pulse rounded-full bg-[#4ADE80]" style={{ height: `${[8, 14, 10, 16][i]}px`, animationDelay: `${i * 120}ms` }} />
-            ))}
-          </span>
-        )}
-      </button>
 
-      {/* who they are, and the conversation (always on a solid surface, so it reads) */}
-      <div className="flex flex-1 flex-col gap-3 p-3.5">
+        {/* the stage: what you said, their answer in a bubble, and them */}
+        <button onClick={onFocus} aria-label={focused ? `${a.name} is in focus` : `Talk to ${a.name}`} className="mt-2 flex flex-1 flex-col items-center justify-end text-left">
+          <div className={`flex w-full flex-col items-center gap-2 ${focused ? "min-h-[150px]" : "min-h-[110px]"} justify-end pb-3`}>
+            {lastUser && focused && (
+              <div className="flex w-full justify-end">
+                <YouBubble text={lastUser.content} dim={exchange.length > 0} />
+              </div>
+            )}
+            {note && <p className="rounded-xl bg-paper/85 px-3 py-1.5 text-xs text-navy/70">{note.content}</p>}
+            {lines.map((m) => (
+              <SpeechBubble key={m.id} message={m} active={m === newest} faded={m !== newest} tail="down" compact={!focused} />
+            ))}
+          </div>
+          <figure className="relative flex flex-col items-center">
+            <div
+              className={`relative overflow-hidden rounded-2xl shadow-lift transition-transform duration-300 ${focused ? "h-[230px] lg:h-[250px]" : "h-[170px]"} aspect-[3/4] ${
+                state === "speaking" ? "-translate-y-1 scale-[1.03]" : ""
+              }`}
+              style={{ boxShadow: `0 0 0 ${state === "speaking" || focused ? 3 : 1}px ${state === "speaking" || focused ? t.base : "rgba(255,255,255,0.25)"}, 0 14px 30px -12px rgba(0,0,0,0.6)` }}
+            >
+              {state === "connecting" ? (
+                <div className="grid h-full w-full place-items-center bg-charcoal/70">
+                  <span aria-hidden className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                </div>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={face} src={buddySprite(id, face)} alt={`${a.name}, ${face}`} className="h-full w-full animate-pop object-cover" draggable={false} />
+              )}
+            </div>
+            {state === "thinking" && <ThoughtCloud />}
+            <figcaption className="relative z-10 -mt-3 rounded-full bg-paper/95 px-3 py-1 text-center leading-tight shadow-card" style={{ boxShadow: state === "speaking" ? `0 0 0 2px ${t.base}` : undefined }}>
+              <span className="text-sm font-semibold" style={{ color: t.ink }}>
+                {a.name} <span aria-hidden>{a.emoji}</span>
+              </span>
+              <span className="block text-[11px] text-navy/60">{a.archetype}</span>
+            </figcaption>
+          </figure>
+        </button>
+
         {identity && (
-          <div>
+          <div className="mt-3">
             <p className={`text-sm leading-snug text-paper/85 ${more ? "" : "line-clamp-2"}`}>
               <span className="font-semibold text-paper">Today: </span>
               {identity}
             </p>
             {identity.length > 110 && (
-              <button onClick={() => setMore((v) => !v)} className="text-xs font-medium text-paper/55 hover:text-paper">
+              <button onClick={() => setMore((v) => !v)} className="text-xs font-medium text-paper/60 hover:text-paper">
                 {more ? "less" : "more"}
               </button>
             )}
           </div>
         )}
 
-        {focused ? (
-          <div ref={scroll} className="scroll-slim h-64 space-y-2 overflow-y-auto rounded-2xl bg-black/25 p-3" aria-live="polite" aria-label={`Your call with ${a.name}`}>
-            {thread.length === 0 && state !== "thinking" && <p className="text-sm text-paper/50">Connecting…</p>}
-            {thread.map((m) =>
-              m.role === "system" ? (
-                <p key={m.id} className="text-center text-xs italic text-paper/50">
-                  {m.content}
-                </p>
-              ) : m.role === "user" ? (
-                <p key={m.id} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-indigo px-3 py-2 text-sm leading-snug text-paper">
-                  {m.content}
-                </p>
-              ) : (
-                <p key={m.id} className="w-fit max-w-[90%] animate-risein rounded-2xl rounded-bl-md bg-paper px-3 py-2 text-sm leading-snug text-ink">
-                  <Inline text={m.content} />
-                </p>
-              ),
-            )}
-            {state === "thinking" && thread.length > 0 && <Dots />}
-          </div>
-        ) : (
-          <div className="rounded-2xl bg-black/25 p-3" aria-live="polite">
-            {state === "thinking" ? (
-              <Dots />
-            ) : lastTheirs ? (
-              <p className="line-clamp-4 text-sm leading-snug text-paper/90">
-                <span className="font-semibold" style={{ color: t.soft }}>
-                  {a.name}:{" "}
-                </span>
-                <Inline text={lastTheirs.content} />
-              </p>
-            ) : (
-              <p className="text-sm text-paper/50">Connecting…</p>
+        {thread.length > 0 && (
+          <div className="mt-2">
+            <button onClick={() => setShowAll((v) => !v)} aria-expanded={showAll} className="text-xs font-medium text-paper/60 hover:text-paper">
+              📜 {showAll ? "Hide" : "Show"} this call so far ({thread.length})
+            </button>
+            {showAll && (
+              <div ref={scroll} className="scroll-slim mt-2 max-h-52 space-y-1.5 overflow-y-auto rounded-2xl bg-charcoal/70 p-3 text-sm backdrop-blur">
+                {thread.map((m) => (
+                  <p key={m.id} className={m.role === "system" ? "text-xs italic text-paper/50" : m.role === "user" ? "text-paper/80" : "text-paper"}>
+                    {m.role !== "system" && (
+                      <span className="font-semibold" style={{ color: m.role === "user" ? undefined : t.soft }}>
+                        {m.role === "user" ? "You" : a.name}:{" "}
+                      </span>
+                    )}
+                    <Inline text={m.content} />
+                  </p>
+                ))}
+              </div>
             )}
           </div>
         )}
 
         {focused ? (
-          <div className="mt-auto flex gap-2 rounded-2xl border border-white/15 bg-white/5 p-1.5">
+          <div className="mt-3 flex gap-2 rounded-2xl border border-white/20 bg-charcoal/70 p-1.5 backdrop-blur">
             <textarea
               value={input}
               onChange={(e) => onInput(e.target.value)}
@@ -587,30 +581,18 @@ function CallCard({
               disabled={disabled}
               placeholder={`Say something to ${a.name}…`}
               aria-label={`Message to ${a.name}`}
-              className="min-w-0 flex-1 resize-none bg-transparent p-2 text-sm text-paper outline-none placeholder:text-paper/45"
+              className="min-w-0 flex-1 resize-none bg-transparent p-2 text-sm text-paper outline-none placeholder:text-paper/50"
             />
             <button onClick={onSend} disabled={disabled || !input.trim() || state !== "idle"} className="btn-primary !px-4 !py-2 text-sm">
-              Talk
+              Say it
             </button>
           </div>
         ) : (
-          <button onClick={onFocus} className="btn mt-auto !py-2 border border-white/15 bg-white/5 text-sm text-paper hover:bg-white/10">
+          <button onClick={onFocus} className="btn mt-3 !py-2 border border-white/20 bg-charcoal/60 text-sm text-paper backdrop-blur hover:bg-charcoal/80">
             Talk to {a.name} →
           </button>
         )}
       </div>
     </section>
-  );
-}
-
-function Dots() {
-  return (
-    <p className="w-fit rounded-2xl bg-paper/90 px-3 py-2" aria-label="thinking">
-      <span className="inline-flex gap-1">
-        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-navy/40" />
-        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-navy/40 [animation-delay:120ms]" />
-        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-navy/40 [animation-delay:240ms]" />
-      </span>
-    </p>
   );
 }

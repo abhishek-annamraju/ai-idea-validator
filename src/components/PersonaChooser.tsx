@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { canonicalPersonaId, personasForMode, type PersonaDefinition } from "@/lib/personas";
+import { personasForMode, type PersonaDefinition } from "@/lib/personas";
 import { CAST_BY_ID, buddySprite } from "@/lib/buddies";
-import { recommendNext, researchState, type ResearchState } from "@/lib/recommend";
+import { recommendNext, researchState, visitedPersonaIds, type ResearchState } from "@/lib/recommend";
 import { biggestUncertainty } from "@/lib/evidenceEngine";
 import { isNexEmotion, nexPoseFor } from "@/lib/nex";
 import { useIdeaStore } from "@/lib/store";
@@ -25,7 +25,7 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
   const [open, setOpen] = useState(false);
   const rec = recommendNext(idea);
   const all = personasForMode(idea.mode);
-  const visited = new Set(idea.personasVisited.map(canonicalPersonaId));
+  const visited = visitedPersonaIds(idea);
 
   // Nex's nudge is written by Claude and cached for this exact situation.
   const setNexNote = useIdeaStore((s) => s.setNexNote);
@@ -62,7 +62,8 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
   }, [noteKey, cached]);
   const nexText = cached ?? (failed ? rec.reason : null);
 
-  const others = all.filter((p) => p.id !== rec.primary.id);
+  // Anyone you've already seen moves down the list (in the usual order otherwise).
+  const others = all.filter((p) => p.id !== rec.primary.id).sort((a, b) => Number(visited.has(a.id)) - Number(visited.has(b.id)));
   const curated = others.slice(0, 3);
   const shown = showAll ? others : curated;
 

@@ -37,11 +37,23 @@ export function researchState(idea: Idea): ResearchState {
   return latest.status === "complete" || latest.concluded ? "done" : "active";
 }
 
+/**
+ * Who you've already seen: anyone whose "what changed" you took, anyone you
+ * actually talked to (even if you left without saving), and the research team
+ * once they've started.
+ */
+export function visitedPersonaIds(idea: Idea): Set<string> {
+  const v = new Set(idea.personasVisited.map(canonicalPersonaId));
+  for (const c of idea.conversations) if (c.messages.some((m) => m.role === "user")) v.add(canonicalPersonaId(c.personaId));
+  if (idea.research?.length) v.add("researcher");
+  return v;
+}
+
 export function recommendNext(idea: Idea): Recommendation {
   const available = personasForMode(idea.mode);
   const { dimension, label } = biggestUncertainty(idea);
 
-  const visited = new Set(idea.personasVisited.map(canonicalPersonaId));
+  const visited = visitedPersonaIds(idea);
   const wantedId = DIMENSION_TO_PERSONA[dimension];
 
   const pool = available.length ? available : PERSONAS.filter((p) => !p.hidden);
@@ -52,7 +64,7 @@ export function recommendNext(idea: Idea): Recommendation {
   const research = researchState(idea);
   // (Research already under way or done takes you straight back to it / on to the SME.)
   const journey: { persona?: PersonaDefinition; when: boolean; reason: () => string }[] = [
-    { persona: byId("buddies"), when: ended === 0 && research === "none", reason: () => reasonFor(idea, dimension, label) },
+    { persona: byId("buddies"), when: ended === 0 && !visited.has("buddies") && research === "none", reason: () => reasonFor(idea, dimension, label) },
     {
       persona: byId("researcher"),
       when: research === "active",
