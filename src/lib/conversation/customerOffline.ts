@@ -44,11 +44,11 @@ function open(id: CustomerId, idea: IdeaSnapshot, who: CustomerTrio[CustomerId])
 function reply(id: CustomerId, turn: number, who: CustomerTrio[CustomerId]): ChatMessage[] {
   if (id === "mira") {
     const beats: Line<"mira">[][] = [
-      [["explain", `Right now I rely on ${lowerFirst(who.detail || "what I already have")}. It's not perfect, but I know it.`], ["think", "What would yours do that mine doesn't?"]],
+      [["smile", `Right now I rely on ${lowerFirst(who.detail || "what I already have")}. It's not perfect, but I know it.`], ["think", "What would yours do that mine doesn't?"]],
       [["unconvinced", "That sounds nice, but it doesn't solve my actual problem. What annoys me is the hassle around it, not the core thing."]],
-      [["doubt", "I've tried a couple of things like this already, and switching cost me more time than it saved."], ["explain", "If I move everything over, I need to know what happens when yours gets it wrong."]],
+      [["doubt", "I've tried a couple of things like this already, and switching cost me more time than it saved."], ["think", "If I move everything over, I need to know what happens when yours gets it wrong."]],
       [["delighted", "Okay, that part I'd actually like. My current setup doesn't do that."], ["think", "Would it work alongside what I already use?"]],
-      [["explain", "For me the basics are table stakes: it has to be at least as easy as what I have. Clever features come after that."]],
+      [["smile", "For me the basics are table stakes: it has to be at least as easy as what I have. Clever features come after that."]],
     ];
     return say("mira", beats[turn % beats.length]);
   }
@@ -56,9 +56,9 @@ function reply(id: CustomerId, turn: number, who: CustomerTrio[CustomerId]): Cha
     const beats: Line<"asha">[][] = [
       [["excited", "I'd try it, honestly. I try most things once."], ["think", "But what would I do in the first five minutes that makes me come back?"]],
       [["skeptic", "Okay, but that sounds a bit like putting AI on top of an existing workflow. Where's the part only this can do?"]],
-      [["amazed", "Wait, THAT part is actually interesting."], ["explain", "If it did that on day one, I'd tell people about it."]],
+      [["amazed", "Wait, THAT part is actually interesting."], ["cheer", "If it did that on day one, I'd tell people about it."]],
       [["think", "Trying and paying are different, though. I'd pay if it saved me real time every week, not for a fun demo."]],
-      [["explain", "Rough edges I'll forgive. Something confidently wrong, I won't. That's where I'd stop trusting it."]],
+      [["idea", "Rough edges I'll forgive. Something confidently wrong, I won't. That's where I'd stop trusting it."]],
     ];
     return say("asha", beats[turn % beats.length]);
   }
@@ -73,7 +73,7 @@ function reply(id: CustomerId, turn: number, who: CustomerTrio[CustomerId]): Cha
 }
 
 function farewell(id: CustomerId): ChatMessage[] {
-  if (id === "mira") return say("mira", [["warm", "Good luck with it. Honestly: make switching painless and you'll have my attention."]]);
+  if (id === "mira") return say("mira", [["wave", "Good luck with it. Honestly: make switching painless and you'll have my attention."]]);
   if (id === "asha") return say("asha", [["wink", "Send me the beta link. I mean it. 😉"]]);
   return say("rohan", [["listen", "Thanks. Come back with evidence that people actually use it, and we can talk properly."]]);
 }

@@ -259,28 +259,37 @@ export const IYER: CastMember = {
 /** The Customer Trio's faces: each on her or his own video call, in their own room. */
 export const CUSTOMER_FACES = {
   mira: {
-    warm: "chin in hand, warm smile: listening, glad to help",
-    think: "pen at her lips, eyes up: remembering what she actually does",
-    doubt: "chin in hand, frowning: 'I've tried that already' / not convinced",
-    explain: "open hands, talking it through: how it really goes for her",
+    warm: "chin on her hands, warm smile: glad to help",
+    wave: "waving hello or goodbye",
+    think: "finger at her chin, eyes up: remembering what she actually does",
+    doubt: "frowning slightly: 'I've tried that already' / not convinced",
+    delighted: "hands up, mouth open: something genuinely better, or a real surprise",
+    smile: "a soft, knowing smile: talking it through, how it really goes for her",
     unconvinced: "palms up, a little pained: 'that doesn't solve my actual problem'",
-    delighted: "hands clasped, lit up: something genuinely better",
+    laugh: "laughing with a wink: something's funny, or she's been caught out",
+    listen: "chin in hand, listening closely",
   },
   asha: {
-    excited: "hands clasped, grinning: this is fun",
-    think: "pen at her lips, eyes up: imagining how she'd use it",
-    skeptic: "fist at her chin, side-eye: 'is this just an AI wrapper?'",
-    explain: "open hands, fast talking: what she'd want it to do",
     amazed: "hands on her cheeks: 'wait, THAT part is actually interesting'",
     wink: "a wink and finger guns: she'd try it, cheeky",
+    think: "pen at her lips, eyes up: imagining how she'd use it",
+    idea: "finger up: what she'd want it to do / 'ooh, what if'",
+    shrug: "palms up: 'meh, so what?' / unsure it matters",
+    skeptic: "fist at her chin, frowning: 'is this just an AI wrapper?'",
+    excited: "hands clasped, grinning: this is fun",
+    cheer: "fists up, laughing: sold, 'I'd sign up today'",
+    hmm: "pouting, side-eye: not impressed yet",
   },
   rohan: {
     listen: "hands folded, calm smile: listening",
     think: "pen at his chin: weighing the business case",
+    explain: "open hand: how buying or rolling this out actually works",
     doubt: "frowning slightly: 'I like it, but I couldn't buy it'",
-    explain: "open hands: how buying or rolling this out actually works",
-    weighing: "fingers steepled at his mouth: budget, risk, who signs off",
-    wry: "a wry half-smile: he's seen this pitch before",
+    weighing: "fingers steepled: budget, risk, who signs off",
+    smile: "a friendly smile: that's a fair point",
+    shrug: "palms up: 'depends who you ask' / not his call",
+    thumbsup: "thumbs up: that would get approved",
+    wry: "chin in hand, a wry smile: he's seen this pitch before",
   },
 } as const;
 
@@ -291,22 +300,22 @@ function customer(id: "mira" | "asha" | "rohan", name: string, occupation: strin
 /** Three customers on three private calls (who they are depends on the idea; see lib/customers.ts). */
 export const CUSTOMER_CAST: CastMember[] = [
   customer("mira", "Mira", "existing solution user", "why would I change from what I use?", "Experienced, grounded, warm but honest.", "coral", "🧺", {
-    usual: "warm",
+    usual: "smile",
     pondering: "think",
-    listening: "warm",
-    greeting: "warm",
+    listening: "listen",
+    greeting: "wave",
   }),
   customer("asha", "Asha", "AI early adopter", "is this interesting enough to try?", "Energetic, curious, playful, spots gimmicks.", "indigo", "✨", {
     usual: "excited",
     pondering: "think",
-    listening: "excited",
+    listening: "hmm",
     greeting: "wink",
   }),
   customer("rohan", "Rohan", "B2B buyer", "why would my organisation buy this?", "Calm, commercially minded, pragmatic.", "teal", "💼", {
     usual: "listen",
     pondering: "weighing",
     listening: "listen",
-    greeting: "listen",
+    greeting: "smile",
   }),
 ];
 
@@ -466,25 +475,29 @@ const NEAREST: Partial<Record<Expression, string[]>> = {
 export function inferFace(speaker: string, text: string): string {
   const member = CAST_BY_ID[speaker];
   if (speaker === "mira") {
-    if (/(haha|😂|genuinely better|love that|oh, that'?s good)/i.test(text)) return "delighted";
+    if (/(haha|😂|ha!)/i.test(text)) return "laugh";
+    if (/(genuinely better|love that|oh, that'?s good|oh wow)/i.test(text)) return "delighted";
     if (/\b(tried (that|this|it)|already (use|have|tried)|not convinced|i doubt)\b/i.test(text)) return "doubt";
     if (/\b(doesn'?t solve|wouldn'?t (make|be enough)|not enough|i don'?t (need|care))\b/i.test(text)) return "unconvinced";
     if (/\?\s*$/.test(text.trim())) return "think";
-    return pickBy(text, ["explain", "warm", "explain"]);
+    return pickBy(text, ["smile", "warm", "smile", "listen"]);
   }
   if (speaker === "asha") {
     if (/\b(wait|whoa|wow)\b|actually interesting|!{1}\s*$/i.test(text)) return pickBy(text, ["amazed", "excited"]);
     if (/\b(wrapper|gimmick|just putting ai|okay,? but|meh)\b/i.test(text)) return "skeptic";
-    if (/\b(i'?d try|sign me up|count me in)\b/i.test(text)) return "wink";
+    if (/\b(i'?d try|sign me up|count me in)\b/i.test(text)) return pickBy(text, ["wink", "cheer"]);
+    if (/\b(so what|meh|not sure it matters)\b/i.test(text)) return "shrug";
     if (/\?\s*$/.test(text.trim())) return "think";
-    return pickBy(text, ["explain", "excited", "explain"]);
+    return pickBy(text, ["idea", "excited", "idea", "hmm"]);
   }
   if (speaker === "rohan") {
     if (/\b(budget|approv\w*|procurement|security|sign(s)? off|compliance|legal|it team|roi)\b/i.test(text)) return pickBy(text, ["weighing", "explain"]);
     if (/\b(couldn'?t (buy|approve)|wouldn'?t (approve|buy)|not convinced|i doubt)\b/i.test(text)) return "doubt";
     if (/\b(seen this|every vendor|heard that before)\b/i.test(text)) return "wry";
+    if (/\b(would get approved|that works|fair point|i like that)\b/i.test(text)) return pickBy(text, ["thumbsup", "smile"]);
+    if (/\b(depends|not my call|not up to me)\b/i.test(text)) return "shrug";
     if (/\?\s*$/.test(text.trim())) return "think";
-    return pickBy(text, ["explain", "listen", "explain"]);
+    return pickBy(text, ["explain", "listen", "smile", "explain"]);
   }
   if (speaker === "iyer") {
     if (/\b(which part|exactly\?|probably not true|you said ['‘"“])/i.test(text)) return "skeptic";
@@ -583,28 +596,37 @@ const SIMILAR: Record<string, Record<string, string[]>> = {
     sip: ["listen", "calm"],
   },
   mira: {
-    warm: ["explain", "think"],
-    think: ["warm", "doubt"],
+    warm: ["smile", "listen"],
+    wave: ["warm", "smile"],
+    think: ["listen", "doubt"],
     doubt: ["unconvinced", "think"],
-    explain: ["warm", "think"],
-    unconvinced: ["doubt", "explain"],
-    delighted: ["warm", "explain"],
+    delighted: ["laugh", "warm"],
+    smile: ["warm", "listen"],
+    unconvinced: ["doubt", "think"],
+    laugh: ["delighted", "smile"],
+    listen: ["warm", "think"],
   },
   asha: {
-    excited: ["explain", "wink"],
-    think: ["skeptic", "explain"],
-    skeptic: ["think", "explain"],
-    explain: ["excited", "think"],
-    amazed: ["excited", "wink"],
-    wink: ["excited", "explain"],
+    amazed: ["excited", "cheer"],
+    wink: ["cheer", "excited"],
+    think: ["hmm", "idea"],
+    idea: ["excited", "think"],
+    shrug: ["hmm", "skeptic"],
+    skeptic: ["hmm", "think"],
+    excited: ["idea", "wink"],
+    cheer: ["excited", "wink"],
+    hmm: ["skeptic", "shrug"],
   },
   rohan: {
-    listen: ["think", "explain"],
+    listen: ["smile", "think"],
     think: ["weighing", "listen"],
-    doubt: ["weighing", "wry"],
     explain: ["listen", "think"],
+    doubt: ["weighing", "wry"],
     weighing: ["think", "doubt"],
-    wry: ["doubt", "listen"],
+    smile: ["listen", "thumbsup"],
+    shrug: ["wry", "doubt"],
+    thumbsup: ["smile", "listen"],
+    wry: ["doubt", "shrug"],
   },
   triplets: {
     listen: ["content", "sip", "dreamy"],

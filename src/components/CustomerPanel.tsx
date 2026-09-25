@@ -581,7 +581,7 @@ function CallCard({
 
         {/* the stage: what you said, their answer in a bubble, and them */}
         <button onClick={onFocus} aria-label={focused ? `${a.name} is in focus` : `Talk to ${a.name}`} className="mt-2 flex flex-1 flex-col items-center justify-end text-left">
-          <div className={`mx-auto flex w-full max-w-2xl flex-col items-center gap-2 ${focused ? "min-h-[150px]" : "min-h-[110px]"} justify-end pb-3`}>
+          <div className={`mx-auto flex w-full max-w-2xl flex-col items-center gap-2 ${focused ? "min-h-[120px]" : "min-h-[100px]"} justify-end pb-3`}>
             {lastUser && focused && (
               <div className="flex w-full justify-end">
                 <YouBubble text={lastUser.content} dim={exchange.length > 0} />
@@ -593,23 +593,28 @@ function CallCard({
             ))}
           </div>
           <figure className="relative flex flex-col items-center">
-            <div
-              className={`relative overflow-hidden rounded-2xl shadow-lift transition-transform duration-300 h-[240px] sm:h-[300px] lg:h-[330px] aspect-[3/4] ${
-                state === "speaking" ? "-translate-y-1 scale-[1.03]" : ""
-              }`}
-              style={{ boxShadow: `0 0 0 ${state === "speaking" || focused ? 3 : 1}px ${state === "speaking" || focused ? t.base : "rgba(255,255,255,0.25)"}, 0 14px 30px -12px rgba(0,0,0,0.6)` }}
-            >
+            <div className={`relative transition-transform duration-300 ease-out ${state === "speaking" ? "-translate-y-1 scale-[1.04]" : ""}`}>
               {state === "connecting" ? (
-                <div className="grid h-full w-full place-items-center bg-charcoal/70">
-                  <span aria-hidden className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                <div className="grid h-[150px] w-[150px] place-items-center sm:h-[180px] sm:w-[180px]">
+                  <span aria-hidden className="h-6 w-6 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                 </div>
               ) : (
+                // A new face remounts the image, so every expression change pops.
                 // eslint-disable-next-line @next/next/no-img-element
-                <img key={face} src={buddySprite(id, face)} alt={`${a.name}, ${face}`} className="h-full w-full animate-pop object-cover" draggable={false} />
+                <img
+                  key={face}
+                  src={buddySprite(id, face)}
+                  alt={`${a.name}, ${face}`}
+                  draggable={false}
+                  className="relative z-10 h-[150px] w-auto max-w-full animate-pop object-contain drop-shadow-[0_12px_20px_rgba(0,0,0,0.45)] sm:h-[180px] lg:h-[200px]"
+                />
               )}
+              {state === "thinking" && <ThoughtCloud />}
             </div>
-            {state === "thinking" && <ThoughtCloud />}
-            <figcaption className="relative z-10 -mt-3 rounded-full bg-paper/95 px-3 py-1 text-center leading-tight shadow-card" style={{ boxShadow: state === "speaking" ? `0 0 0 2px ${t.base}` : undefined }}>
+            <figcaption
+              className="relative z-10 -mt-2 rounded-full bg-paper/95 px-3 py-1 text-center leading-tight shadow-card"
+              style={{ boxShadow: state === "speaking" ? `0 0 0 2px ${t.base}` : undefined }}
+            >
               <span className="text-sm font-semibold" style={{ color: t.ink }}>
                 {a.name} <span aria-hidden>{a.emoji}</span>
               </span>
