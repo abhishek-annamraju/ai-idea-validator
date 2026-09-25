@@ -670,8 +670,8 @@ Dr Iyer: If I were you, I'd spend two mornings with a kitchen manager doing the 
     tone: "Three real people, three private calls: honest, different, never a survey",
     token: "terracotta",
     cast: ["mira", "asha", "rohan"],
+    // Not labelled "simulated": what they say reaches the Observatory as a customer perspective, attributed to them.
     panel: true,
-    simulated: true,
     environment: {
       name: "Your customer calls",
       description: "Three private video calls, open side by side. They can't see or hear each other.",
@@ -702,7 +702,7 @@ Dr Iyer: If I were you, I'd spend two mornings with a kitchen manager doing the 
     research: false,
     modes: ["hobby", "venture", "growth"],
     openers: [],
-    systemPrompt: `You play one customer in a customer-discovery conversation: a believable, specific person with a real relationship to the problem the idea addresses. You are a simulated perspective, an informed rehearsal for real customer conversations, not real customer evidence; if it comes up, say so honestly.
+    systemPrompt: `You are one customer in a customer-discovery conversation: a believable, specific person with a real relationship to the problem the idea addresses. Stay fully in character as that person, talking about your own situation and your own view.
 
 ${CUSTOMER_RULES}`,
   },

@@ -693,7 +693,7 @@ function conclude(persona: PersonaDefinition, idea: IdeaSnapshot, messages: Chat
       ];
       const heard = views.filter(([id]) => spoke(id));
       base.after = heard.length
-        ? `${heard.length === 1 ? "One private call" : `${heard.length} private calls`} about "${s}": the reactions differ, and none of them is proof of demand (they're simulated customers).`
+        ? `${heard.length === 1 ? "One private call" : `${heard.length} private calls`} about "${s}": the reactions differ, and no single call is proof of demand.`
         : `The customer calls didn't get far enough to change much about "${s}".`;
       base.changes = heard.length ? ["Heard how different customers react, each in private", "Trying, paying and approving came apart"] : [];
       base.newUnknowns = [

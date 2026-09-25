@@ -51,6 +51,8 @@ describe("the Customer Trio", () => {
     const p = getPersona("end_user")!;
     expect(getPersona("economic_buyer")?.id).toBe("end_user");
     expect(p.panel).toBe(true);
+    expect(p.simulated).toBeFalsy();
+    expect(p.systemPrompt).not.toMatch(/simulated/i);
     expect(p.cast).toEqual(["mira", "asha", "rohan"]);
     expect(p.environment.arrival?.action).toBe("Join the calls");
     expect(personasForMode("venture").map((x) => x.id)).toContain("end_user");
@@ -83,6 +85,7 @@ describe("the Customer Trio", () => {
         expect(sent).toContain(`SECRET-${id.toUpperCase()}`);
         expect(call.system).toContain(trio[id].role);
         expect(call.system).toMatch(/PRIVATE 1:1 VIDEO CALL/);
+        expect(call.system).not.toMatch(/you are (explicitly )?a simulated/i);
         expect(call.system).toMatch(/Never mention, imagine or refer to other customers/);
         expect(res.messages?.every((m) => m.thread === id && m.speaker === id)).toBe(true);
       }

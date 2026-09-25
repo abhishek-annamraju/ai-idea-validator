@@ -262,7 +262,7 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
 
         {/* the three calls */}
         <div
-          className="mt-3 grid gap-3 lg:mt-5 lg:[grid-template-columns:var(--cols)]"
+          className="mt-3 grid items-start gap-3 lg:mt-5 lg:[grid-template-columns:var(--cols)]"
           style={{ ["--cols" as string]: CUSTOMER_IDS.map((id) => (id === focus ? "1.45fr" : "1fr")).join(" ") }}
         >
             {CUSTOMER_IDS.map((id) => (
@@ -450,112 +450,128 @@ function CallCard({
   const a = CUSTOMERS[id];
   const t = token(CAST_BY_ID[id].token);
   const face = faceFor(id, thread, state);
-  const spoken = thread;
   const lastTheirs = [...thread].reverse().find((m) => m.role === "persona" || m.role === "system");
-  const lastYours = [...thread].reverse().find((m) => m.role === "user");
-  const [showAll, setShowAll] = useState(false);
+  const [more, setMore] = useState(false);
   const scroll = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    scroll.current?.scrollTo({ top: scroll.current.scrollHeight });
-  }, [thread.length, showAll]);
+    scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: "smooth" });
+  }, [thread.length, state, focused]);
+  const identity = who?.role ? `${who.role}${who.situation ? ` · ${who.situation}` : ""}` : "";
+  // The portrait fades into the room at its edges, like someone framed on a video call.
+  const fade = "linear-gradient(to right, transparent 0%, black 16%, black 84%, transparent 100%)";
 
   return (
     <section
       aria-label={`Private call with ${a.name}`}
       className={`${focused ? "flex" : "hidden lg:flex"} min-w-0 flex-col overflow-hidden rounded-3xl border bg-charcoal-light shadow-lift transition-all duration-300 ${
-        focused ? "border-white/35" : "border-white/10 lg:opacity-80 lg:hover:opacity-100"
+        focused ? "border-white/30" : "border-white/10 lg:opacity-90 lg:hover:opacity-100"
       }`}
       style={focused ? { boxShadow: `0 0 0 2px ${t.base}, 0 20px 50px -20px rgba(0,0,0,0.6)` } : undefined}
     >
-      {/* the video */}
+      {/* the video: the person, framed in their own room */}
       <button
         onClick={onFocus}
         aria-label={focused ? `${a.name} is in focus` : `Talk to ${a.name}`}
-        className="relative block h-[46dvh] max-h-[500px] min-h-[280px] w-full overflow-hidden text-left lg:h-[48vh]"
+        className={`relative block w-full shrink-0 overflow-hidden text-left transition-[height] duration-300 ${focused ? "h-[260px] lg:h-[300px]" : "h-[220px]"}`}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={ROOMS[id]} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover blur-sm" />
+        <img src={ROOMS[id]} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover blur-md brightness-75" />
         {state !== "connecting" && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img key={face} src={buddySprite(id, face)} alt={`${a.name}, ${face}`} className="absolute inset-0 h-full w-full animate-risein object-cover object-[50%_20%]" />
+          // Centred by the flex box (the fade-in animates transform, so it can't also centre).
+          <div className="absolute inset-0 flex justify-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              key={face}
+              src={buddySprite(id, face)}
+              alt={`${a.name}, ${face}`}
+              className="h-full w-auto max-w-none animate-risein object-contain"
+              style={{ WebkitMaskImage: fade, maskImage: fade }}
+            />
+          </div>
         )}
         {state === "connecting" && (
-          <div className="absolute inset-0 grid place-items-center bg-charcoal/40">
-            <p className="flex items-center gap-2 rounded-full bg-charcoal/70 px-3 py-1.5 text-sm">
+          <div className="absolute inset-0 grid place-items-center">
+            <p className="flex items-center gap-2 rounded-full bg-charcoal/75 px-3 py-1.5 text-sm">
               <span aria-hidden className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" /> Calling {a.name}…
             </p>
           </div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-charcoal/85 via-transparent to-charcoal/30" />
-        {/* name tag, privacy and call state */}
+        <div className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-charcoal/60 to-transparent" />
         <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
-          <span className="min-w-0 rounded-xl bg-charcoal/70 px-2.5 py-1 backdrop-blur">
+          <span className="min-w-0 rounded-xl bg-charcoal/75 px-2.5 py-1 backdrop-blur">
             <span className="block truncate text-sm font-semibold leading-tight">
               {a.name} <span aria-hidden>{a.emoji}</span>
             </span>
-            <span className="block truncate text-[11px] leading-tight text-paper/70">
+            <span className="block truncate text-[11px] leading-tight text-paper/75">
               <span aria-label="private call">🔒</span> {a.archetype}
             </span>
           </span>
-          <span className="shrink-0 rounded-full bg-charcoal/60 px-2 py-0.5 backdrop-blur">
+          <span className="shrink-0 rounded-full bg-charcoal/70 px-2 py-0.5 backdrop-blur">
             <StatusDot state={state} />
           </span>
         </div>
-        {/* live captions: the moment */}
-        <div className="absolute inset-x-3 bottom-3 space-y-1.5" aria-live="polite">
-          {lastYours && focused && (
-            <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-indigo/85 px-3 py-1.5 text-xs text-paper">{lastYours.content}</p>
-          )}
-          {state === "thinking" ? (
-            <p className="w-fit rounded-2xl bg-paper/90 px-3 py-1.5 text-sm text-navy/60">
-              <span className="inline-flex gap-1">
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-navy/40" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-navy/40 [animation-delay:120ms]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-navy/40 [animation-delay:240ms]" />
-              </span>
-            </p>
-          ) : (
-            lastTheirs && (
-              <p
-                key={lastTheirs.id}
-                className={`w-fit max-w-[92%] animate-risein rounded-2xl rounded-bl-md bg-paper/95 px-3 py-2 text-ink shadow-card ${focused ? "text-sm" : "line-clamp-3 text-xs"}`}
-              >
-                <Inline text={lastTheirs.content} />
-              </p>
-            )
-          )}
-        </div>
+        {state === "speaking" && (
+          <span aria-hidden className="absolute bottom-3 left-3 flex h-6 items-end gap-0.5 rounded-full bg-charcoal/70 px-2 py-1">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className="w-1 animate-pulse rounded-full bg-[#4ADE80]" style={{ height: `${[8, 14, 10, 16][i]}px`, animationDelay: `${i * 120}ms` }} />
+            ))}
+          </span>
+        )}
       </button>
 
-      {/* who they are, and the call so far */}
-      <div className="flex flex-1 flex-col gap-2 p-3">
-        {who?.role && (
-          <p className="text-xs leading-snug text-paper/70">
-            <span className="font-semibold text-paper/90">Today: </span>
-            {who.role}
-            {focused && who.situation && <span className="text-paper/55"> · {who.situation}</span>}
-          </p>
-        )}
-        {spoken.length > 0 && (
+      {/* who they are, and the conversation (always on a solid surface, so it reads) */}
+      <div className="flex flex-1 flex-col gap-3 p-3.5">
+        {identity && (
           <div>
-            <button onClick={() => setShowAll((v) => !v)} aria-expanded={showAll} className="text-xs font-medium text-paper/60 hover:text-paper">
-              {showAll ? "Hide" : "Show"} this call&apos;s transcript ({spoken.length})
-            </button>
-            {showAll && (
-              <div ref={scroll} className="scroll-slim mt-2 max-h-56 space-y-1.5 overflow-y-auto pr-1 text-sm">
-                {spoken.map((m) => (
-                  <p key={m.id} className={m.role === "user" ? "text-paper/85" : m.role === "system" ? "text-xs italic text-paper/50" : "text-paper"}>
-                    <span className="font-semibold" style={{ color: m.role === "user" ? undefined : t.soft }}>
-                      {m.role === "user" ? "You" : m.role === "system" ? "" : a.name}
-                      {m.role !== "system" ? ": " : ""}
-                    </span>
-                    <Inline text={m.content} />
-                  </p>
-                ))}
-              </div>
+            <p className={`text-sm leading-snug text-paper/85 ${more ? "" : "line-clamp-2"}`}>
+              <span className="font-semibold text-paper">Today: </span>
+              {identity}
+            </p>
+            {identity.length > 110 && (
+              <button onClick={() => setMore((v) => !v)} className="text-xs font-medium text-paper/55 hover:text-paper">
+                {more ? "less" : "more"}
+              </button>
             )}
           </div>
         )}
+
+        {focused ? (
+          <div ref={scroll} className="scroll-slim h-64 space-y-2 overflow-y-auto rounded-2xl bg-black/25 p-3" aria-live="polite" aria-label={`Your call with ${a.name}`}>
+            {thread.length === 0 && state !== "thinking" && <p className="text-sm text-paper/50">Connecting…</p>}
+            {thread.map((m) =>
+              m.role === "system" ? (
+                <p key={m.id} className="text-center text-xs italic text-paper/50">
+                  {m.content}
+                </p>
+              ) : m.role === "user" ? (
+                <p key={m.id} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-indigo px-3 py-2 text-sm leading-snug text-paper">
+                  {m.content}
+                </p>
+              ) : (
+                <p key={m.id} className="w-fit max-w-[90%] animate-risein rounded-2xl rounded-bl-md bg-paper px-3 py-2 text-sm leading-snug text-ink">
+                  <Inline text={m.content} />
+                </p>
+              ),
+            )}
+            {state === "thinking" && thread.length > 0 && <Dots />}
+          </div>
+        ) : (
+          <div className="rounded-2xl bg-black/25 p-3" aria-live="polite">
+            {state === "thinking" ? (
+              <Dots />
+            ) : lastTheirs ? (
+              <p className="line-clamp-4 text-sm leading-snug text-paper/90">
+                <span className="font-semibold" style={{ color: t.soft }}>
+                  {a.name}:{" "}
+                </span>
+                <Inline text={lastTheirs.content} />
+              </p>
+            ) : (
+              <p className="text-sm text-paper/50">Connecting…</p>
+            )}
+          </div>
+        )}
+
         {focused ? (
           <div className="mt-auto flex gap-2 rounded-2xl border border-white/15 bg-white/5 p-1.5">
             <textarea
@@ -571,7 +587,7 @@ function CallCard({
               disabled={disabled}
               placeholder={`Say something to ${a.name}…`}
               aria-label={`Message to ${a.name}`}
-              className="min-w-0 flex-1 resize-none bg-transparent p-2 text-sm text-paper outline-none placeholder:text-paper/40"
+              className="min-w-0 flex-1 resize-none bg-transparent p-2 text-sm text-paper outline-none placeholder:text-paper/45"
             />
             <button onClick={onSend} disabled={disabled || !input.trim() || state !== "idle"} className="btn-primary !px-4 !py-2 text-sm">
               Talk
@@ -584,5 +600,17 @@ function CallCard({
         )}
       </div>
     </section>
+  );
+}
+
+function Dots() {
+  return (
+    <p className="w-fit rounded-2xl bg-paper/90 px-3 py-2" aria-label="thinking">
+      <span className="inline-flex gap-1">
+        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-navy/40" />
+        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-navy/40 [animation-delay:120ms]" />
+        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-navy/40 [animation-delay:240ms]" />
+      </span>
+    </p>
   );
 }
