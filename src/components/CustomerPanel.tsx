@@ -171,6 +171,19 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
   }
 
   const talked = (id: CustomerId) => messages.some((m) => m.thread === id && m.role === "user");
+  // What's new on a call you're not looking at (a reply to "ask all three", say).
+  const replies = (id: CustomerId) => messages.filter((m) => m.thread === id && m.role === "persona").length;
+  const [seen, setSeen] = useState<Partial<Record<CustomerId, number>>>({});
+  useEffect(() => {
+    setSeen((p) => ({ ...p, [focus]: messages.filter((m) => m.thread === focus && m.role === "persona").length }));
+  }, [focus, messages]);
+  // Everyone who's answered something you asked: their latest takes, side by side, on request.
+  const [comparing, setComparing] = useState(false);
+  const comparable = CUSTOMER_IDS.filter((id) => {
+    const own = messages.filter((m) => m.thread === id);
+    const u = own.map((m) => m.role).lastIndexOf("user");
+    return u >= 0 && own.slice(u + 1).some((m) => m.role === "persona");
+  });
   const anyTalked = CUSTOMER_IDS.some(talked);
   const anyBusy = CUSTOMER_IDS.some((id) => state[id] === "thinking" || state[id] === "speaking");
 
@@ -256,18 +269,33 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
           </div>
         )}
 
-        {/* phone: pick whose call is in front */}
-        <div role="tablist" aria-label="Your three calls" className="mt-4 grid grid-cols-3 gap-2 lg:hidden">
-          {CUSTOMER_IDS.map((id) => (
-            <SwitchChip key={id} id={id} state={state[id]} active={focus === id} onClick={() => setFocus(id)} messages={messages} />
-          ))}
+        {/* one tab per call: switch any time, each keeps its place */}
+        <div className="mx-auto mt-4 max-w-4xl">
+          <div role="tablist" aria-label="Your three calls" className="grid grid-cols-3 gap-2">
+            {CUSTOMER_IDS.map((id) => (
+              <SwitchChip
+                key={id}
+                id={id}
+                state={state[id]}
+                active={focus === id}
+                unread={focus !== id && replies(id) > (seen[id] ?? 0)}
+                onClick={() => setFocus(id)}
+                messages={messages}
+              />
+            ))}
+          </div>
+          {comparable.length >= 2 && (
+            <div className="mt-2 flex justify-end">
+              <button onClick={() => setComparing((v) => !v)} aria-expanded={comparing} className="text-xs font-medium text-paper/70 hover:text-paper">
+                {comparing ? "Hide the comparison" : "⚖️ Compare their answers"}
+              </button>
+            </div>
+          )}
+          {comparing && comparable.length >= 2 && <Compare ids={comparable} messages={messages} />}
         </div>
 
-        {/* the three calls */}
-        <div
-          className="mt-3 grid items-start gap-3 lg:mt-5 lg:[grid-template-columns:var(--cols)]"
-          style={{ ["--cols" as string]: CUSTOMER_IDS.map((id) => (id === focus ? "1.45fr" : "1fr")).join(" ") }}
-        >
+        {/* the call in front */}
+        <div className="mx-auto mt-3 max-w-4xl">
             {CUSTOMER_IDS.map((id) => (
               <CallCard
                 key={id}
@@ -287,7 +315,7 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
 
         {/* ask all three, privately */}
         {!applied && leaving === "no" && (
-          <div className="mt-4 rounded-2xl border border-white/15 bg-charcoal-light/90 p-3">
+          <div className="mx-auto mt-4 max-w-4xl rounded-2xl border border-white/15 bg-charcoal-light/90 p-3">
             <label htmlFor="ask-all" className="block px-1 text-xs text-paper/45">
               <span className="font-semibold uppercase tracking-wide text-paper/60">
                 <span aria-hidden>🔒</span> Ask all three, separately
@@ -328,7 +356,7 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
         )}
 
         {applied && leaving === "no" && (
-          <div className="card mt-4 animate-risein p-6 text-ink">
+          <div className="card mx-auto mt-4 max-w-4xl animate-risein p-6 text-ink">
             <p className="label-eyebrow">Your idea evolved</p>
             <h2 className="mt-1 font-display text-2xl font-semibold">Where to next?</h2>
             {rec && (
@@ -406,24 +434,84 @@ function StatusDot({ state }: { state: CallState }) {
   );
 }
 
-function SwitchChip({ id, state, active, onClick, messages }: { id: CustomerId; state: CallState; active: boolean; onClick: () => void; messages: ChatMessage[] }) {
+function SwitchChip({
+  id,
+  state,
+  active,
+  unread,
+  onClick,
+  messages,
+}: {
+  id: CustomerId;
+  state: CallState;
+  active: boolean;
+  unread: boolean;
+  onClick: () => void;
+  messages: ChatMessage[];
+}) {
   const c = CAST_BY_ID[id];
   const t = token(c.token);
   const face = faceFor(id, messages.filter((m) => m.thread === id), state);
+  const status = state === "idle" ? (active ? "talking with you" : "on hold") : state === "connecting" ? "connecting…" : state === "thinking" ? "thinking…" : "speaking";
   return (
     <button
       role="tab"
       aria-selected={active}
+      aria-label={`${c.name}, ${CUSTOMERS[id].archetype}${unread ? ", new reply" : ""}`}
       onClick={onClick}
-      className={`flex items-center gap-2 rounded-2xl border p-1.5 pr-2 text-left transition-colors ${active ? "border-white/40 bg-white/15" : "border-white/10 bg-white/5"}`}
+      className={`relative flex items-center gap-2 rounded-2xl border p-1.5 pr-2 text-left transition-colors sm:gap-3 sm:p-2 sm:pr-3 ${
+        active ? "border-white/40 bg-white/15" : "border-white/10 bg-white/5 hover:bg-white/10"
+      }`}
+      style={active ? { boxShadow: `inset 0 -3px 0 ${t.base}` } : undefined}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={buddySprite(id, face)} alt="" className="h-9 w-9 shrink-0 rounded-xl object-cover object-top" style={{ boxShadow: active ? `0 0 0 2px ${t.base}` : undefined }} />
+      <img src={buddySprite(id, face)} alt="" className="h-9 w-9 shrink-0 rounded-xl object-cover object-top sm:h-12 sm:w-12" style={{ boxShadow: active ? `0 0 0 2px ${t.base}` : undefined }} />
       <span className="min-w-0">
-        <span className="block truncate text-sm font-semibold">{c.name}</span>
-        <span className="block truncate text-[10px] text-paper/60">{state === "idle" ? (active ? "talking with you" : "on hold") : state === "connecting" ? "connecting" : state}</span>
+        <span className="block truncate text-sm font-semibold sm:text-base">
+          {c.name} <span aria-hidden className="hidden sm:inline">{CUSTOMERS[id].emoji}</span>
+        </span>
+        <span className="hidden truncate text-xs text-paper/65 sm:block">{CUSTOMERS[id].archetype}</span>
+        <span className="flex items-center gap-1 truncate text-[10px] text-paper/60 sm:text-[11px]">
+          <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${state === "idle" ? "bg-[#4ADE80]/70" : state === "speaking" ? "animate-pulse bg-[#4ADE80]" : "animate-pulse bg-amber"}`} />
+          {status}
+        </span>
       </span>
+      {unread && (
+        <span className="absolute -right-1 -top-1 rounded-full bg-coral px-1.5 py-0.5 text-[10px] font-semibold text-paper shadow-card" aria-hidden>
+          new
+        </span>
+      )}
     </button>
+  );
+}
+
+/** Their latest answers to what you asked, side by side (each still from their own private call). */
+function Compare({ ids, messages }: { ids: CustomerId[]; messages: ChatMessage[] }) {
+  return (
+    <div className="mt-2 grid animate-risein gap-2 sm:grid-cols-3">
+      {ids.map((id) => {
+        const own = messages.filter((m) => m.thread === id);
+        const u = own.map((m) => m.role).lastIndexOf("user");
+        const asked = own[u];
+        const said = own.slice(u + 1).filter((m) => m.role === "persona");
+        const t = token(CAST_BY_ID[id].token);
+        return (
+          <div key={id} className="rounded-2xl border border-white/15 bg-charcoal-light/90 p-3 text-sm">
+            <p className="font-semibold" style={{ color: t.soft }}>
+              {CUSTOMERS[id].name} <span className="text-xs font-normal text-paper/55">· {CUSTOMERS[id].archetype}</span>
+            </p>
+            <p className="mt-1 text-xs text-paper/55">You asked: &ldquo;{asked?.content}&rdquo;</p>
+            <div className="mt-1.5 space-y-1 text-paper/90">
+              {said.map((m) => (
+                <p key={m.id}>
+                  <Inline text={m.content} />
+                </p>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -473,7 +561,7 @@ function CallCard({
   return (
     <section
       aria-label={`Private call with ${a.name}`}
-      className={`${focused ? "flex" : "hidden lg:flex"} relative min-w-0 flex-col overflow-hidden rounded-3xl border shadow-lift transition-all duration-300 ${
+      className={`${focused ? "flex" : "hidden"} relative min-w-0 flex-col overflow-hidden rounded-3xl border shadow-lift transition-all duration-300 ${
         focused ? "border-white/30" : "border-white/10"
       }`}
       style={focused ? { boxShadow: `0 0 0 2px ${t.base}, 0 20px 50px -20px rgba(0,0,0,0.6)` } : undefined}
@@ -493,7 +581,7 @@ function CallCard({
 
         {/* the stage: what you said, their answer in a bubble, and them */}
         <button onClick={onFocus} aria-label={focused ? `${a.name} is in focus` : `Talk to ${a.name}`} className="mt-2 flex flex-1 flex-col items-center justify-end text-left">
-          <div className={`flex w-full flex-col items-center gap-2 ${focused ? "min-h-[150px]" : "min-h-[110px]"} justify-end pb-3`}>
+          <div className={`mx-auto flex w-full max-w-2xl flex-col items-center gap-2 ${focused ? "min-h-[150px]" : "min-h-[110px]"} justify-end pb-3`}>
             {lastUser && focused && (
               <div className="flex w-full justify-end">
                 <YouBubble text={lastUser.content} dim={exchange.length > 0} />
@@ -506,7 +594,7 @@ function CallCard({
           </div>
           <figure className="relative flex flex-col items-center">
             <div
-              className={`relative overflow-hidden rounded-2xl shadow-lift transition-transform duration-300 ${focused ? "h-[230px] lg:h-[250px]" : "h-[170px]"} aspect-[3/4] ${
+              className={`relative overflow-hidden rounded-2xl shadow-lift transition-transform duration-300 h-[240px] sm:h-[300px] lg:h-[330px] aspect-[3/4] ${
                 state === "speaking" ? "-translate-y-1 scale-[1.03]" : ""
               }`}
               style={{ boxShadow: `0 0 0 ${state === "speaking" || focused ? 3 : 1}px ${state === "speaking" || focused ? t.base : "rgba(255,255,255,0.25)"}, 0 14px 30px -12px rgba(0,0,0,0.6)` }}
