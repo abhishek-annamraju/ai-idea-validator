@@ -1,6 +1,6 @@
 import { EvidencePill, Legend } from "@/components/atoms";
 import { computeConfidence } from "@/lib/evidenceEngine";
-import { DIMENSIONS, type Idea } from "@/lib/types";
+import { DIMENSIONS, type DimensionKey, type Idea } from "@/lib/types";
 import { token } from "@/lib/palette";
 
 /**
@@ -8,7 +8,7 @@ import { token } from "@/lib/palette";
  * It shows qualitative states per dimension and an Evidence Confidence metric
  * that is explicitly distinguished from probability of business success.
  */
-export function ConfidenceMap({ idea }: { idea: Idea }) {
+export function ConfidenceMap({ idea, onPick }: { idea: Idea; onPick?: (key: DimensionKey) => void }) {
   const conf = computeConfidence(idea);
 
   return (
@@ -45,12 +45,13 @@ export function ConfidenceMap({ idea }: { idea: Idea }) {
         <span className="chip bg-stone text-navy/70">? {conf.unknownCount} unknowns</span>
       </div>
 
-      <div className="mt-5 space-y-2.5">
+      {onPick && <p className="mt-4 text-xs text-navy/50">Tap a part to see the evidence behind it.</p>}
+      <div className={`${onPick ? "mt-2 space-y-0.5" : "mt-5 space-y-2.5"}`}>
         {DIMENSIONS.map((d) => {
           const rec = idea.dimensions[d.key];
           const t = token(d.token);
-          return (
-            <div key={d.key} className="flex items-center gap-3">
+          const row = (
+            <>
               <span
                 aria-hidden
                 className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -63,6 +64,24 @@ export function ConfidenceMap({ idea }: { idea: Idea }) {
                 )}
               </div>
               <EvidencePill state={rec.state} count={rec.evidenceCount} />
+            </>
+          );
+          return onPick ? (
+            <button
+              key={d.key}
+              type="button"
+              onClick={() => onPick(d.key)}
+              title={`See the evidence for ${d.label}`}
+              className="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-warmbg focus-visible:bg-warmbg"
+            >
+              {row}
+              <span aria-hidden className="text-navy/30 transition-transform group-hover:translate-x-0.5 group-hover:text-navy/60">
+                →
+              </span>
+            </button>
+          ) : (
+            <div key={d.key} className="flex items-center gap-3">
+              {row}
             </div>
           );
         })}

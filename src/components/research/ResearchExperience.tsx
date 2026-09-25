@@ -749,14 +749,25 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
   const params = useSearchParams();
   const focusId = params.get("f") ?? undefined;
   const [full, setFull] = useState(false);
+  const [tab, setTab] = useState<InvestigationTab>(RESEARCH_TEAM[0].id);
   const top = useMemo(() => (session.topAnnounced || session.status === "complete" ? topFindings(session) : []), [session]);
   const p = progress(session);
   const complete = session.status === "complete";
+  /** Open the full investigation (on a tab) and take you to it. */
+  const showFindings = (on?: InvestigationTab) => {
+    if (on) setTab(on);
+    setFull(true);
+    setTimeout(() => document.getElementById("investigation")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" }), 80);
+  };
 
-  // A notification opens straight into its discovery.
+  // A notification opens straight into its discovery (on its researcher's tab).
   useEffect(() => {
     if (!focusId) return;
-    if (!top.some((f) => f.id === focusId)) setFull(true);
+    const f = session.findings.find((x) => x.id === focusId);
+    if (f && !top.some((x) => x.id === focusId)) {
+      setTab(f.researcherId);
+      setFull(true);
+    }
     const t = setTimeout(() => document.getElementById(`finding-${focusId}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -841,6 +852,16 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
         )}
       </section>
 
+      {/* The conclusion first, once they're done */}
+      {complete && session.synthesis && (
+        <Summary
+          idea={idea}
+          session={session}
+          onFindings={() => showFindings()}
+          onTalk={() => (document.querySelector('[aria-label="Message to the Research Triplets"]') as HTMLTextAreaElement | null)?.focus()}
+        />
+      )}
+
       {/* Step 0: the signal scan, together */}
       <section
         id="signal-scan"
@@ -904,79 +925,19 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
         )}
       </section>
 
-      {/* Each researcher's desk */}
-      <section aria-label="What each researcher is finding" className="grid gap-4 lg:grid-cols-3">
-        {RESEARCH_TEAM.map((r) => (
-          <Desk key={r.id} id={r.id} session={session} focusId={focusId} />
-        ))}
-      </section>
-
-      {/* When they connect each other's findings */}
-      {session.moments.length > 0 && (
-        <section aria-label="The team talking it through" className="card bg-paper/90 p-5 backdrop-blur">
-          <p className="label-eyebrow">🧵 At the board</p>
-          <div className="mt-3 space-y-4">
-            {session.moments.slice(-2).map((mo) => (
-              <div key={mo.id} className="space-y-2">
-                {mo.lines.map((l, i) => (
-                  <MeetingLine key={i} line={{ id: `${mo.id}-${i}`, speaker: l.researcherId, text: l.text, emotion: l.emotion, createdAt: mo.createdAt }} />
-                ))}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Rabbit holes: your call */}
-      {session.rabbitHoles.length > 0 && (
-        <section id="rabbit-holes" aria-label="Rabbit holes" className="scroll-mt-20 space-y-3">
-          {session.rabbitHoles.map((rh) => {
-            const t = researcherColor(rh.researcherId);
-            return (
-              <div key={rh.id} className="rounded-2xl border-2 border-dashed bg-paper/90 p-4 shadow-card backdrop-blur" style={{ borderColor: `${t.base}66` }}>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-navy/60">
-                  🕳️ Rabbit hole {rh.recommended && rh.status === "open" && <span className="ml-1 normal-case text-indigo">· the team thinks it&apos;s worth it</span>}
-                </p>
-                <p className="mt-1 font-display text-lg font-semibold text-ink">{rh.title}</p>
-                <p className="mt-1 text-sm text-navy/70">
-                  <span className="font-semibold" style={{ color: t.ink }}>
-                    {RESEARCHER_BY_ID[rh.researcherId].name}:
-                  </span>{" "}
-                  {rh.why}
-                </p>
-                {rh.status === "open" || rh.status === "later" ? (
-                  <div className="mt-3 flex gap-2">
-                    <button onClick={() => set((s) => investigateRabbitHole(s, rh.id))} className="btn-primary !py-1.5 text-sm">
-                      Investigate
-                    </button>
-                    {rh.status === "open" && (
-                      <button onClick={() => set((s) => postponeRabbitHole(s, rh.id))} className="btn-ghost !py-1.5 text-sm">
-                        Later
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <p className="mt-2 text-xs font-medium text-navy/60">
-                    {rh.status === "investigating" ? "🔎 Investigating now…" : "✓ Investigated — see the findings"}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </section>
-      )}
-
-      {/* The top 6 */}
+      {/* The top 6, straight after the scan */}
       <section id="top" aria-label="Top findings" className="scroll-mt-20">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-          <div>
+          <div className="rounded-2xl bg-paper/80 px-4 py-2 shadow-card backdrop-blur">
             <p className="label-eyebrow">🗂️ Top findings</p>
             <h2 className="font-display text-2xl font-semibold text-ink">{top.length ? "The six things that matter most so far" : "Coming together…"}</h2>
           </div>
-          {top.length > 0 && <p className="text-xs text-navy/55">Ranked by how much they change what you know, not by who found them.</p>}
+          <button onClick={() => (full ? setFull(false) : showFindings())} aria-expanded={full} className="btn-ghost !py-1.5 text-sm">
+            {full ? "Hide the full investigation" : `🔍 Explore the full investigation (${session.findings.length})`}
+          </button>
         </div>
         {top.length ? (
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {top.map((f, i) => (
               <FindingCard key={f.id} f={f} session={session} rank={i + 1} highlight={f.id === focusId} />
             ))}
@@ -986,23 +947,40 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
             The top findings appear once the team has enough to say — {meaningfulFindings(session).length} of 6 so far. You don&apos;t need to wait here: they&apos;ll text you.
           </p>
         )}
-        <button onClick={() => setFull((v) => !v)} aria-expanded={full} className="btn-ghost mt-4 w-full justify-center sm:w-auto">
-          {full ? "Hide the full investigation" : `🔍 Explore the full investigation (${session.findings.length} findings)`}
-        </button>
+        {top.length > 0 && <p className="mt-2 text-xs text-navy/55">Ranked by how much they change what you know, not by who found them.</p>}
       </section>
 
-      {full && <FullInvestigation session={session} focusId={focusId} />}
+      {full && <FullInvestigation session={session} focusId={focusId} tab={tab} onTab={setTab} onClose={() => setFull(false)} />}
 
-      {session.problemBrief && <ProblemBriefCard brief={session.problemBrief} session={session} />}
-
-      {complete && session.synthesis && (
-        <Summary
-          idea={idea}
-          session={session}
-          onTalk={() => (document.querySelector('[aria-label="Message to the Research Triplets"]') as HTMLTextAreaElement | null)?.focus()}
-        />
+      {/* Your call: rabbit holes, next to the team connecting the dots */}
+      {(session.rabbitHoles.length > 0 || session.moments.length > 0) && (
+        <div className={`grid gap-4 ${session.rabbitHoles.length > 0 && session.moments.length > 0 ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}>
+          {session.rabbitHoles.length > 0 && <RabbitHoles session={session} set={set} />}
+          {session.moments.length > 0 && (
+            <section aria-label="The team talking it through" className="card flex flex-col bg-paper/90 backdrop-blur">
+              <p className="label-eyebrow px-5 pt-4">🧵 At the board</p>
+              <div className="scroll-slim mt-2 max-h-[26rem] flex-1 space-y-4 overflow-y-auto px-5 pb-4">
+                {session.moments.slice(-3).map((mo) => (
+                  <div key={mo.id} className="space-y-2">
+                    {mo.lines.map((l, i) => (
+                      <MeetingLine key={i} line={{ id: `${mo.id}-${i}`, speaker: l.researcherId, text: l.text, emotion: l.emotion, createdAt: mo.createdAt }} />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
       )}
 
+      {/* Each researcher's desk, side by side, each scrolling on its own */}
+      <section aria-label="What each researcher is finding" className="grid gap-4 lg:grid-cols-3">
+        {RESEARCH_TEAM.map((r) => (
+          <Desk key={r.id} id={r.id} session={session} focusId={focusId} onOpen={() => showFindings(r.id)} />
+        ))}
+      </section>
+
+      {session.problemBrief && <ProblemBriefCard brief={session.problemBrief} session={session} />}
     </div>
   );
 }
@@ -1021,19 +999,73 @@ function sourceLabel(url: string): string {
   }
 }
 
-function Desk({ id, session, focusId }: { id: ResearcherId; session: ResearchSession; focusId?: string }) {
+/** The rabbit holes, as a compact set of tiles: open ones first, decided ones quieter. */
+function RabbitHoles({ session, set }: { session: ResearchSession; set: (change: (s: ResearchSession) => ResearchSession) => void }) {
+  const rank = (st: string) => (st === "open" ? 0 : st === "later" ? 1 : st === "investigating" ? 2 : 3);
+  const holes = [...session.rabbitHoles].sort((a, b) => rank(a.status) - rank(b.status));
+  const open = holes.filter((h) => h.status === "open" || h.status === "later").length;
+  return (
+    <section id="rabbit-holes" aria-label="Rabbit holes" className="card scroll-mt-20 flex flex-col bg-paper/90 backdrop-blur">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-4">
+        <p className="label-eyebrow">🕳️ Rabbit holes · your call</p>
+        <p className="text-xs text-navy/55">{open ? `${open} waiting on you` : "All decided"}</p>
+      </div>
+      <div className="scroll-slim mt-2 grid max-h-[26rem] flex-1 gap-2 overflow-y-auto px-4 pb-4 sm:grid-cols-2">
+        {holes.map((rh) => {
+          const t = researcherColor(rh.researcherId);
+          const decided = rh.status === "investigating" || rh.status === "done";
+          return (
+            <div
+              key={rh.id}
+              className={`flex flex-col rounded-xl border-2 border-dashed p-3 ${decided ? "bg-warmbg/40 opacity-75" : "bg-paper"}`}
+              style={{ borderColor: `${t.base}55` }}
+            >
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: t.ink }}>
+                <ResearcherAvatar id={rh.researcherId} size={18} />
+                {RESEARCHER_BY_ID[rh.researcherId].name}
+                {rh.recommended && rh.status === "open" && <span className="font-medium text-indigo">· worth it, they think</span>}
+              </p>
+              <p className="mt-1 line-clamp-2 font-display text-[15px] font-semibold leading-snug text-ink" title={rh.title}>
+                {rh.title}
+              </p>
+              <p className="mt-1 line-clamp-3 flex-1 text-xs leading-relaxed text-navy/65" title={rh.why}>
+                {rh.why}
+              </p>
+              {rh.status === "open" || rh.status === "later" ? (
+                <div className="mt-2 flex gap-1.5">
+                  <button onClick={() => set((s) => investigateRabbitHole(s, rh.id))} className="btn-primary !px-3 !py-1 text-xs">
+                    Investigate
+                  </button>
+                  {rh.status === "open" ? (
+                    <button onClick={() => set((s) => postponeRabbitHole(s, rh.id))} className="btn-ghost !px-3 !py-1 text-xs">
+                      Later
+                    </button>
+                  ) : (
+                    <span className="self-center text-[11px] text-navy/50">set aside for later</span>
+                  )}
+                </div>
+              ) : (
+                <p className="mt-2 text-[11px] font-medium text-navy/60">{rh.status === "investigating" ? "🔎 Investigating now…" : "✓ Investigated — see the findings"}</p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Desk({ id, session, focusId, onOpen }: { id: ResearcherId; session: ResearchSession; focusId?: string; onOpen: () => void }) {
   const r = RESEARCHER_BY_ID[id];
   const t = researcherColor(id);
   const status = domainStatus(session, id);
   const mine = session.findings.filter((f) => f.researcherId === id).reverse();
   const leftOut = session.missions.filter((m) => m.researcherIds[0] === id && m.skippedBecause === "You asked us to leave this out.");
-  const [more, setMore] = useState(false);
-  const shown = more ? mine : mine.slice(0, 3);
   return (
     <div className="card flex flex-col overflow-hidden bg-paper/90 backdrop-blur">
       <div className="flex items-center gap-3 border-b px-4 py-3" style={{ backgroundColor: `${t.soft}`, borderColor: `${t.base}33` }}>
         <ResearcherAvatar id={id} size={44} working={status.active} />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="font-semibold leading-tight" style={{ color: t.ink }}>
             {r.name} <span className="text-xs font-normal text-navy/60">· {r.title}</span>
           </p>
@@ -1041,18 +1073,14 @@ function Desk({ id, session, focusId }: { id: ResearcherId; session: ResearchSes
             {status.headline}
           </p>
         </div>
+        {mine.length > 0 && <span className="chip shrink-0 bg-paper/80 text-navy/70">{mine.length}</span>}
       </div>
-      <div className="flex-1 space-y-2 p-3">
+      <div className="scroll-slim max-h-[24rem] flex-1 space-y-2 overflow-y-auto p-3">
         {status.lines[0] && mine.length > 1 && <p className="px-1 text-xs font-medium text-navy/60">{status.lines[0]}</p>}
-        {shown.length ? (
-          shown.map((f) => <FindingCard key={f.id} f={f} session={session} compact highlight={f.id === focusId} />)
+        {mine.length ? (
+          mine.map((f) => <FindingCard key={f.id} f={f} session={session} compact highlight={f.id === focusId} />)
         ) : (
           <p className="px-1 py-4 text-center text-sm italic text-navy/45">Nothing pinned yet.</p>
-        )}
-        {mine.length > 3 && (
-          <button onClick={() => setMore((v) => !v)} className="btn-quiet w-full justify-center !py-1 text-xs">
-            {more ? "Show fewer" : `+${mine.length - 3} more`}
-          </button>
         )}
         {leftOut.length > 0 && (
           <p className="px-1 text-xs text-navy/50">
@@ -1060,89 +1088,144 @@ function Desk({ id, session, focusId }: { id: ResearcherId; session: ResearchSes
           </p>
         )}
       </div>
+      {mine.length > 0 && (
+        <button onClick={onOpen} className="border-t border-stone/60 px-4 py-2 text-left text-xs font-medium text-indigo hover:bg-warmbg/60">
+          Sources &amp; detail for {r.name}&apos;s findings →
+        </button>
+      )}
     </div>
   );
 }
 
-function FullInvestigation({ session, focusId }: { session: ResearchSession; focusId?: string }) {
+type InvestigationTab = ResearcherId | "open" | "sources" | "trail" | "discarded";
+
+/** Everything they found, one tab at a time, in a box that scrolls on its own. */
+function FullInvestigation({
+  session,
+  focusId,
+  tab,
+  onTab,
+  onClose,
+}: {
+  session: ResearchSession;
+  focusId?: string;
+  tab: InvestigationTab;
+  onTab: (t: InvestigationTab) => void;
+  onClose: () => void;
+}) {
   const unknowns = session.findings.filter((f) => f.kind === "unknown");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // A finding you were sent to keeps its place; otherwise a new tab starts at the top.
+    if (!focusId) box.current?.scrollTo({ top: 0 });
+  }, [tab, focusId]);
+  const tabs: { id: InvestigationTab; label: string; n?: number }[] = [
+    ...RESEARCH_TEAM.map((r) => ({ id: r.id as InvestigationTab, label: r.name, n: session.findings.filter((f) => f.researcherId === r.id).length })),
+    { id: "open", label: "Conflicts & unknowns", n: session.contradictions.length + unknowns.length },
+    { id: "sources", label: "Sources", n: session.sources.length },
+    { id: "trail", label: "Research trail", n: session.missions.length },
+    ...(session.discarded.length ? [{ id: "discarded" as InvestigationTab, label: "Discarded", n: session.discarded.length }] : []),
+  ];
+  const researcher = RESEARCH_TEAM.find((r) => r.id === tab);
+  const mine = researcher ? session.findings.filter((f) => f.researcherId === researcher.id) : [];
   return (
-    <section aria-label="The full investigation" className="card space-y-6 bg-paper/95 p-5 backdrop-blur sm:p-6">
-      <div>
-        <p className="label-eyebrow">🔍 The full investigation</p>
-        <p className="text-sm text-navy/65">Everything the team found, where it came from, and what they set aside.</p>
+    <section id="investigation" aria-label="The full investigation" className="card scroll-mt-4 bg-paper/95 backdrop-blur">
+      <div className="flex flex-wrap items-start justify-between gap-2 px-5 pt-5 sm:px-6">
+        <div>
+          <p className="label-eyebrow">🔍 The full investigation</p>
+          <p className="text-sm text-navy/65">Everything the team found, where it came from, and what they set aside.</p>
+        </div>
+        <button onClick={onClose} className="btn-quiet !py-1 text-xs">
+          Close ✕
+        </button>
       </div>
-
-      {RESEARCH_TEAM.map((r) => {
-        const mine = session.findings.filter((f) => f.researcherId === r.id);
-        if (!mine.length) return null;
-        return (
-          <div key={r.id}>
-            <p className="mb-2 flex items-center gap-2 font-semibold text-ink">
-              <ResearcherAvatar id={r.id} size={26} /> {r.name} · {r.title} <span className="text-sm font-normal text-navy/50">({mine.length})</span>
-            </p>
-            <div className="grid gap-2 md:grid-cols-2">
-              {mine.map((f) => (
-                <FindingCard key={f.id} f={f} session={session} highlight={f.id === focusId} />
-              ))}
-            </div>
-          </div>
-        );
-      })}
-
-      {session.contradictions.length > 0 && (
-        <Block title="⚖️ Where the evidence conflicts">
-          {session.contradictions.map((c) => (
-            <li key={c.id}>{c.summary}</li>
-          ))}
-        </Block>
-      )}
-      {unknowns.length > 0 && (
-        <Block title="❓ Still unknown">
-          {unknowns.map((f) => (
-            <li key={f.id}>{f.statement}</li>
-          ))}
-        </Block>
-      )}
-      <Block title={`🔗 Sources (${session.sources.length})`}>
-        {session.sources.length ? (
-          session.sources.map((s) => (
-            <li key={s.id} className="truncate">
-              {s.url ? (
-                <a href={s.url} target="_blank" rel="noreferrer noopener" className="text-teal hover:underline">
-                  {s.title}
-                </a>
-              ) : (
-                s.title
-              )}
-            </li>
-          ))
-        ) : (
-          <li className="italic text-navy/55">No external sources yet{session.webResearch ? "." : " — live web research is off."}</li>
-        )}
-      </Block>
-      <Block title="🧭 Research trail">
-        {session.missions.map((m) => (
-          <li key={m.id} className="flex flex-wrap items-baseline gap-x-2">
-            <span aria-hidden>{m.status === "done" ? "✓" : m.status === "running" ? "…" : m.status === "skipped" ? "⤼" : "○"}</span>
-            <span className="font-medium text-ink">{m.title}</span>
-            <span className="text-navy/55">
-              — {m.researcherIds.map((id) => RESEARCHER_BY_ID[id].name).join(", ")} · {m.why}
-              {m.skippedBecause ? ` (${m.skippedBecause})` : ""}
-            </span>
-            {m.queries?.length ? <span className="w-full pl-5 text-xs text-navy/45">Searched: {m.queries.join(" · ")}</span> : null}
-          </li>
+      <div role="tablist" aria-label="Parts of the investigation" className="scroll-slim mt-3 flex gap-1 overflow-x-auto border-b border-stone/60 px-4 sm:px-5">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => onTab(t.id)}
+            className={`-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+              tab === t.id ? "border-ink text-ink" : "border-transparent text-navy/55 hover:text-ink"
+            }`}
+          >
+            {RESEARCH_TEAM.some((r) => r.id === t.id) && <ResearcherAvatar id={t.id as ResearcherId} size={20} />}
+            {t.label}
+            {typeof t.n === "number" && <span className="text-xs font-normal text-navy/45">{t.n}</span>}
+          </button>
         ))}
-      </Block>
-      {session.discarded.length > 0 && (
-        <Block title="🗑️ Discarded leads">
-          {session.discarded.map((d, i) => (
-            <li key={i}>
-              <span className="text-navy/80">{d.statement}</span> <span className="text-xs text-navy/50">— {RESEARCHER_BY_ID[d.researcherId].name}: {d.reason}</span>
-            </li>
+      </div>
+      <div ref={box} role="tabpanel" className="scroll-slim max-h-[65dvh] overflow-y-auto p-4 sm:p-5">
+        {researcher &&
+          (mine.length ? (
+            <>
+              <p className="mb-2 text-sm text-navy/60">
+                {researcher.name} · {researcher.title}
+              </p>
+              <div className="grid gap-2 md:grid-cols-2">
+                {mine.map((f) => (
+                  <FindingCard key={f.id} f={f} session={session} highlight={f.id === focusId} />
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="py-6 text-center text-sm italic text-navy/50">Nothing from {researcher.name} yet.</p>
           ))}
-        </Block>
-      )}
+        {tab === "open" && (
+          <div className="grid gap-5 md:grid-cols-2">
+            <Block title="⚖️ Where the evidence conflicts">
+              {session.contradictions.length ? session.contradictions.map((c) => <li key={c.id}>{c.summary}</li>) : <li className="italic text-navy/55">No conflicts so far.</li>}
+            </Block>
+            <Block title="❓ Still unknown">
+              {unknowns.length ? unknowns.map((f) => <li key={f.id}>{f.statement}</li>) : <li className="italic text-navy/55">Nothing flagged as unknown.</li>}
+            </Block>
+          </div>
+        )}
+        {tab === "sources" && (
+          <Block title={`🔗 Sources (${session.sources.length})`}>
+            {session.sources.length ? (
+              session.sources.map((s) => (
+                <li key={s.id} className="truncate">
+                  {s.url ? (
+                    <a href={s.url} target="_blank" rel="noreferrer noopener" className="text-teal hover:underline">
+                      {s.title}
+                    </a>
+                  ) : (
+                    s.title
+                  )}
+                </li>
+              ))
+            ) : (
+              <li className="italic text-navy/55">No external sources yet{session.webResearch ? "." : " — live web research is off."}</li>
+            )}
+          </Block>
+        )}
+        {tab === "trail" && (
+          <Block title="🧭 Research trail">
+            {session.missions.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-baseline gap-x-2">
+                <span aria-hidden>{m.status === "done" ? "✓" : m.status === "running" ? "…" : m.status === "skipped" ? "⤼" : "○"}</span>
+                <span className="font-medium text-ink">{m.title}</span>
+                <span className="text-navy/55">
+                  — {m.researcherIds.map((id) => RESEARCHER_BY_ID[id].name).join(", ")} · {m.why}
+                  {m.skippedBecause ? ` (${m.skippedBecause})` : ""}
+                </span>
+                {m.queries?.length ? <span className="w-full pl-5 text-xs text-navy/45">Searched: {m.queries.join(" · ")}</span> : null}
+              </li>
+            ))}
+          </Block>
+        )}
+        {tab === "discarded" && (
+          <Block title="🗑️ Discarded leads">
+            {session.discarded.map((d, i) => (
+              <li key={i}>
+                <span className="text-navy/80">{d.statement}</span> <span className="text-xs text-navy/50">— {RESEARCHER_BY_ID[d.researcherId].name}: {d.reason}</span>
+              </li>
+            ))}
+          </Block>
+        )}
+      </div>
     </section>
   );
 }
@@ -1159,19 +1242,26 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
 function Summary({
   idea,
   session,
+  onFindings,
   onTalk,
 }: {
   idea: Idea;
   session: ResearchSession;
+  onFindings: () => void;
   onTalk: () => void;
 }) {
   const syn = session.synthesis!;
   return (
     <section id="summary" aria-label="What the investigation found" className="scroll-mt-20 overflow-hidden rounded-3xl bg-gradient-to-br from-indigo via-indigo-deep to-[#2E2785] p-6 text-paper shadow-lift">
       <p className="text-[11px] font-bold uppercase tracking-wider text-paper/70">Investigation complete</p>
-      <h2 className="mt-1 font-display text-2xl font-semibold">
-        {meaningfulFindings(session).length} meaningful findings{session.webResearch ? ` from ${session.sources.length} sources` : ""}.
-      </h2>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-2xl font-semibold">
+          {meaningfulFindings(session).length} meaningful findings{session.webResearch ? ` from ${session.sources.length} sources` : ""}.
+        </h2>
+        <button onClick={onFindings} className="btn !py-1.5 bg-paper text-sm font-semibold text-indigo-deep hover:bg-warmbg">
+          🗂️ Open findings
+        </button>
+      </div>
       <div className="mt-4 grid gap-4 md:grid-cols-3">
         <SummaryList title="What changed" items={syn.whatChanged} empty="Nothing moved much yet." />
         <SummaryList title="What contradicts the idea" items={syn.contradictsIdea} empty="Nothing contradicts it yet — that isn't the same as support." />

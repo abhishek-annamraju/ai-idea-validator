@@ -20,7 +20,7 @@ import { useIdea } from "@/lib/store";
 import { setUsageTag } from "@/lib/usageTags";
 import { observatoryUnlocked } from "@/lib/observatory";
 import { buddySprite } from "@/lib/buddies";
-import type { Idea } from "@/lib/types";
+import type { DimensionKey, Idea } from "@/lib/types";
 import { useHydrated } from "@/lib/useHydrated";
 
 type Tab = "map" | "knowledge" | "journey";
@@ -30,6 +30,12 @@ export default function ObservatoryPage() {
   const hydrated = useHydrated();
   const idea = useIdea(params.id);
   const [tab, setTab] = useState<Tab>("map");
+  // "What I know so far": tapping a part opens the ledger on its evidence.
+  const [dim, setDim] = useState<DimensionKey | null>(null);
+  const pickDimension = (k: DimensionKey) => {
+    setDim(k);
+    requestAnimationFrame(() => document.getElementById("ledger")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
   // Phone texts and Nex's suggestions here count towards this idea (see /admin).
   const headline = idea?.structure.headline;
   useEffect(() => {
@@ -159,8 +165,8 @@ export default function ObservatoryPage() {
             )}
             {tab === "knowledge" && (
               <div className="space-y-6">
-                <ConfidenceMap idea={idea} />
-                <EvidenceLedger idea={idea} />
+                <ConfidenceMap idea={idea} onPick={pickDimension} />
+                <EvidenceLedger idea={idea} dimension={dim} onDimension={setDim} />
                 <OpenQuestions idea={idea} />
               </div>
             )}
