@@ -232,7 +232,7 @@ function buddyOpen(idea: IdeaSnapshot): ChatMessage[] {
     [
       { speaker: "kai", emotion: "wave", text: `Okay, we're here. I brought food 🍲 — and I've been chewing on your "${s}" thing the whole way over.` },
       { speaker: "kai", emotion: "sideeye", text: "Verdict so far: suspicious, but hungry to hear more. 🤨" },
-      { speaker: "maya", emotion: "dreamy", text: "Ignore him 💐 I like the core of it. I just want to know who needs this *badly* — tell us how you landed on it." },
+      { speaker: "maya", emotion: "dreamy", text: "Ignore him 💐 I like the core of it. I just want to know how it would actually work under the hood. Tell us how you landed on it." },
     ],
     [
       { speaker: "maya", emotion: "wave", text: "Hiii 👋 flowers for you, questions for later." },
@@ -258,12 +258,13 @@ function buddyReply(idea: IdeaSnapshot, messages: ChatMessage[]): ChatMessage[] 
   const unknown = idea.openUnknowns[turn % Math.max(1, idea.openUnknowns.length)];
 
   // Three friends talking: sometimes one of them answers, sometimes both, in any
-  // order. Kai is the gut check; Maya is the bullshit detector.
+  // order. Kai checks how real people would behave; Maya checks whether it can
+  // actually work, technically and logically.
   const beats: Line[][] = [
-    // Kai's gut check, Maya balances it
+    // Kai: what do people do today instead? Maya: the technical hard part
     [
-      { speaker: "kai", emotion: "annoyed", text: "Okay… but who's actually paying for this? Because \"people will love it\" isn't a business model. 😏" },
-      { speaker: "maya", emotion: "grin", text: "Rude. But fair. The problem's real though, and that's the hard part ✨" },
+      { speaker: "kai", emotion: "sideeye", text: "Hmm, but would people actually do that? Whatever they do right now instead is what you're really up against. 😏" },
+      { speaker: "maya", emotion: "nerd", text: "And technically, yes, it's buildable. But you're making a few assumptions about the data, and that's the part I'd want to see. 🤔" },
     ],
     // Maya flags an assumption, Kai gloats, Maya corrects him
     [
@@ -272,22 +273,22 @@ function buddyReply(idea: IdeaSnapshot, messages: ChatMessage[]): ChatMessage[] 
         : { speaker: "maya", emotion: "think", text: "Wait, let's slow down — what's that based on? Something you've seen, or a hunch?" },
       { speaker: "kai", emotion: "smug", text: "Thank you. 👆" },
     ],
-    // Maya warm but sharp, Kai grudgingly agrees
+    // Maya questions the tech, Kai the behaviour change
     [
-      { speaker: "maya", emotion: "study", text: "Okay, there's something interesting here. I get the product — I'm just not sure yet who *desperately* needs it. 🤔" },
-      { speaker: "kai", emotion: "sip", text: "Same. Interesting isn't the same as needed. ☕" },
+      { speaker: "maya", emotion: "study", text: "Okay, there's something interesting here. But what problem does the AI actually solve that a simple rule wouldn't? 🤔" },
+      { speaker: "kai", emotion: "sip", text: "Clever isn't the same as needed. People don't change habits because something's clever. ☕" },
     ],
     // Kai is reluctantly won over, Maya enjoys it
     [
       { speaker: "kai", emotion: "amazed", text: "Huh. That's actually… not stupid." },
       { speaker: "kai", emotion: "awkward", text: "Fine. I hate that I like this. 🙄" },
     ],
-    // Kai overcomplication check, Maya names the real unknown (and admits it's unknown)
+    // Kai's friction check, Maya: possible vs feasible, and who should check it
     [
-      { speaker: "kai", emotion: "nervous", text: "Be honest — are we building a spaceship to solve a bicycle problem here? 🚀🚲" },
+      { speaker: "kai", emotion: "nervous", text: "Be honest — are we building a spaceship to solve a bicycle problem here? Who does the extra step on a busy day? 🚀🚲" },
       unknown
-        ? { speaker: "maya", emotion: "nerd", text: `He's being dramatic. But we genuinely don't know ${lowerNoPunct(unknown)} — I don't either. That's one we should actually check.` }
-        : { speaker: "maya", emotion: "nerd", text: "He's being dramatic. But honestly? I don't know if anyone would switch to this. That's one we should check." },
+        ? { speaker: "maya", emotion: "nerd", text: `He's being dramatic. Possible isn't the same as practical, though, and we genuinely don't know ${lowerNoPunct(unknown)}. That's one for the research triplets.` }
+        : { speaker: "maya", emotion: "nerd", text: "He's being dramatic. But I could build a version of this, and I'm not convinced that's the hard part. That's one for the research triplets." },
     ],
     // Maya encourages after a hole is found
     [
@@ -309,6 +310,11 @@ function remy(lines: Said[]): ChatMessage[] {
 
 function remyOpen(persona: PersonaDefinition, idea: IdeaSnapshot): ChatMessage[] {
   const s = nickname(idea);
+  if (idea.hasResearch)
+    return remy([
+      ["warm", "Ah, there you are. ☕ I read your notes, and what the triplets found."],
+      ["curious", `I won't summarise it back to you. "${s}": now that we know a bit more, what are we actually trying to figure out?`],
+    ]);
   return remy([
     ["warm", "Ah, there you are. ☕ I read your notes on the way to the counter."],
     ["listen", `"${s}", then. ${pick(persona.openers, s.length)}`],
@@ -459,7 +465,7 @@ function remyReply(
     ],
     [
       ["listen", "Hmm. That's interesting."],
-      ["calm", "There's something worth sitting with there."],
+      ["curious", "Let's separate the problem from the solution for a moment. What are we actually trying to figure out here?"],
     ],
     [
       ["think", "Suppose it works exactly as you hope."],

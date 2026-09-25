@@ -155,36 +155,36 @@ export function planResearch(session: ResearchSession): ResearchMission[] {
     problem: [
       {
         title: "Is the pain real?",
-        question: `Is "${c.idea.problem || c.idea.headline}" a real, painful, recurring problem — who feels it most, and what do they do about it today?`,
+        question: `Is "${c.idea.problem || c.idea.headline}" a real, painful, recurring problem? Who actually has it and who has it most, how often and how badly, what triggers it, what do they do about it today, and is it growing, declining or emerging?`,
         dimension: "problem_severity",
       },
       {
         title: "Say vs. do",
-        question: "Where do people's words and their behaviour disagree — what do they actually spend time or money on to cope?",
+        question: "Where do people's words and their behaviour disagree? How do they describe the problem in their own words, what do they actually spend time or money on to cope, and what stops them from changing?",
         dimension: "user_need",
       },
     ],
     business: [
       {
         title: "Who already solves this",
-        question: "Who already solves this — direct competitors and the substitutes nobody calls competitors — and where does money actually move?",
+        question: "Who already solves this (direct competitors, indirect ones, and the substitutes and workarounds nobody calls competitors), who pays today, how is it priced and sold, and how do customers find and buy it?",
         dimension: "competition",
       },
       {
         title: "What's been tried",
-        question: "Who tried something like this before, and what happened to them?",
+        question: "Who tried something like this before, and what happened to them? Where is there evidence of real commercial demand, how do solutions here reach customers, and where are the gaps?",
         dimension: "differentiation",
       },
     ],
     technology: [
       {
         title: "What it depends on",
-        question: "What does this depend on to work (data, integrations, infrastructure), and where does it break in the real world?",
+        question: "What would this take to build and run: the technology, the data (and where it comes from), APIs, integrations and infrastructure? What does it depend on, where could it break, and what are the hidden implementation costs?",
         dimension: "technical_feasibility",
       },
       {
         title: "Real-world operation",
-        question: "What does running this every day look like — reliability, operations, rules — and where's the bottleneck?",
+        question: "How does the workflow run today, and what would running this every day look like: the human involvement, reliability, operational bottlenecks, security and compliance or regulatory constraints, and what makes deploying or scaling it hard?",
         dimension: "technical_feasibility",
       },
     ],

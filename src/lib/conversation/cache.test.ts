@@ -118,14 +118,16 @@ describe("chat replies stay lean, and Remy guides", () => {
     expect(res.messages?.length ?? 0).toBeLessThanOrEqual(3);
   });
 
-  it("Remy is told to give his read, name the crux, suggest a next step and recap", async () => {
+  it("Remy is told to give his read, name the crux, find the question underneath and recap", async () => {
     completeJSON.mockReset().mockResolvedValue({ lines: [{ text: "Welcome.", emotion: "listen" }], referTo: "", stoppingPoint: false });
     await runLive({ action: "open", personaId: "mentor", idea, messages: [] });
     const call = completeJSON.mock.calls[0][0] as { system: string; messages: Anthropic.MessageParam[] };
     expect(call.system).toMatch(/you GUIDE/);
     expect(call.system).toMatch(/My read/);
     expect(call.system).toMatch(/crux/);
-    expect(call.system).toMatch(/If I were you, I'd start with/);
+    expect(call.system).toMatch(/What are we actually trying to figure out\?/);
+    expect(call.system).toMatch(/say who would help most next/);
+    expect(call.system).toMatch(/do NOT simply hand out advice, act like a startup guru/);
     expect(call.system).toMatch(/So far: …\. The open question is/);
     expect(call.system).not.toMatch(/let the user find the insight/);
     expect(JSON.stringify(call.messages)).toMatch(/give your first read/);
