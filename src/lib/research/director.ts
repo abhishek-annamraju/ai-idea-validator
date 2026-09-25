@@ -1047,6 +1047,9 @@ const PROVENANCE_FOR_EVIDENCE: Record<Provenance, Provenance> = {
   assumption: "assumption",
   simulated: "ai_inference",
   customer_perspective: "ai_inference",
+  hypothesis: "hypothesis",
+  legal_question: "legal_question",
+  financial_assumption: "financial_assumption",
   unknown: "unknown",
 };
 

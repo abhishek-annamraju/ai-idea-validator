@@ -17,11 +17,12 @@ import { HangoutStage } from "@/components/HangoutStage";
 import { SceneBackdrop } from "@/components/SceneBackdrop";
 import { ObservatoryPhone } from "@/components/ObservatoryPhone";
 import { CAST_BY_ID } from "@/lib/buddies";
+import { TableNotes } from "@/components/TableNotes";
 import { FIRST_LINE_PAUSE, beatAfter, speakDuration } from "@/lib/hangout";
 import { token } from "@/lib/palette";
 import { uid, now } from "@/lib/id";
 import { callName, getPersona, type PersonaDefinition, type PersonaEnvironment } from "@/lib/personas";
-import type { ChatMessage, Idea, InvestigationResult, SmePerspective, Source } from "@/lib/types";
+import type { ChatMessage, Idea, InvestigationResult, PitchVersion, SmePerspective, Source, TableNote } from "@/lib/types";
 import { setUsageTag } from "@/lib/usageTags";
 
 /**
@@ -75,6 +76,13 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   const [suggestion, setSuggestion] = useState<ConversationSuggestion | null>(null);
   const [offerReady, setOfferReady] = useState(false);
   const stagedEvidence = useRef<Source[]>([]);
+  // The Investor Team's napkin: what's tracked at the table, and the pitch as it evolves.
+  const [tableNotes, setTableNotes] = useState<TableNote[]>(() => findOpenConversation(idea, persona)?.notes ?? []);
+  const [pitches, setPitches] = useState<PitchVersion[]>(() => findOpenConversation(idea, persona)?.pitches ?? []);
+  const appendTableState = useIdeaStore((s) => s.appendTableState);
+  const tableRef = useRef({ notes: tableNotes, pitch: pitches[pitches.length - 1]?.text ?? "" });
+  tableRef.current = { notes: tableNotes, pitch: pitches[pitches.length - 1]?.text ?? "" };
+  const tableState = () => (persona.table ? { notes: tableRef.current.notes, pitch: tableRef.current.pitch } : undefined);
 
   const started = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -192,9 +200,15 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   async function request(action: "open" | "reply" | "farewell", history: ChatMessage[], id = convId) {
     setAwaiting(true);
     try {
-      const res = await converse({ action, personaId: persona.id, idea: snapshotNow(), messages: history }, usageTag(id));
+      const res = await converse({ action, personaId: persona.id, idea: snapshotNow(), messages: history, table: tableState() }, usageTag(id));
       if (res.notices?.length) setNotices((n) => [...new Set([...n, ...res.notices!])]);
       commit(res.messages ?? [], id);
+      if (res.table && (res.table.notes.length || res.table.pitch)) {
+        const { notes: added, pitch } = res.table;
+        setTableNotes((prev) => [...prev, ...added]);
+        if (pitch) setPitches((prev) => [...prev, { text: pitch, createdAt: now() }]);
+        if (id) appendTableState(idea.id, id, added, pitch);
+      }
       setSuggestion(res.suggestion ?? null);
     } catch {
       commit([sysMsg("Hmm, the connection dropped for a sec — say that again?")], id);
@@ -286,7 +300,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     setShown(messages.length);
     setAwaiting(true);
     try {
-      const res = await converse({ action: "conclude", personaId: persona.id, idea: snapshotNow(), messages }, usageTag(convId));
+      const res = await converse({ action: "conclude", personaId: persona.id, idea: snapshotNow(), messages, table: tableState() }, usageTag(convId));
       if (res.notices?.length) setNotices((n) => [...new Set([...n, ...res.notices!])]);
       let r = res.result ?? emptyResult();
       if (stagedEvidence.current.length > 0) {
@@ -358,7 +372,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
             void send();
           }
         }}
-        placeholder={group ? `Say something to ${cast.map((c) => c.name).join(" & ")}…` : `Talk to ${persona.name}…`}
+        placeholder={persona.table ? "Say something to the table…" : group ? `Say something to ${cast.map((c) => c.name).join(" & ")}…` : `Talk to ${persona.name}…`}
         rows={group ? 1 : 2}
         className={`w-full resize-none bg-transparent p-2 outline-none ${
           dark ? "text-paper placeholder:text-paper/40" : "text-ink placeholder:text-navy/35"
@@ -562,12 +576,20 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     </>
   );
 
+  // The Investor Team's napkin: beside the table on a laptop, a drawer under it on a phone.
+  const napkin = persona.table ? <TableNotes notes={tableNotes} pitches={pitches} awaiting={awaiting} /> : null;
+
   // Your buddies are in the room: a stage, not a chat log.
   if (group) {
     return (
       <main className="relative min-h-dvh" style={{ background: env.gradient }}>
         {env.backdropImage ? <SceneBackdrop src={env.backdropImage} /> : null}
-        <div className="relative z-10 mx-auto max-w-5xl px-4 pb-10 pt-4 sm:px-8 sm:pt-5">
+        <div
+          className={`relative z-10 mx-auto px-4 pb-10 pt-4 sm:px-8 sm:pt-5 ${
+            persona.table ? "max-w-7xl lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6" : "max-w-5xl"
+          }`}
+        >
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-block rounded-full bg-paper/85 pr-3 shadow-card backdrop-blur">
               <BackLink href={`/idea/${idea.id}`}>Observatory</BackLink>
@@ -609,8 +631,25 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
               {researching ? "Searching…" : "🔎 Run a quick web search on this"}
             </button>
           )}
+          {napkin && (
+            <details className="group mt-3 rounded-2xl border border-white/50 bg-paper/90 shadow-card backdrop-blur lg:hidden">
+              <summary className="cursor-pointer list-none rounded-2xl px-4 py-3 text-sm font-medium text-navy/75">
+                <span aria-hidden>📝</span> The napkin: your pitch &amp; what&apos;s tracked ({tableNotes.length}){" "}
+                <span aria-hidden className="inline-block transition-transform group-open:rotate-180">⌄</span>
+              </summary>
+              <div className="border-t border-stone/60 p-3">{napkin}</div>
+            </details>
+          )}
           {completion}
           <Transcript messages={visible} persona={persona} dark={dark} />
+        </div>
+        {napkin && (
+          <aside aria-label="The napkin" className="hidden lg:block">
+            <div className="sticky top-4 mt-12 max-h-[calc(100dvh-2rem)] overflow-hidden rounded-3xl border border-white/50 bg-paper/92 p-4 shadow-lift backdrop-blur">
+              {napkin}
+            </div>
+          </aside>
+        )}
         </div>
         {overlays}
       </main>

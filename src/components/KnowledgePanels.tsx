@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { Inline } from "@/components/ChatBits";
 import { ProvenanceTag } from "@/components/atoms";
 import { getPersona } from "@/lib/personas";
@@ -264,6 +265,58 @@ export function OpenQuestions({ idea }: { idea: Idea }) {
           </ul>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Your pitch, as it has evolved through business-case discussions (newest first). */
+export function PitchCard({ idea }: { idea: Idea }) {
+  const history = idea.pitchHistory ?? [];
+  if (!history.length) return null;
+  const latest = history[history.length - 1];
+  const earlier = history.slice(0, -1).reverse();
+  const bc = [...idea.conversations].reverse().find((c) => c.endedAt && c.result?.businessCase)?.result?.businessCase;
+  return (
+    <div className="card overflow-hidden">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/scenes/investor-team.webp" alt="Arjun, Leela, Daniel and Clara at the Beach House" className="h-28 w-full object-cover object-[50%_35%] sm:h-36" />
+      <div className="p-6">
+        <p className="label-eyebrow">✍️ Your pitch</p>
+        <p className="mt-1 font-display text-xl font-semibold leading-snug text-ink">&ldquo;{latest.text}&rdquo;</p>
+        {bc && (
+          <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+            {[
+              ["Biggest assumption", bc.biggestAssumption],
+              ["Biggest risk", bc.biggestRisk],
+              ["Next to test", bc.nextTest],
+            ]
+              .filter(([, v]) => v)
+              .map(([k, v]) => (
+                <div key={k} className="rounded-xl bg-warmbg/70 p-3">
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-navy/55">{k}</dt>
+                  <dd className="mt-0.5 text-ink/85">{v}</dd>
+                </div>
+              ))}
+          </dl>
+        )}
+        {earlier.length > 0 && (
+          <details className="group mt-3">
+            <summary className="cursor-pointer list-none text-sm font-medium text-teal hover:underline">
+              How it evolved ({history.length} versions) <span aria-hidden className="inline-block transition-transform group-open:rotate-180">⌄</span>
+            </summary>
+            <ol className="mt-2 space-y-1.5 border-l-2 border-teal/30 pl-3 text-sm text-navy/70">
+              {earlier.map((p, i) => (
+                <li key={p.createdAt + i}>
+                  <span className="text-xs font-semibold text-navy/45">v{earlier.length - i}</span> {p.text}
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
+        <Link href={`/idea/${idea.id}/talk/investors`} className="btn-ghost mt-4 !py-1.5 text-sm">
+          🌅 Keep working on it with the Investor Team →
+        </Link>
+      </div>
     </div>
   );
 }

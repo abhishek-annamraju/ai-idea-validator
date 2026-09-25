@@ -9,6 +9,7 @@ import type {
 } from "../types";
 import type { ConversationSuggestion, ConverseRequest, ConverseResponse, IdeaSnapshot } from "./contract";
 import type { Expression, IYER_FACES, REMY_FACES } from "../buddies";
+import { tableConclude, tableOffline } from "./tableOffline";
 import { customerOffline } from "./customerOffline";
 
 /**
@@ -837,6 +838,12 @@ export function runFallback(req: ConverseRequest): ConverseResponse {
   const cast = persona.cast ?? [];
   // The customer panel: one private call at a time, each seeing only its own thread.
   if (persona.panel && req.action !== "conclude") return { messages: customerOffline(req), live: false, researched: false, notices };
+  // The Investor Team: four friends at one table.
+  if (persona.table) {
+    if (req.action === "conclude") return { result: tableConclude(req, persona.id), live: false, researched: false, notices };
+    const turn = tableOffline(req);
+    return { messages: turn.messages, table: turn.table, suggestion: turn.suggestion, live: false, researched: false, notices };
+  }
   // One person, in person (Remy at the café, Dr Iyer in her office).
   if (cast.length === 1 && req.action !== "conclude") {
     const who = cast[0] === "iyer" ? { open: iyerOpen, bye: iyerFarewell, reply: iyerReply } : { open: remyOpen, bye: remyFarewell, reply: remyReply };

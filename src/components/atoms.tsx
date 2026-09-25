@@ -16,6 +16,9 @@ const PROVENANCE_TOKEN: Record<Provenance, string> = {
   assumption: "amber",
   simulated: "terracotta",
   customer_perspective: "terracotta",
+  hypothesis: "teal",
+  legal_question: "coral",
+  financial_assumption: "amber",
   unknown: "stone",
 };
 

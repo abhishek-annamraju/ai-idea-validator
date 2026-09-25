@@ -1,4 +1,4 @@
-import { DIMENSIONS, EVIDENCE_STATE_META, PROVENANCE_LABELS, type ChatMessage, type CustomerTrio, type Idea, type InvestigationResult, type SmePerspective } from "../types";
+import { DIMENSIONS, EVIDENCE_STATE_META, PROVENANCE_LABELS, type ChatMessage, type CustomerTrio, type Idea, type InvestigationResult, type SmePerspective, type TableNote } from "../types";
 import { getPersona } from "../personas";
 import { topFindings } from "../research/director";
 
@@ -16,6 +16,15 @@ export interface ConverseRequest {
   /** Customer panel: which private call this is (only that call's lines are sent), and who the three are. */
   thread?: "mira" | "asha" | "rohan";
   customers?: CustomerTrio;
+  /** The Investor Team's shared memory: what's been tracked at the table, and the pitch as it stands. */
+  table?: TableState;
+}
+
+/** What the Investor Team keeps on the napkin as the conversation goes. */
+export interface TableState {
+  notes: TableNote[];
+  /** The pitch as it currently reads ("" before it's taken shape). */
+  pitch: string;
 }
 
 /** The minimal idea context a persona needs — never the whole store. */
@@ -60,6 +69,8 @@ export interface ConverseResponse {
    * you can always keep talking.
    */
   suggestion?: ConversationSuggestion;
+  /** The Investor Team: new notes this turn, and the pitch if it genuinely moved. */
+  table?: { notes: TableNote[]; pitch?: string };
 }
 
 export interface ConversationSuggestion {
@@ -120,6 +131,21 @@ export function ideaKnowledge(idea: Idea): string {
   const tested = idea.assumptions.filter((a) => a.tested);
   if (tested.length)
     sections.push(`ASSUMPTIONS TESTED:\n${tested.slice(-8).map((a) => `- ${a.statement} → ${a.verdict ?? "tested"}${a.note ? ` (${clip(a.note, 140)})` : ""}`).join("\n")}`);
+
+  // The pitch as the Investor Team last left it, and where the business case stood.
+  const pitch = idea.pitchHistory?.[idea.pitchHistory.length - 1];
+  if (pitch) sections.push(`THE PITCH AS IT STANDS (built with the Investor Team; not proof of anything): "${clip(pitch.text, 300)}"`);
+  const bc = [...idea.conversations].reverse().find((c) => c.endedAt && c.result?.businessCase)?.result?.businessCase;
+  if (bc)
+    sections.push(
+      `THE BUSINESS CASE (Investor Team):\n${[
+        bc.biggestAssumption && `- Biggest assumption: ${clip(bc.biggestAssumption, 160)}`,
+        bc.biggestRisk && `- Biggest risk: ${clip(bc.biggestRisk, 160)}`,
+        bc.nextTest && `- Next to test: ${clip(bc.nextTest, 160)}`,
+      ]
+        .filter(Boolean)
+        .join("\n")}`,
+    );
 
   const talks = idea.conversations.filter((c) => c.endedAt && c.result?.after);
   if (talks.length)

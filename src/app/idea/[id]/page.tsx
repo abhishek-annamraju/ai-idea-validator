@@ -13,7 +13,7 @@ import { ConfidenceMap } from "@/components/ConfidenceMap";
 import { StructuredIdeaPanel } from "@/components/StructuredIdeaPanel";
 import { PersonaChooser } from "@/components/PersonaChooser";
 import { JourneyTrail } from "@/components/JourneyTrail";
-import { EvidenceLedger, OpenQuestions } from "@/components/KnowledgePanels";
+import { EvidenceLedger, OpenQuestions, PitchCard } from "@/components/KnowledgePanels";
 import { MetricsPanel, ExperimentsPanel } from "@/components/IdeaMeta";
 import { ResearchTeamCard } from "@/components/research/ResearchTeamCard";
 import { useIdea } from "@/lib/store";
@@ -165,6 +165,7 @@ export default function ObservatoryPage() {
             )}
             {tab === "knowledge" && (
               <div className="space-y-6">
+                <PitchCard idea={idea} />
                 <ConfidenceMap idea={idea} onPick={pickDimension} />
                 <EvidenceLedger idea={idea} dimension={dim} onDimension={setDim} />
                 <OpenQuestions idea={idea} />

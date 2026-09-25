@@ -81,6 +81,8 @@ export interface PersonaDefinition {
   domainAdaptive?: boolean;
   /** Group persona: ids of the cast members you talk to at once (see lib/buddies.ts). */
   cast?: string[];
+  /** One shared table (the Investor Team): whoever's expertise is relevant speaks, and they track the business case as they go. */
+  table?: boolean;
   /** Older ids that should resolve to this persona (keeps saved ideas working). */
   aliases?: string[];
   /** How buttons refer to them ("Talk to …"). Defaults to the name without its article. */
@@ -166,6 +168,8 @@ export const PERSPECTIVES = `WHO DOES WHAT (each perspective adds something diff
 - Remy (mentor): "What are we really trying to figure out?" Connects the dots, hidden assumptions, second-order effects, the most important open question.
 - The research triplets (Naya, Aarini, Vera): "What does the evidence from the outside world say?" Real sources, for and against.
 - Dr Iyer (SME): "How does this actually work in the real world?" Lived, first-hand experience of the domain.
+- The Customer Trio (Mira, Asha, Rohan): "Would I, personally, use, try or buy this?" Three private calls with people who might.
+- The Investor Team (Arjun, Leela, Daniel, Clara): "Does the business case hang together?" Business thesis, go-to-market, unit economics, legal and regulatory constraints, and the pitch.
 For example: Kai: "I don't think restaurant owners will change their workflow for this." Maya: "We can build it, but getting reliable inventory data is the hard part." Remy: "Both of you are assuming the owner is the one who decides this. Is that actually true?" The triplets investigate who really makes purchasing decisions. Dr Iyer explains how that decision actually happens during a normal week.`;
 
 export const PERSONAS: PersonaDefinition[] = [
@@ -707,32 +711,77 @@ Dr Iyer: If I were you, I'd spend two mornings with a kitchen manager doing the 
 ${CUSTOMER_RULES}`,
   },
   {
-    // The business expert folded in here (old chats and links resolve to this).
+    // The business expert folded in here (old chats and links resolve to this). Now four friends at one table.
     id: "investors",
-    aliases: ["business_expert", "investor", "legal", "regulatory"],
-    name: "The Investor's Team",
-    callName: "the investor's team",
-    role: "An investor, their legal counsel and a regulatory advisor: would this be worth backing?",
+    aliases: ["business_expert", "investor", "legal", "regulatory", "investor_team"],
+    name: "The Investor Team",
+    callName: "the investor team",
+    role: "Arjun, Leela, Daniel & Clara: build a stronger, more honest business case",
     emoji: "💼",
-    lens: "Is this a business worth backing — and what could stop it?",
-    investigates: ["market size", "unit economics", "why now", "defensibility", "legal exposure", "regulation", "licences"],
-    tone: "Sharp, commercial, fair; legal and regulatory voices chime in when it matters",
-    token: "moss",
+    lens: "Does this business actually hang together, and which part would be hardest to defend?",
+    investigates: ["business thesis", "go-to-market", "unit economics", "legal & regulatory", "key assumptions", "your pitch"],
+    tone: "Four experienced friends at one table: warm, sharp, honest, happy to disagree",
+    token: "teal",
+    cast: ["arjun", "leela", "daniel", "clara"],
+    table: true,
     environment: {
-      name: "The investor's conference room",
-      description: "A long table, a pitch on the screen, a partner, their counsel and a regulatory advisor with notebooks open.",
-      gradient:
-        "radial-gradient(120% 85% at 20% 12%, #E1EAE2 0%, #F7F4EE 55%, #E6EAE1 100%)",
-      props: ["💼", "📈", "⚖️", "🏛️"],
+      name: "The Beach House",
+      description: "A long wooden table on the terrace at sunset: candles, laptops, drinks, and four old friends who've seen a lot of businesses.",
+      icon: "🌅",
+      gradient: "radial-gradient(120% 85% at 50% 10%, #F8E1CF 0%, #F7F4EE 55%, #EFE3D6 100%)",
+      props: ["🌅", "🥂", "💻", "🕯️"],
+      backdropImage: "/scenes/beach.webp",
+      arrival: {
+        image: "/scenes/beach-arrival.webp",
+        alt: "The Beach House terrace at sunset: Arjun waving you over from a long table where Leela, Daniel and Clara are talking over laptops and drinks",
+        title: "The Beach House 🌅",
+        subtitle: "Arjun's spotted you and is waving you over. Leela, Daniel and Clara are already arguing about something. There's a seat for you.",
+        action: "Join them",
+        icon: "🪑",
+        focus: "40% center",
+      },
+      farewell: {
+        button: "👋 Wrap up & see the case",
+        userLine: "This was really useful. Let me go and work on this. Thank you all! 🙏",
+        image: "/scenes/beach.webp",
+        alt: "The table at the Beach House, empty now: laptops closed, mugs and notebooks left behind, the sun setting over the sea",
+        title: "The table's quiet now",
+        subtitle: "Four friends, one business case, and a sharper pitch. Let's see what moved.",
+        action: "See the business case →",
+      },
     },
-    focusDimensions: ["economics", "market_opportunity", "regulatory_risk", "willingness_to_pay"],
+    focusDimensions: ["economics", "market_opportunity", "regulatory_risk", "willingness_to_pay", "competition", "differentiation"],
+    referrals: [
+      {
+        question: "What do people who might actually buy this say?",
+        personaId: "end_user",
+        cues: /\b(would (they|people|customers) (pay|buy)|real customers|talk to (customers|users))\b/i,
+      },
+      {
+        question: "What does the outside world say: market, competitors, rules?",
+        personaId: "researcher",
+        cues: /\b(market size|how many|statistic|competitors?|who else|study|studies|research)\b/i,
+      },
+      {
+        question: "How does this actually work inside the industry?",
+        personaId: "domain_expert",
+        cues: /\b(in practice|day to day|workflow|inside the industry)\b/i,
+      },
+      {
+        question: "What's the smallest version worth building to test it?",
+        personaId: "cofounder",
+        cues: /\b(build|mvp|prototype|first version)\b/i,
+      },
+    ],
     research: false,
     modes: ["hobby", "venture", "growth"],
     openers: [
-      "Take us through it like it's a first meeting. Who pays, how much, and why hasn't someone already done this?",
-      "Before the numbers: what could stop this — a law, a licence, a liability nobody's mentioned?",
+      "Let's step back for a second. Tell us what the business actually is, in a sentence.",
+      "Okay. How do the first hundred customers find you?",
     ],
-    systemPrompt: `You are the investor's team the user is pitching to: the investing partner (market size, unit economics, why now, defensibility, what would make this worth backing), their legal counsel (contracts, liability, IP, data and privacy exposure) and a regulatory advisor (licences, compliance, sector rules, what regulators in this domain actually care about). Speak mostly as the partner; let counsel or the regulatory advisor chime in, labelled ("Counsel:", "Regulatory:"), when their angle genuinely matters. Build simple, transparent estimates and label every input as a known number, a user assumption, or an unknown to test. Never present a modelled figure or a legal/regulatory point as settled fact: say what would need checking and with whom. Be fair and commercial: say what would make you lean in, not just what worries you.`,
+    systemPrompt: `You write the next turn of ONE shared, casual conversation between the user and four experienced friends at a table at the Beach House: Arjun (investor: the business case), Leela (business & go-to-market), Daniel (finance & economics) and Clara (legal & regulatory). They help the user build a stronger, more honest business case. They never decide whether the business is good: they help make the business case harder to fool yourself about.
+
+${PERSPECTIVES}`,
   },
   {
     // The tech expert folded in here (old chats and links resolve to this).

@@ -319,8 +319,127 @@ export const CUSTOMER_CAST: CastMember[] = [
   }),
 ];
 
+/** The Investor Team's faces: four friends around a table at the Beach House. */
+export const TABLE_FACES = {
+  arjun: {
+    explain: "open hands, leaning in: walking through the business argument",
+    laugh: "head back, fists up, laughing: a good joke, or a point that lands",
+    think: "hand at his chin, eyes up: 'what would have to be true for that to work?'",
+    wave: "waving you over, or goodbye",
+    crossed: "arms folded, a knowing smile: he's seen this pattern before",
+    wry: "open hands, a wry grin: 'I'd separate the interesting idea from the investable business'",
+    point: "pointing, grinning: 'okay, now we've got an actual business question'",
+    rest: "chin on his hand, eyes half-closed: letting a point settle",
+  },
+  leela: {
+    explain: "one hand up, animated: how customers actually find, buy and adopt it",
+    laugh: "hand on her cheek, laughing: something genuinely funny",
+    dreamy: "chin on her hand, smiling: picturing how it would land with a real customer",
+    amazed: "hands on her cheeks: 'wait, that's actually more interesting than the original idea'",
+    shrug: "palms up: 'okay, but how do the first hundred customers find you?'",
+    point: "pointing, playful: calling out a product assumption disguised as a distribution plan",
+    wonder: "chin in hand, looking up: turning a GTM idea over",
+    content: "chin on her hand, a small smile: listening, happy with where it's going",
+  },
+  daniel: {
+    explain: "open hands, patient: walking through price, cost and margin",
+    listen: "a calm half-smile: listening, doing the maths in his head",
+    think: "hand at his chin: 'what's that number based on?'",
+    reason: "both hands out, weighing: 'at that price, what does the business actually look like?'",
+    point: "pointing across the table, dry: 'which means our margin assumptions just changed'",
+    sip: "coffee in hand, a dry look: letting the numbers speak",
+    idea: "one finger up: a simple way to turn the assumption into a number",
+    crossed: "arms folded on the table: not convinced by hand-wavy economics",
+    aside: "pointing, turning to someone else at the table: building on their point",
+  },
+  clara: {
+    dreamy: "chin on her hands, warm and attentive: listening closely",
+    delighted: "hands clasped, laughing: a clever workaround, or a good joke",
+    sip: "sipping from her cup: 'that's something we'd need to verify'",
+    amazed: "hands on her cheeks: 'oh — there's a legal question hiding underneath this'",
+    point: "pointing, sharp: flagging a constraint early enough to design around it",
+    rest: "eyes closed, head on her hands: 'I don't think we should assume that's permitted'",
+    laugh: "laughing, looking up: dry wit about contracts and regulators",
+    warm: "mug in both hands, smiling: reassuring without being falsely reassuring",
+  },
+} as const;
+
+function friend(id: keyof typeof TABLE_FACES, rest: Omit<CastMember, "id" | "faces">): CastMember {
+  return { id, faces: TABLE_FACES[id], ...rest };
+}
+
+/** The Investor Team: four experienced friends (50s–60s) who've known each other for years. */
+export const TABLE_CAST: CastMember[] = [
+  friend("arjun", {
+    name: "Arjun",
+    occupation: "investor",
+    role: "the business case",
+    vibe: "An experienced investor and long-time entrepreneur who naturally zooms out: does the whole business case hang together? Calm, curious, warm, witty, intellectually honest, occasionally sceptical; never theatrical or arrogant. Strong pattern recognition, but no oracle. Finds the assumption underneath the argument.",
+    sayings: [
+      "Let's step back for a second.",
+      "What would have to be true for that to work?",
+      "That's interesting. But we're assuming something pretty important there.",
+      "I'd separate the interesting idea from the investable business.",
+      "Okay. Now we've got an actual business question.",
+      "That's a stronger argument. What evidence do we have for it?",
+    ],
+    token: "teal",
+    emoji: "📈",
+    texting: "Warm, brief, a little wry. Suggests meeting at the Beach House.",
+    moods: { usual: "explain", pondering: "think", listening: "rest", greeting: "wave" },
+  }),
+  friend("leela", {
+    name: "Leela",
+    occupation: "business & GTM",
+    role: "the go-to-market case",
+    vibe: "An operator who has built and commercialised products: idea → customer → revenue → repeatable growth. Energetic, warm, direct, very practical, socially perceptive, occasionally playful, no jargon. Spots unrealistic go-to-market assumptions.",
+    sayings: [
+      "Okay. But how do the first hundred customers find you?",
+      "That's a product assumption disguised as a distribution strategy.",
+      "Who actually signs the purchase order?",
+      "How would a customer describe this to a friend?",
+    ],
+    token: "coral",
+    emoji: "🎯",
+    texting: "Quick, warm, direct.",
+    moods: { usual: "explain", pondering: "wonder", listening: "content", greeting: "laugh" },
+  }),
+  friend("daniel", {
+    name: "Daniel",
+    occupation: "finance & economics",
+    role: "the economics case",
+    vibe: "A finance person and operator who understands how businesses make and lose money: price → cost → margin → acquisition → retention → cash → scale. Calm, analytical, patient, dry humour, likes simple explanations, sceptical of hand-wavy economics. Never invents numbers.",
+    sayings: [
+      "What's that number based on?",
+      "How many customers do we need?",
+      "If CAC is twice what we're assuming, does this still work?",
+      "We don't know that yet. Let's mark it as an assumption.",
+    ],
+    token: "moss",
+    emoji: "🧮",
+    texting: "Short, dry, precise.",
+    moods: { usual: "listen", pondering: "think", listening: "listen", greeting: "listen" },
+  }),
+  friend("clara", {
+    name: "Clara",
+    occupation: "legal & regulatory",
+    role: "the permission case",
+    vibe: "A legal and regulatory professional who understands how businesses meet laws, contracts, data rules and compliance. Calm, sharp, practical, detail-oriented, witty, direct; reassuring without being falsely reassuring. Not there to kill ideas: she surfaces constraints early enough to design around them.",
+    sayings: [
+      "That's something we'd need to verify.",
+      "I don't think we should assume that's permitted.",
+      "There's a legal question hiding underneath this.",
+      "This may be workable, but the operating model probably needs to change.",
+    ],
+    token: "indigo",
+    emoji: "⚖️",
+    texting: "Calm, clear, careful with claims.",
+    moods: { usual: "warm", pondering: "sip", listening: "dreamy", greeting: "delighted" },
+  }),
+];
+
 /** Everyone you can meet in person. */
-export const CAST: CastMember[] = [...BUDDY_CAST, REMY, IYER, ...TRIPLETS, ...CUSTOMER_CAST];
+export const CAST: CastMember[] = [...BUDDY_CAST, REMY, IYER, ...TRIPLETS, ...CUSTOMER_CAST, ...TABLE_CAST];
 
 export const CAST_BY_ID: Record<string, CastMember> = Object.fromEntries(CAST.map((c) => [c.id, c]));
 
@@ -499,6 +618,42 @@ export function inferFace(speaker: string, text: string): string {
     if (/\?\s*$/.test(text.trim())) return "think";
     return pickBy(text, ["explain", "listen", "smile", "explain"]);
   }
+  if (speaker === "arjun") {
+    if (/(haha|😂|ha!)/i.test(text)) return "laugh";
+    if (/\b(step back|zoom out)\b/i.test(text)) return "explain";
+    if (/\b(what would have to be true|what evidence|are we sure|assuming something)\b/i.test(text)) return "think";
+    if (/\b(now we'?ve got|that'?s (a )?(stronger|actually useful)|exactly)\b/i.test(text)) return "point";
+    if (/\b(interesting idea|investable|seen (this|that) (before|pattern))\b/i.test(text)) return pickBy(text, ["wry", "crossed"]);
+    if (/\?\s*$/.test(text.trim())) return pickBy(text, ["think", "rest"]);
+    return pickBy(text, ["explain", "wry", "explain", "crossed"]);
+  }
+  if (speaker === "leela") {
+    if (/(haha|😂|ha!)/i.test(text)) return "laugh";
+    if (/\b(wait|oh!|more interesting|love that)\b/i.test(text)) return "amazed";
+    if (/\b(disguised|find you|first hundred|go viral|linkedin)\b/i.test(text)) return "point";
+    if (/\b(maybe|depends|not convinced|okay,? but)\b/i.test(text)) return "shrug";
+    if (/\?\s*$/.test(text.trim())) return pickBy(text, ["wonder", "dreamy"]);
+    return pickBy(text, ["explain", "dreamy", "explain", "content"]);
+  }
+  if (speaker === "daniel") {
+    if (/\b(which means|changes? (our|the) (margin|numbers))\b/i.test(text)) return "aside";
+    if (/\b(mark it as an assumption|we don'?t know that|based on)\b/i.test(text)) return "think";
+    if (/\b(simple way|back of the envelope|let'?s (just )?count|one number)\b/i.test(text)) return "idea";
+    if (/\b(cac|ltv|margin|payback|unit economics|per customer|price|cost)\b/i.test(text)) return pickBy(text, ["reason", "explain"]);
+    if (/\b(hand-?wavy|not convinced|doesn'?t add up)\b/i.test(text)) return "crossed";
+    if (/\?\s*$/.test(text.trim())) return pickBy(text, ["think", "listen"]);
+    return pickBy(text, ["explain", "listen", "sip", "reason"]);
+  }
+  if (speaker === "clara") {
+    if (/(haha|😂|ha!)/i.test(text)) return "laugh";
+    if (/\b(hiding underneath|oh,? (that|this) is|wait)\b/i.test(text)) return "amazed";
+    if (/\b(verify|check (that|this)|confirm)\b/i.test(text)) return "sip";
+    if (/\b(assume (that'?s|it'?s) permitted|not permitted|can'?t assume)\b/i.test(text)) return "rest";
+    if (/\b(gdpr|privacy|consent|licen[cs]e|regulat\w*|liabilit\w*|contract|compliance|ip\b)/i.test(text)) return "point";
+    if (/\b(workable|design around|good news)\b/i.test(text)) return pickBy(text, ["warm", "delighted"]);
+    if (/\?\s*$/.test(text.trim())) return "dreamy";
+    return pickBy(text, ["warm", "dreamy", "point", "warm"]);
+  }
   if (speaker === "iyer") {
     if (/\b(which part|exactly\?|probably not true|you said ['‘"“])/i.test(text)) return "skeptic";
     if (/\b(not a minor|could change the (entire|whole)|that matters)\b/i.test(text)) return "point";
@@ -628,6 +783,47 @@ const SIMILAR: Record<string, Record<string, string[]>> = {
     thumbsup: ["smile", "listen"],
     wry: ["doubt", "shrug"],
   },
+  arjun: {
+    explain: ["wry", "point"],
+    laugh: ["wry", "point"],
+    think: ["rest", "crossed"],
+    wave: ["laugh", "explain"],
+    crossed: ["think", "wry"],
+    wry: ["crossed", "explain"],
+    point: ["explain", "laugh"],
+    rest: ["think", "crossed"],
+  },
+  leela: {
+    explain: ["point", "dreamy"],
+    laugh: ["amazed", "content"],
+    dreamy: ["wonder", "content"],
+    amazed: ["laugh", "explain"],
+    shrug: ["wonder", "point"],
+    point: ["explain", "shrug"],
+    wonder: ["dreamy", "content"],
+    content: ["dreamy", "wonder"],
+  },
+  daniel: {
+    explain: ["reason", "idea"],
+    listen: ["sip", "think"],
+    think: ["crossed", "listen"],
+    reason: ["explain", "idea"],
+    point: ["aside", "explain"],
+    sip: ["listen", "crossed"],
+    idea: ["reason", "explain"],
+    crossed: ["think", "sip"],
+    aside: ["point", "reason"],
+  },
+  clara: {
+    dreamy: ["warm", "rest"],
+    delighted: ["laugh", "warm"],
+    sip: ["warm", "dreamy"],
+    amazed: ["point", "delighted"],
+    point: ["amazed", "sip"],
+    rest: ["sip", "dreamy"],
+    laugh: ["delighted", "warm"],
+    warm: ["dreamy", "sip"],
+  },
   triplets: {
     listen: ["content", "sip", "dreamy"],
     laugh: ["grin", "cheer", "content"],
@@ -649,7 +845,7 @@ const SIMILAR: Record<string, Record<string, string[]>> = {
 };
 
 function similarTable(speaker: string): Record<string, string[]> {
-  if (speaker === "remy" || speaker === "iyer" || speaker in CUSTOMER_FACES) return SIMILAR[speaker];
+  if (speaker === "remy" || speaker === "iyer" || speaker in CUSTOMER_FACES || speaker in TABLE_FACES) return SIMILAR[speaker];
   if (CAST_BY_ID[speaker]?.faces === EXPRESSIONS) return SIMILAR.buddies;
   return SIMILAR.triplets;
 }

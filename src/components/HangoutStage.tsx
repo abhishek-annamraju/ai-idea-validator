@@ -31,6 +31,7 @@ export function HangoutStage({
 }) {
   const solo = castIds.length === 1;
   const trio = castIds.length >= 3;
+  const quad = castIds.length >= 4;
   const stage = stageState(castIds, visible, { awaiting, userTyping });
   const latestLines = stage.cast
     .flatMap((c) => c.lines)
@@ -99,7 +100,7 @@ export function HangoutStage({
       )}
 
       <div
-        className={`relative grid items-end gap-2 sm:pt-12 ${solo ? "grid-cols-1 sm:gap-10" : trio ? "grid-cols-3 sm:gap-5" : "grid-cols-2 sm:gap-10"} ${
+        className={`relative grid items-end gap-2 sm:pt-12 ${solo ? "grid-cols-1 sm:gap-10" : quad ? "grid-cols-4 gap-1 sm:gap-3" : trio ? "grid-cols-3 sm:gap-5" : "grid-cols-2 sm:gap-10"} ${
           trio && stage.lastUser ? "sm:!pt-3" : ""
         }`}
       >
@@ -107,7 +108,7 @@ export function HangoutStage({
           <div key={c.id} className="flex min-w-0 flex-col items-center justify-end">
             {/* Wider screens: a bubble over each head */}
             <div
-              className={`mb-3 hidden w-full flex-col items-center gap-2 sm:flex ${solo ? "max-w-[620px]" : trio ? "max-w-[320px]" : "max-w-[400px]"}`}
+              className={`mb-3 hidden w-full flex-col items-center gap-2 sm:flex ${solo ? "max-w-[620px]" : quad ? "max-w-[270px]" : trio ? "max-w-[320px]" : "max-w-[400px]"}`}
               aria-hidden
             >
               {c.lines.map((m, i) => (
@@ -120,7 +121,7 @@ export function HangoutStage({
                 />
               ))}
             </div>
-            <Figure member={c} large={solo} small={trio} />
+            <Figure member={c} large={solo} small={trio} tiny={quad} />
           </div>
         ))}
       </div>
@@ -158,7 +159,7 @@ export function YouBubble({ text, dim }: { text: string; dim: boolean }) {
   );
 }
 
-function Figure({ member, large = false, small = false }: { member: CastOnStage; large?: boolean; small?: boolean }) {
+function Figure({ member, large = false, small = false, tiny = false }: { member: CastOnStage; large?: boolean; small?: boolean; tiny?: boolean }) {
   const c = CAST_BY_ID[member.id];
   const t = token(c?.token ?? "stone");
   return (
@@ -178,7 +179,9 @@ function Figure({ member, large = false, small = false }: { member: CastOnStage;
           className={`relative z-10 w-auto max-w-full animate-pop object-contain drop-shadow-[0_10px_18px_rgba(23,32,42,0.25)] ${
             large
               ? "h-[200px] sm:h-[clamp(180px,32vh,320px)]"
-              : small
+              : tiny
+                ? "h-[84px] sm:h-[clamp(120px,20vh,200px)]"
+                : small
                 ? "h-[112px] sm:h-[clamp(130px,22vh,220px)]"
                 : "h-[150px] sm:h-[clamp(140px,24vh,240px)]"
           }`}
@@ -187,13 +190,13 @@ function Figure({ member, large = false, small = false }: { member: CastOnStage;
       </div>
       <div aria-hidden className="-mt-3 h-4 w-3/4 rounded-[50%] bg-ink/25 blur-md" />
       <figcaption
-        className="mt-1 rounded-full bg-paper/90 px-3 py-1 text-center leading-tight shadow-card backdrop-blur"
+        className={`mt-1 max-w-full rounded-full bg-paper/90 text-center leading-tight shadow-card backdrop-blur ${tiny ? "px-2 py-0.5 sm:px-3 sm:py-1" : "px-3 py-1"}`}
         style={{ boxShadow: member.speaking ? `0 0 0 2px ${t.base}` : undefined }}
       >
         <span className="text-sm font-semibold" style={{ color: t.ink }}>
           {c?.name} <span aria-hidden>{c?.emoji}</span>
         </span>
-        <span className="block text-[11px] text-navy/60">
+        <span className={`block text-[11px] text-navy/60 ${tiny ? "hidden sm:block" : ""}`}>
           {c?.occupation}
           <span className={small ? "hidden lg:inline" : ""}> · {c?.role}</span>
         </span>

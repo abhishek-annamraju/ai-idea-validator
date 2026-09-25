@@ -19,6 +19,9 @@ export type Provenance =
   | "assumption" // taken as true but untested
   | "simulated" // a simulated persona perspective, not real research
   | "customer_perspective" // what one (simulated) customer said: their view, never a fact about customers
+  | "hypothesis" // something worth testing
+  | "legal_question" // needs legal / regulatory verification: a question, never a confirmed restriction
+  | "financial_assumption" // a number the business depends on that hasn't been validated
   | "unknown"; // explicitly not known
 
 export const PROVENANCE_LABELS: Record<Provenance, string> = {
@@ -29,6 +32,9 @@ export const PROVENANCE_LABELS: Record<Provenance, string> = {
   assumption: "Assumption",
   simulated: "Simulated perspective",
   customer_perspective: "Customer perspective",
+  hypothesis: "Hypothesis",
+  legal_question: "Legal question",
+  financial_assumption: "Financial assumption",
   unknown: "Unknown",
 };
 
@@ -254,6 +260,76 @@ export interface InvestigationResult {
   structureUpdate?: StructureUpdate;
   /** Assumptions the evidence tested, and what it showed. */
   testedAssumptions?: { statement: string; verdict: AssumptionVerdict; note: string }[];
+  /** The Investor Team's synthesis of the business case, after a meaningful discussion. */
+  businessCase?: BusinessCase;
+}
+
+/** Where the business case stands after a discussion with the Investor Team. */
+export interface BusinessCase {
+  stronger: string[];
+  weaker: string[];
+  learned: string[];
+  stillUnknown: string[];
+  biggestAssumption: string;
+  biggestRisk: string;
+  nextTest: string;
+  /** The pitch as it now reads. */
+  pitch: string;
+}
+
+/** What the Investor Team keeps track of at the table (never silently turned into facts). */
+export type NoteKind =
+  | "fact"
+  | "user_belief"
+  | "assumption"
+  | "inference"
+  | "hypothesis"
+  | "unknown"
+  | "legal_question"
+  | "financial_assumption"
+  | "customer_perspective";
+
+export const NOTE_KINDS: NoteKind[] = ["fact", "user_belief", "assumption", "financial_assumption", "legal_question", "hypothesis", "inference", "customer_perspective", "unknown"];
+
+export const NOTE_LABELS: Record<NoteKind, string> = {
+  fact: "Fact",
+  user_belief: "Your belief",
+  assumption: "Assumption",
+  inference: "Inference",
+  hypothesis: "Hypothesis",
+  unknown: "Unknown",
+  legal_question: "Legal question",
+  financial_assumption: "Financial assumption",
+  customer_perspective: "Customer perspective",
+};
+
+/** How a note reaches the Observatory. A "fact" only stays one with a source behind it. */
+export const NOTE_PROVENANCE: Record<NoteKind, Provenance> = {
+  fact: "source",
+  user_belief: "user_statement",
+  assumption: "assumption",
+  inference: "ai_inference",
+  hypothesis: "hypothesis",
+  unknown: "unknown",
+  legal_question: "legal_question",
+  financial_assumption: "financial_assumption",
+  customer_perspective: "customer_perspective",
+};
+
+export interface TableNote {
+  id: string;
+  kind: NoteKind;
+  text: string;
+  /** Who at the table raised it (cast id), or "you". */
+  by: string;
+  sources?: Source[];
+  createdAt: number;
+}
+
+/** One version of the pitch, as it evolved. */
+export interface PitchVersion {
+  text: string;
+  createdAt: number;
 }
 
 export type StructureUpdate = Partial<Pick<IdeaStructure, "headline" | "understanding" | "problem" | "solution" | "users">>;
@@ -285,6 +361,10 @@ export interface ConversationRecord {
   sme?: SmePerspective;
   /** For the customer panel: who Mira, Asha and Rohan are, for this idea. */
   customers?: CustomerTrio;
+  /** For the Investor Team: what's been tracked at the table. */
+  notes?: TableNote[];
+  /** For the Investor Team: the pitch, version by version. */
+  pitches?: PitchVersion[];
 }
 
 /** Who one customer is for this idea (their archetype is fixed; the rest comes from the idea and the evidence). */
@@ -359,6 +439,8 @@ export interface Idea {
   messages?: InvestigationMessage[];
   /** Engagements of the research team, oldest first (the last is the current one). */
   research?: ResearchSession[];
+  /** The pitch, as it has evolved through business-case discussions (oldest first). */
+  pitchHistory?: PitchVersion[];
   createdAt: number;
   updatedAt: number;
 }

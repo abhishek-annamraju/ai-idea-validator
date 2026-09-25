@@ -1,7 +1,7 @@
 "use client";
 
 import { EvidencePill, ProvenanceTag } from "@/components/atoms";
-import { EVIDENCE_STATE_META, STRUCTURE_FIELDS, type AssumptionVerdict, type InvestigationResult } from "@/lib/types";
+import { EVIDENCE_STATE_META, STRUCTURE_FIELDS, type AssumptionVerdict, type BusinessCase, type InvestigationResult } from "@/lib/types";
 import { DIMENSIONS } from "@/lib/types";
 
 const DIM_LABEL: Record<string, string> = Object.fromEntries(
@@ -75,6 +75,8 @@ export function BeforeAfter({
               <p className="mt-1 text-ink/90">{result.after || "—"}</p>
             </div>
           </div>
+
+          {result.businessCase && <BusinessCaseBlock bc={result.businessCase} />}
 
           {result.changes.length > 0 && (
             <div className="mt-5">
@@ -224,5 +226,49 @@ function Mini({
         ))}
       </ul>
     </div>
+  );
+}
+
+/** The Investor Team's synthesis: where the business case stands now. */
+function BusinessCaseBlock({ bc }: { bc: BusinessCase }) {
+  const col = (title: string, items: string[], tone: string) =>
+    items.length ? (
+      <div className="rounded-2xl bg-warmbg/70 p-3">
+        <p className={`text-[11px] font-bold uppercase tracking-wide ${tone}`}>{title}</p>
+        <ul className="mt-1 space-y-1 text-sm text-ink/85">
+          {items.map((x, i) => (
+            <li key={i} className="flex gap-1.5">
+              <span aria-hidden className="text-navy/35">•</span>
+              {x}
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : null;
+  return (
+    <section aria-label="The business case" className="mt-5 rounded-3xl border border-teal/30 bg-teal-soft/30 p-4">
+      <p className="label-eyebrow">🌅 The business case, as it stands</p>
+      {bc.pitch && <p className="mt-1 font-display text-lg font-semibold leading-snug text-ink">&ldquo;{bc.pitch}&rdquo;</p>}
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        {col("What got stronger", bc.stronger, "text-[#3E5E48]")}
+        {col("What got weaker", bc.weaker, "text-coral")}
+        {col("What we learned", bc.learned, "text-indigo-deep")}
+        {col("Still unknown", bc.stillUnknown, "text-navy/60")}
+      </div>
+      <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+        {[
+          ["Biggest assumption", bc.biggestAssumption, "bg-amber-soft/70"],
+          ["Biggest risk", bc.biggestRisk, "bg-coral-soft/70"],
+          ["Next thing to test", bc.nextTest, "bg-moss-soft/80"],
+        ]
+          .filter(([, v]) => v)
+          .map(([k, v, bg]) => (
+            <div key={k} className={`rounded-xl p-3 ${bg}`}>
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-navy/60">{k}</dt>
+              <dd className="mt-0.5 text-ink/90">{v}</dd>
+            </div>
+          ))}
+      </dl>
+    </section>
   );
 }

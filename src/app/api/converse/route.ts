@@ -5,6 +5,7 @@ import { runLive } from "@/lib/conversation/live";
 import { sanitizeForExternal } from "@/lib/pii";
 import { claudeAvailable } from "@/lib/ai/claude";
 import { tagUsage, withUsage } from "@/lib/usage/context";
+import { NOTE_KINDS } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -66,12 +67,24 @@ async function handle(req: NextRequest) {
     content: m.role === "user" ? scrub(m.content) : m.content,
   }));
 
+  // The Investor Team's napkin: scrubbed, clamped, and only real note kinds.
+  const table = body.table
+    ? {
+        pitch: typeof body.table.pitch === "string" ? scrub(body.table.pitch.slice(0, 600)) : "",
+        notes: (Array.isArray(body.table.notes) ? body.table.notes : [])
+          .filter((n) => n && typeof n.text === "string" && (NOTE_KINDS as string[]).includes(n.kind))
+          .slice(-40)
+          .map((n) => ({ ...n, text: scrub(n.text.slice(0, 400)), by: String(n.by ?? "").slice(0, 20) })),
+      }
+    : undefined;
+
   const safeReq: ConverseRequest = {
     ...body,
     idea: safeIdea,
     messages: safeMessages,
     thread,
     customers,
+    table,
   };
 
   const hasKey = claudeAvailable();

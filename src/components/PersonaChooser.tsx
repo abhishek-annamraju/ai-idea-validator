@@ -154,11 +154,11 @@ function PersonaRow({
     >
       {persona.cast?.length ? (
         // A group: show everyone you'll be talking to.
-        <div className="flex shrink-0 -space-x-3" aria-hidden>
+        <div className={`flex shrink-0 ${persona.cast.length >= 4 ? "-space-x-4" : "-space-x-3"}`} aria-hidden>
           {persona.cast.map((id, i) => (
             <div
               key={id}
-              className="h-11 w-11 overflow-hidden rounded-full ring-2 ring-paper"
+              className={`${persona.cast!.length >= 4 ? "h-9 w-9" : "h-11 w-11"} overflow-hidden rounded-full ring-2 ring-paper`}
               style={{ backgroundColor: t.soft, zIndex: persona.cast!.length - i }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}

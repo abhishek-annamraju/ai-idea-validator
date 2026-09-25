@@ -17,6 +17,7 @@ import {
   type JourneyKind,
   type Mode,
   type CustomerTrio,
+  type TableNote,
   type SmePerspective,
 } from "./types";
 import { uid, now } from "./id";
@@ -50,6 +51,8 @@ interface IdeaState {
   /** Who the SME is, this conversation (her lived-experience role). */
   setConversationSme: (ideaId: string, convId: string, sme: SmePerspective) => void;
   setConversationCustomers: (ideaId: string, convId: string, customers: CustomerTrio) => void;
+  /** The Investor Team: what's been tracked at the table, and the pitch if it moved. */
+  appendTableState: (ideaId: string, convId: string, notes: TableNote[], pitch?: string) => void;
   concludeConversation: (
     ideaId: string,
     convId: string,
@@ -207,6 +210,22 @@ export const useIdeaStore = create<IdeaState>()(
           return { ideas: { ...s.ideas, [ideaId]: { ...idea, conversations, updatedAt: now() } } };
         }),
 
+      appendTableState: (ideaId, convId, notes, pitch) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea || (!notes.length && !pitch)) return s;
+          const conversations = idea.conversations.map((c) =>
+            c.id === convId
+              ? {
+                  ...c,
+                  notes: [...(c.notes ?? []), ...notes],
+                  pitches: pitch ? [...(c.pitches ?? []), { text: pitch, createdAt: now() }] : c.pitches,
+                }
+              : c,
+          );
+          return { ideas: { ...s.ideas, [ideaId]: { ...idea, conversations, updatedAt: now() } } };
+        }),
+
       appendMessages: (ideaId, convId, messages) =>
         set((s) => {
           const idea = s.ideas[ideaId];
@@ -228,6 +247,10 @@ export const useIdeaStore = create<IdeaState>()(
           if (!idea) return s;
           // Apply evidence deltas via the engine.
           let updated = applyInvestigationResult(idea, personaId, result);
+          // The Investor Team's pitch joins the idea's pitch history.
+          const pitch = result.businessCase?.pitch?.trim();
+          if (pitch && updated.pitchHistory?.[updated.pitchHistory.length - 1]?.text !== pitch)
+            updated = { ...updated, pitchHistory: [...(updated.pitchHistory ?? []), { text: pitch, createdAt: now() }] };
           updated = {
             ...updated,
             conversations: updated.conversations.map((c) =>
