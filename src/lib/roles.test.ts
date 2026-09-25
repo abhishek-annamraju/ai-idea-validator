@@ -91,9 +91,9 @@ describe("each perspective has its own lane", () => {
       conversations: [], experiments: [], journey: [], personasVisited: [], createdAt: 1, updatedAt: 1,
     };
     const q = (id: string) => planResearch(createSession(idea)).filter((m) => m.researcherIds[0] === id && m.step === 1).map((m) => m.question).join(" ");
-    expect(q("problem")).toMatch(/how often/);
-    expect(q("problem")).toMatch(/triggers/);
-    expect(q("problem")).toMatch(/stops them from changing/);
+    expect(q("problem")).toMatch(/how often/i);
+    expect(q("problem")).toMatch(/become urgent/);
+    expect(q("problem")).toMatch(/Why haven't they solved it already/);
     expect(q("business")).toMatch(/who pays today/);
     expect(q("business")).toMatch(/find and buy/);
     expect(q("business")).toMatch(/commercial demand/);

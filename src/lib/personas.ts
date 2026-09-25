@@ -433,7 +433,7 @@ Remy: Good. That's worth finding out before anything else, and the research trip
     id: "researcher",
     name: "The Research Triplets",
     callName: "the research triplets",
-    role: "Naya (problem & need), Aarini (business & competition) and Vera (technology & operations)",
+    role: "Naya (problem, people & need), Aarini (business & competition) and Vera (technology & operations)",
     emoji: "🔬",
     lens: "Let's see what's actually out there.",
     investigates: ["whether the problem shows up in the world", "competitors, money and past attempts", "feasibility, data and operations"],

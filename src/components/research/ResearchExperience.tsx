@@ -38,12 +38,13 @@ import {
   topFindings,
   wrapUpResearch,
 } from "@/lib/research/director";
-import { askTeam, concludeResearch, openMeeting, replyInMeeting, researchCapabilities, type Capabilities } from "@/lib/research/client";
+import { askTeam, concludeResearch, openMeeting, pullTogether, replyInMeeting, researchCapabilities, type Capabilities } from "@/lib/research/client";
 import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, type ResearcherId } from "@/lib/research/team";
 import type { ResearchSession, TeamLine } from "@/lib/research/types";
 import { PAUSE_LINE, prioritiesFrom, RESEARCH_GOODBYES, RESUME_LINE, RETRY_SCAN_LINE, SPLIT_UP_LINE, type DraftLine } from "@/lib/research/fallback";
 import type { ChatMessage, Idea, InvestigationResult } from "@/lib/types";
 import { setUsageTag } from "@/lib/usageTags";
+import { ProblemBriefCard } from "@/components/research/ProblemBrief";
 
 /**
  * Visiting the Research Triplets' office. Like your buddies' place and Remy's
@@ -220,6 +221,11 @@ function ResearchFarewell({ idea, session }: { idea: Idea; session: ResearchSess
     if (said.current) return;
     said.current = true;
     const ts = now();
+    // Wrapping up early: Naya still pulls together what the team found about the people.
+    if (!session.problemBrief && session.findings.some((f) => f.researcherId === "problem"))
+      void pullTogether(session)
+        .then((brief) => update(idea.id, session.id, (s) => ({ ...s, problemBrief: s.problemBrief ?? brief })))
+        .catch(() => undefined);
     update(idea.id, session.id, (s) => ({
       ...wrapUpResearch(s),
       chat: [
@@ -986,6 +992,8 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
       </section>
 
       {full && <FullInvestigation session={session} focusId={focusId} />}
+
+      {session.problemBrief && <ProblemBriefCard brief={session.problemBrief} session={session} />}
 
       {complete && session.synthesis && (
         <Summary

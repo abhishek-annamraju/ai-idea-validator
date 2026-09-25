@@ -4,7 +4,7 @@ import { ProvenanceTag } from "@/components/atoms";
 import { Inline } from "@/components/ChatBits";
 import { token } from "@/lib/palette";
 import { RESEARCHER_BY_ID, type ResearcherId } from "@/lib/research/team";
-import type { ResearchFinding, ResearchSession } from "@/lib/research/types";
+import { EVIDENCE_TYPE_LABEL, type ResearchFinding, type ResearchSession } from "@/lib/research/types";
 
 /** A researcher's face: her portrait on her colour, with a quiet pulse while she works. */
 export function ResearcherAvatar({
@@ -106,6 +106,8 @@ export function FindingCard({
             <ProvenanceTag kind={f.provenance} />
             {KIND_BADGE[f.kind] && <span className="chip bg-warmbg text-navy/70">{KIND_BADGE[f.kind]}</span>}
             {f.sourceTier && TIER_BADGE[f.sourceTier] && <span className="chip bg-teal-soft/70 text-navy/70">{TIER_BADGE[f.sourceTier]}</span>}
+            {f.evidenceType && <span className="chip bg-coral-soft/70 text-navy/70">{EVIDENCE_TYPE_LABEL[f.evidenceType]}</span>}
+            {f.segment && <span className="chip bg-stone/70 text-navy/70">👥 {f.segment}</span>}
             {f.surprising && <span className="chip bg-amber-soft text-[#7A5418]">✨ surprising</span>}
             {f.challenges && <span className="chip bg-coral-soft text-coral">challenges an assumption</span>}
             {conflict && <span className="chip bg-coral-soft text-coral">⚖️ conflicting evidence</span>}

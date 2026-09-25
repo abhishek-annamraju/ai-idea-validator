@@ -2,8 +2,11 @@ import { uid, now } from "../id";
 import type { DimensionKey, EvidenceItem, Idea, InvestigationResult, Provenance } from "../types";
 import { buildResearchContext } from "./context";
 import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, isResearcherId, type ResearcherId, type SignalKey } from "./team";
+import { EVIDENCE_TYPES, SOURCED_EVIDENCE_TYPES } from "./types";
 import type {
+  EvidenceType,
   FindingKind,
+  ProblemBrief,
   ResearchEvent,
   ResearchEventType,
   ResearchFinding,
@@ -114,6 +117,48 @@ function mission(partial: Omit<ResearchMission, "id" | "status">): ResearchMissi
   return { id: uid("mis"), status: "pending", ...partial };
 }
 
+/** Naya's missions: one per part of her brief (the challenge search runs inside each). */
+function NAYA_MISSIONS(problem: string): { title: string; question: string; dimension: DimensionKey }[] {
+  return [
+    {
+      title: "Find the tribe",
+      question: `Who actually experiences "${problem}"? Which segments does the evidence show (demographic where meaningful: age, geography, income, life stage; behavioural; for B2B: role, seniority, industry, company size, geography, team structure), which feel it most intensely, which are underserved or overlooked, and does the problem differ between them?`,
+      dimension: "user_need",
+    },
+    {
+      title: "Find the pain & staying power",
+      question: "Is the pain real? How often does it happen, how severe or costly is it, who's hit directly and who indirectly, and what happens when it isn't solved? Is it an occasional inconvenience or recurring, would the need come back, and is there evidence of repeat behaviour or ongoing demand?",
+      dimension: "problem_severity",
+    },
+    {
+      title: "Find the behaviour & language",
+      question: "What do people actually do today (tools, products, services, manual workarounds), how much time, money or effort do they spend, what compromises do they make, and where does what they say differ from what they do? How do they describe it in their own words, and do different segments describe it differently?",
+      dimension: "user_need",
+    },
+    {
+      title: "Find the trigger & the barrier",
+      question: "When does the problem become urgent: what situations or events cause it, who notices first, and what makes someone start looking for a solution? Why haven't they solved it already (awareness, trust, cost, effort, complexity, availability, habit, regulation, switching cost), and do barriers differ by segment?",
+      dimension: "user_need",
+    },
+  ];
+}
+
+/** A hobby idea gets the same ground in two passes. */
+function NAYA_LIGHT(problem: string): { title: string; question: string; dimension: DimensionKey }[] {
+  return [
+    {
+      title: "Find the tribe & the pain",
+      question: `Who actually experiences "${problem}", which segments feel it most, how often does it happen, and how much does it matter to them?`,
+      dimension: "problem_severity",
+    },
+    {
+      title: "Find the behaviour & the barrier",
+      question: "What do people do about it today, in their own words, what triggers it, and what stops them from changing?",
+      dimension: "user_need",
+    },
+  ];
+}
+
 /**
  * The plan: always the joint signal scan first, then each researcher's own
  * questions, shaped by what you asked for and by what's still untested. Anything
@@ -152,18 +197,7 @@ export function planResearch(session: ResearchSession): ResearchMission[] {
   }
 
   const base: Record<ResearcherId, { title: string; question: string; dimension: DimensionKey }[]> = {
-    problem: [
-      {
-        title: "Is the pain real?",
-        question: `Is "${c.idea.problem || c.idea.headline}" a real, painful, recurring problem? Who actually has it and who has it most, how often and how badly, what triggers it, what do they do about it today, and is it growing, declining or emerging?`,
-        dimension: "problem_severity",
-      },
-      {
-        title: "Say vs. do",
-        question: "Where do people's words and their behaviour disagree? How do they describe the problem in their own words, what do they actually spend time or money on to cope, and what stops them from changing?",
-        dimension: "user_need",
-      },
-    ],
+    problem: light ? NAYA_LIGHT(c.idea.problem || c.idea.headline) : NAYA_MISSIONS(c.idea.problem || c.idea.headline),
     business: [
       {
         title: "Who already solves this",
@@ -198,7 +232,8 @@ export function planResearch(session: ResearchSession): ResearchMission[] {
   }
 
   for (const r of RESEARCH_TEAM) {
-    const own = base[r.id].slice(0, light ? 1 : 2);
+    // Naya's missions each cover a part of her brief, so they're all kept; the others trim for hobby ideas.
+    const own = r.id === "problem" ? [...base[r.id]] : base[r.id].slice(0, light ? 1 : 2);
     const assumption = extra.get(r.id);
     if (assumption && !light) {
       own.push({
@@ -223,9 +258,25 @@ export function planResearch(session: ResearchSession): ResearchMission[] {
     }
   }
 
+  // Last: Naya pulls the people-and-problem picture together from everything found (no new searches).
+  missions.push(
+    mission({
+      step: 2,
+      researcherIds: ["problem"],
+      task: "problem_brief",
+      title: "Naya pulls it together",
+      question: "Who has this problem, how much do they care, and what does their behaviour tell us, segment by segment?",
+      why: "Everything the team found about the people and the problem, in one picture: what the evidence supports, what contradicts it, and what's still unknown.",
+      origin: "plan",
+      dimension: "user_need",
+      weight: 1,
+    }),
+  );
+
   // Don't redo what earlier research already covered, or what you've asked twice.
   const seen: string[] = [];
   for (const m of missions) {
+    if (m.task) continue;
     const earlier = c.previousResearch.find((f) => similarity(f.statement, m.question) >= 0.85);
     const twice = seen.find((q) => isDuplicate(q, m.question));
     if (m.step > 0 && (earlier || twice)) {
@@ -239,7 +290,8 @@ export function planResearch(session: ResearchSession): ResearchMission[] {
 
 /** Titles of the plan's items (the joint scan can't be dropped: everyone starts there). */
 export function droppablePlan(plan: ResearchMission[]): ResearchMission[] {
-  return plan.filter((m) => m.step > 0 && m.status !== "skipped");
+  // Naya's pull-together isn't a search to drop; it just follows whatever the team found.
+  return plan.filter((m) => m.step > 0 && !m.task && m.status !== "skipped");
 }
 
 /**
@@ -371,6 +423,8 @@ export interface MissionOutput {
   webResearch: boolean;
   /** The web search was attempted but failed or found nothing citable (shown on the board, honestly). */
   searchIssue?: string;
+  /** Naya's people-and-problem brief (the "pulls it together" mission). */
+  brief?: ProblemBrief;
 }
 
 export interface DraftFinding {
@@ -390,6 +444,8 @@ export interface DraftFinding {
   challenges?: string;
   signal?: string;
   sourceTier?: string;
+  evidenceType?: string;
+  segment?: string;
 }
 
 const KINDS: FindingKind[] = ["signal", "pattern", "competitor", "substitute", "money", "dependency", "risk", "gap", "lead", "unknown"];
@@ -459,8 +515,27 @@ export function disciplineFinding(
       signal: SIGNAL_KEYS.includes(d.signal as SignalKey) ? (d.signal as SignalKey) : undefined,
       quote: sourced ? d.quote?.trim() || undefined : undefined,
       sourceTier: sourced && (SOURCE_TIERS as string[]).includes(d.sourceTier ?? "") ? (d.sourceTier as SourceTier) : undefined,
+      evidenceType: evidenceTypeFor(d.evidenceType, provenance, sourced),
+      segment: d.segment?.trim().slice(0, 80) || undefined,
     },
   };
+}
+
+/**
+ * What kind of evidence a finding is. Anything claiming to be established
+ * about people (a demographic fact, a behaviour pattern, research evidence)
+ * needs a source behind it; without one it's the team's inference.
+ */
+export function evidenceTypeFor(raw: string | undefined, provenance: Provenance, sourced: boolean): EvidenceType | undefined {
+  const t = (raw ?? "").trim().toLowerCase() as EvidenceType;
+  if ((EVIDENCE_TYPES as readonly string[]).includes(t)) {
+    if (SOURCED_EVIDENCE_TYPES.includes(t) && !sourced) return "ai_inference";
+    if (!SOURCED_EVIDENCE_TYPES.includes(t) && sourced) return "research_evidence";
+    return t;
+  }
+  if (!raw) return undefined;
+  if (sourced) return "research_evidence";
+  return provenance === "user_statement" ? "user_statement" : provenance === "assumption" ? "assumption" : provenance === "unknown" ? "unknown" : "ai_inference";
 }
 
 function eventTypeFor(f: ResearchFinding): ResearchEventType {
@@ -477,6 +552,7 @@ export function ingestMission(session: ResearchSession, missionId: string, out: 
     missions: session.missions.map((x) =>
       x.id === missionId ? { ...x, status: "done", doneAt: ts, queries: out.queries?.slice(0, 6), searchIssue: out.searchIssue } : x,
     ),
+    problemBrief: out.brief ?? session.problemBrief,
     findings: [...session.findings],
     sources: [...session.sources],
     contradictions: [...session.contradictions],

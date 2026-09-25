@@ -1,7 +1,7 @@
 import { PROVENANCE_LABELS, type InvestigationResult } from "../types";
 import { droppablePlan, isResearchRequest, ownerOf, routeQuestion, sharedWords, similarity, type DraftFinding, type MissionOutput } from "./director";
 import { RESEARCHER_BY_ID, type ResearcherId } from "./team";
-import type { ResearchContext, ResearchMission, ResearchSession } from "./types";
+import { BRIEF_QUESTIONS, type BriefPoint, type BriefQuestionKey, type BriefStrength, type ProblemBrief, type ResearchContext, type ResearchFinding, type ResearchMission, type ResearchSession, type SegmentRow } from "./types";
 
 /**
  * The team without a live model or web search. It is strictly honest: it can't
@@ -44,6 +44,12 @@ export function understoodLine(c: ResearchContext): string {
 
 /** How a plan item sounds when she says it out loud. */
 const SPOKEN: Record<string, string> = {
+  "Find the tribe": "who actually has this problem, segment by segment, and who feels it most",
+  "Find the pain & staying power": "how often it hits, how much it hurts, and whether it keeps coming back",
+  "Find the behaviour & language": "what people really do about it today, in their own words",
+  "Find the trigger & the barrier": "what makes it urgent, and what stops people from changing",
+  "Find the tribe & the pain": "who has this problem and how much it hurts",
+  "Find the behaviour & the barrier": "what people do about it today, and what stops them changing",
   "Is the pain real?": "whether the pain is real: who feels it most, and what they do about it today",
   "Say vs. do": "where what people say and what they actually do disagree",
   "Who already solves this": "who already solves this, including the substitutes nobody calls competitors",
@@ -72,7 +78,8 @@ function planLines(plan: ResearchMission[]): DraftLine[] {
   const naya = own("problem");
   const aarini = own("business");
   const vera = own("technology");
-  if (naya.length) lines.push({ speaker: "problem", emotion: "determined", text: `Then I'll dig into ${joinAnd(naya)}.` });
+  const brief = plan.some((m) => m.task === "problem_brief" && m.status !== "skipped") ? " At the end, I'll pull it all together, segment by segment." : "";
+  if (naya.length) lines.push({ speaker: "problem", emotion: "determined", text: `Then I'll dig into ${joinAnd(naya)}.${brief}` });
   if (aarini.length) lines.push({ speaker: "business", emotion: "laptop", text: `I'll follow the money: ${joinAnd(aarini)}.` });
   if (vera.length) lines.push({ speaker: "technology", emotion: "tablet", text: `And I'll try to break it: ${joinAnd(vera)}. If it survives, I'll believe it.` });
   return lines;
@@ -217,6 +224,12 @@ const SETTLE: Record<ResearcherId, string> = {
 
 /** What would settle each planned question (so every mission leaves a distinct, useful lead). */
 const SETTLE_MISSION: Record<string, string> = {
+  "Find the tribe": "where the people with this problem gather and describe themselves (roles, company sizes, places, life stages), so the segments come from them, not from us",
+  "Find the pain & staying power": "how often it hits and what it costs each time, from people who've lived it, and whether they keep coming back to fix it",
+  "Find the behaviour & language": "what people actually do and spend today, in their own words, from forums, reviews and support threads",
+  "Find the trigger & the barrier": "the moment people start looking for a fix, and what stopped the ones who didn't switch",
+  "Find the tribe & the pain": "where the people with this problem gather, and how often and how badly it hits them",
+  "Find the behaviour & the barrier": "what people do today in their own words, and what stops them from changing",
   "Is the pain real?": "a few conversations with people who have this problem, asking what they did the last time it happened and what it cost them",
   "Say vs. do": "what people actually do rather than say: the workarounds they've built and the time or money they already spend coping",
   "Who already solves this": "a sourced list of what people use today: tools, spreadsheets, agencies, and simply living with it",
@@ -251,7 +264,98 @@ function contextCorpus(c: ResearchContext): string {
  */
 export function runMissionOffline(session: ResearchSession, m: ResearchMission, why?: string): MissionOutput {
   const c = session.context;
-  return m.step === 0 ? signalScan(c, why) : ownMission(session, m);
+  if (m.task === "problem_brief") return { findings: [], sources: [], moments: [], webResearch: false, brief: offlineProblemBrief(session) };
+  const out = m.step === 0 ? signalScan(c, why) : ownMission(session, m);
+  // Naya labels what kind of evidence each finding is.
+  return { ...out, findings: out.findings.map((f) => (f.researcherId === "problem" && !f.evidenceType ? { ...f, evidenceType: evidenceFromProvenance(f.provenance) } : f)) };
+}
+
+function evidenceFromProvenance(p: string): string {
+  return p === "user_statement" ? "user_statement" : p === "assumption" ? "assumption" : p === "unknown" ? "unknown" : "ai_inference";
+}
+
+// ---- Naya pulls it together (offline) ----------------------------------------------
+
+const BRIEF_CUES: Record<BriefQuestionKey, (f: ResearchFinding) => boolean> = {
+  who: (f) => f.signal === "tribe" || Boolean(f.segment) || /\b(who|people|owners?|users?|customers?|teams?|managers?)\b/i.test(f.statement),
+  what: (f) => f.dimension === "problem_severity" || f.signal === "words",
+  howOften: (f) => /\b(often|daily|weekly|monthly|every|recurring|frequen\w*|again)\b/i.test(f.statement),
+  severity: (f) => /\b(cost\w*|severe|pain\w*|hours?|waste\w*|lose|losing|expensive|stress\w*)\b/i.test(f.statement),
+  today: (f) => f.kind === "substitute" || /\b(today|workaround\w*|spreadsheet\w*|manual\w*|currently|instead)\b/i.test(f.statement),
+  whyNot: (f) => /\b(barrier\w*|trust|habit\w*|switch\w*|effort|complex\w*|why (they|people) (don'?t|haven'?t))\b/i.test(f.statement),
+  whenUrgent: (f) => /\b(trigger\w*|urgent|when|after|during|once|moment)\b/i.test(f.statement),
+  whichSegments: (f) => Boolean(f.segment),
+};
+
+function strengthOf(fs: ResearchFinding[]): BriefStrength {
+  const sourced = fs.filter((f) => f.sourceIds.length).length;
+  return sourced >= 3 ? "strong" : sourced >= 1 ? "some" : fs.length ? "weak" : "unknown";
+}
+
+/**
+ * Naya's brief without a model: every point is one of the team's findings (the
+ * best-backed first), grouped by the segments the findings name. Where nothing
+ * shows it, it says so.
+ */
+export function offlineProblemBrief(session: ResearchSession): ProblemBrief {
+  const all = session.findings.filter((f) => f.researcherId === "problem" || f.signal === "tribe" || f.signal === "words" || Boolean(f.segment));
+  const ranked = [...all].sort((a, b) => b.sourceIds.length - a.sourceIds.length);
+  const answers = Object.fromEntries(
+    BRIEF_QUESTIONS.map(({ key }) => {
+      const hits = ranked.filter((f) => f.kind !== "lead" && f.kind !== "unknown" && BRIEF_CUES[key](f)).slice(0, 3);
+      const point: BriefPoint = hits.length
+        ? { text: hits[0].statement, findingIds: hits.map((f) => f.id), strength: strengthOf(hits) }
+        : { text: "Nothing the team has found shows this yet.", findingIds: [], strength: "unknown" };
+      return [key, point];
+    }),
+  ) as Record<BriefQuestionKey, BriefPoint>;
+
+  const bySegment = new Map<string, ResearchFinding[]>();
+  for (const f of all) if (f.segment) bySegment.set(f.segment, [...(bySegment.get(f.segment) ?? []), f]);
+  const cell = (fs: ResearchFinding[], key: BriefQuestionKey) => {
+    const hit = fs.find((f) => BRIEF_CUES[key](f));
+    return hit ? short(hit.statement, 70) : "unknown";
+  };
+  const segments: SegmentRow[] = [...bySegment.entries()]
+    .map(([segment, fs]) => ({
+      segment,
+      frequency: cell(fs, "howOften"),
+      severity: cell(fs, "severity"),
+      workaround: cell(fs, "today"),
+      spend: "unknown",
+      trigger: cell(fs, "whenUrgent"),
+      barriers: cell(fs, "whyNot"),
+      urgency: "unknown",
+      evidence: strengthOf(fs),
+      findingIds: fs.map((f) => f.id),
+    }))
+    .sort((a, b) => b.findingIds.length - a.findingIds.length)
+    .slice(0, 5);
+  const top = segments.find((r) => r.evidence === "strong" || r.evidence === "some");
+  const sourced = ranked.filter((f) => f.sourceIds.length);
+  const unsourced = all.filter((f) => !f.sourceIds.length && f.kind !== "unknown" && f.kind !== "lead");
+  return {
+    answers,
+    leaning: top
+      ? {
+          text: `The strongest evidence currently points toward ${top.segment}, because ${lower(short(bySegment.get(top.segment)![0].statement, 140))}`,
+          findingIds: top.findingIds,
+          strength: top.evidence,
+        }
+      : undefined,
+    segments,
+    strongest: sourced.slice(0, 2).map((f) => f.statement),
+    weakest: unsourced.slice(0, 2).map((f) => `${f.statement} (not backed by a source yet)`),
+    differences: [],
+    supports: all.filter((f) => f.polarity === "supporting").slice(0, 3).map((f) => f.statement),
+    contradicts: all.filter((f) => f.polarity === "contradictory").slice(0, 3).map((f) => f.statement),
+    unknowns: [
+      ...all.filter((f) => f.kind === "unknown").slice(0, 3).map((f) => f.statement),
+      ...BRIEF_QUESTIONS.filter(({ key }) => answers[key].strength === "unknown").slice(0, 3).map(({ label }) => label),
+    ].slice(0, 5),
+    live: false,
+    createdAt: Date.now(),
+  };
 }
 
 function signalScan(c: ResearchContext, why = "live web research is off, so nobody has looked beyond your notes"): MissionOutput {
@@ -401,7 +505,7 @@ function ownMission(session: ResearchSession, m: ResearchMission): MissionOutput
   if (m.origin === "plan") {
     findings.push({
       researcherId: who,
-      statement: `${m.title} What would settle it: ${SETTLE_MISSION[m.title] ?? SETTLE[who]}.`,
+      statement: `${/[?.!]$/.test(m.title) ? m.title : `${m.title}.`} What would settle it: ${SETTLE_MISSION[m.title] ?? SETTLE[who]}.`,
       kind: "lead",
       provenance: "ai_inference",
       polarity: "neutral",

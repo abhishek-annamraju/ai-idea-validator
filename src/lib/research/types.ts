@@ -53,6 +53,8 @@ export interface ResearchMission {
   /** Why it's on the plan (e.g. "you asked", "untested assumption"). */
   why: string;
   origin: "plan" | "user" | "rabbit_hole" | "follow_up";
+  /** A mission that does something other than search: Naya pulling the people-and-problem picture together. */
+  task?: "problem_brief";
   dimension?: DimensionKey;
   status: MissionStatus;
   /** Relative size, for meaningful progress. */
@@ -114,6 +116,90 @@ export interface ResearchFinding {
   quote?: string;
   /** What kind of source backs it (research playbook tiers): official/primary, industry publication, people talking, or low-confidence. */
   sourceTier?: SourceTier;
+  /** What kind of evidence this is (Naya labels every people-and-problem finding). */
+  evidenceType?: EvidenceType;
+  /** The segment, role or place it's about, as the source describes it. */
+  segment?: string;
+  createdAt: number;
+}
+
+/**
+ * Naya keeps these apart: something the sources establish about who people are
+ * or what they do, the user's own words, the team's inference, an untested
+ * assumption, or an open question.
+ */
+export const EVIDENCE_TYPES = [
+  "demographic_fact",
+  "behavioural_pattern",
+  "user_statement",
+  "research_evidence",
+  "ai_inference",
+  "assumption",
+  "unknown",
+] as const;
+export type EvidenceType = (typeof EVIDENCE_TYPES)[number];
+
+/** The kinds that need a source behind them. */
+export const SOURCED_EVIDENCE_TYPES: EvidenceType[] = ["demographic_fact", "behavioural_pattern", "research_evidence"];
+
+export const EVIDENCE_TYPE_LABEL: Record<EvidenceType, string> = {
+  demographic_fact: "Demographic fact",
+  behavioural_pattern: "Behaviour pattern",
+  user_statement: "Your words",
+  research_evidence: "Research evidence",
+  ai_inference: "Team's inference",
+  assumption: "Assumption",
+  unknown: "Unknown",
+};
+
+/** How well the evidence backs a point, in words (never a score). */
+export type BriefStrength = "strong" | "some" | "weak" | "unknown";
+
+export interface BriefPoint {
+  text: string;
+  findingIds: string[];
+  strength: BriefStrength;
+}
+
+/** One segment in Naya's comparison: every cell is words from the evidence, or "unknown". */
+export interface SegmentRow {
+  segment: string;
+  frequency: string;
+  severity: string;
+  workaround: string;
+  spend: string;
+  trigger: string;
+  barriers: string;
+  urgency: string;
+  evidence: BriefStrength;
+  findingIds: string[];
+}
+
+export const BRIEF_QUESTIONS = [
+  { key: "who", label: "Who has the problem?" },
+  { key: "what", label: "What exactly is the problem?" },
+  { key: "howOften", label: "How often does it happen?" },
+  { key: "severity", label: "How severe is it?" },
+  { key: "today", label: "How do people solve it today?" },
+  { key: "whyNot", label: "Why haven't they solved it already?" },
+  { key: "whenUrgent", label: "When does it become urgent?" },
+  { key: "whichSegments", label: "Which segments care most?" },
+] as const;
+export type BriefQuestionKey = (typeof BRIEF_QUESTIONS)[number]["key"];
+
+/** Naya's read on the people and the problem: what the evidence says, never a verdict. */
+export interface ProblemBrief {
+  answers: Record<BriefQuestionKey, BriefPoint>;
+  /** "The strongest evidence currently points toward X because…" (never "this is your target customer"). */
+  leaning?: BriefPoint;
+  segments: SegmentRow[];
+  strongest: string[];
+  weakest: string[];
+  differences: string[];
+  supports: string[];
+  contradicts: string[];
+  unknowns: string[];
+  live: boolean;
   createdAt: number;
 }
 
@@ -228,6 +314,8 @@ export interface ResearchSession {
   /** Leads the Director dropped as duplicates (kept for the full investigation). */
   discarded: { statement: string; reason: string; researcherId: ResearcherId }[];
   synthesis?: ResearchSynthesis;
+  /** Naya's people-and-problem brief, once she's pulled it together. */
+  problemBrief?: ProblemBrief;
   /** Findings already pushed into the Observatory. */
   appliedFindingIds: string[];
   /** Whether findings came from a live web search (vs. reasoning only). */

@@ -123,6 +123,19 @@ export function ideaKnowledge(idea: Idea): string {
     sections.push(`WHAT PAST CONVERSATIONS CHANGED:\n${talks.slice(-5).map((c) => `- With ${getPersona(c.personaId)?.name ?? c.personaId}: ${clip(c.result!.after, 200)}`).join("\n")}`);
 
   const r = latestResearch(idea);
+  const brief = r?.problemBrief;
+  if (brief) {
+    // Naya's read on who has the problem (what the evidence points toward, never "the target customer").
+    const lines = ["WHO HAS THE PROBLEM (Naya's brief, from the research; strength in brackets):"];
+    if (brief.leaning) lines.push(`Leaning [${brief.leaning.strength}]: ${clip(brief.leaning.text, 220)}`);
+    for (const k of ["who", "howOften", "today", "whyNot"] as const) {
+      const p = brief.answers[k];
+      if (p.strength !== "unknown") lines.push(`- ${k === "who" ? "Who" : k === "howOften" ? "How often" : k === "today" ? "Today" : "Why not solved"} [${p.strength}]: ${clip(p.text, 160)}`);
+    }
+    if (brief.segments.length) lines.push(`Segments: ${brief.segments.slice(0, 4).map((x) => `${x.segment} [${x.evidence}]`).join("; ")}`);
+    if (brief.unknowns.length) lines.push(`Unknown: ${brief.unknowns.slice(0, 3).map((x) => clip(x, 120)).join(" | ")}`);
+    sections.push(lines.join("\n"));
+  }
   if (r) {
     const syn = r.synthesis;
     const lines = [`THE RESEARCH TEAM'S REPORT (${r.webResearch ? "with live web research" : "no web research: reasoning from your notes only"}):`];

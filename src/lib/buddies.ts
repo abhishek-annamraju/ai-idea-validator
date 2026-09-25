@@ -192,7 +192,7 @@ function triplet(
 
 /** Your research team, in their office (their full personas live in lib/research/team.ts). */
 export const TRIPLETS: CastMember[] = [
-  triplet("naya", "problem & need", "the human detective", "Curious, empathetic, observant, quietly skeptical.", "coral", "🌱", {
+  triplet("naya", "problem, people & need", "the human detective", "Curious, empathetic, observant, quietly skeptical.", "coral", "🌱", {
     usual: "content",
     pondering: "think",
     listening: "listen",

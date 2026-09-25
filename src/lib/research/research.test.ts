@@ -120,7 +120,7 @@ function runAll(s: ResearchSession): ResearchSession {
 
 describe("the research team", () => {
   it("is exactly three researchers with distinct beats", () => {
-    expect(RESEARCH_TEAM.map((r) => r.title)).toEqual(["Problem & Need", "Business & Competition", "Technology & Operations"]);
+    expect(RESEARCH_TEAM.map((r) => r.title)).toEqual(["Problem, People & Need", "Business & Competition", "Technology & Operations"]);
   });
 });
 

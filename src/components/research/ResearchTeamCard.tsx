@@ -22,7 +22,7 @@ export function ResearchTeamCard({ idea }: { idea: Idea }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/scenes/research-team.webp"
-          alt="Naya (problem & need), Aarini (business & competition) and Vera (technology & operations) at their desks"
+          alt="Naya (problem, people & need), Aarini (business & competition) and Vera (technology & operations) at their desks"
           className="w-full"
         />
         <div className="bg-gradient-to-br from-teal-soft via-paper to-indigo-soft p-5">

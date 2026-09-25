@@ -3,11 +3,11 @@
 import { redactPii } from "../pii";
 import { usageHeaders, type UsageTag } from "../usageTags";
 import { droppablePlan, meaningfulFindings, routeQuestion, type MissionOutput } from "./director";
-import { answerOffline, concludeOffline, LEAVING_LINES, meetingOpen, meetingReply, planFeedback, runMissionOffline, type DraftLine, type TeamAnswer } from "./fallback";
+import { answerOffline, concludeOffline, LEAVING_LINES, meetingOpen, meetingReply, offlineProblemBrief, planFeedback, runMissionOffline, type DraftLine, type TeamAnswer } from "./fallback";
 import type { ConcludeInput, PlanItem, SearchNotes } from "./live";
 import { mergeSearchNotes } from "./mergeSearch";
 import { missionLayerIds } from "./playbook";
-import type { ResearchContext, ResearchMission, ResearchSession } from "./types";
+import type { ProblemBrief, ResearchContext, ResearchMission, ResearchSession } from "./types";
 import type { Idea, InvestigationResult } from "../types";
 
 /**
@@ -107,6 +107,7 @@ function teamSoFar(session: ResearchSession) {
 /** One mission, by the internal workers: search (if web research is on), then extraction. */
 export async function runMission(session: ResearchSession, mission: ResearchMission): Promise<MissionOutput> {
   const { live, web } = await researchCapabilities();
+  if (mission.task === "problem_brief") return runProblemBrief(session, mission, live);
   if (live) {
     const context = safeContext(session.context);
     let search: SearchNotes | null = null;
@@ -145,6 +146,43 @@ export async function runMission(session: ResearchSession, mission: ResearchMiss
   // Offline, the team still takes a moment per mission so progress reads as work, not a flash.
   await sleep(mission.step === 0 ? 7000 : mission.origin === "user" ? 5000 : 3600 + Math.random() * 1400);
   return runMissionOffline(session, mission);
+}
+
+/** Naya pulls the people-and-problem picture together from what the team found (no new searches). */
+async function runProblemBrief(session: ResearchSession, mission: ResearchMission, live: boolean): Promise<MissionOutput> {
+  const brief = live ? await liveBrief(session) : null;
+  if (brief) return { findings: [], sources: [], moments: [], webResearch: false, brief };
+  if (!live) await sleep(2500);
+  return runMissionOffline(session, mission);
+}
+
+/** Her brief for a session that ended early: live when possible, otherwise from the findings as they stand. */
+export async function pullTogether(session: ResearchSession): Promise<ProblemBrief> {
+  const { live } = await researchCapabilities();
+  return (live && (await liveBrief(session))) || offlineProblemBrief(session);
+}
+
+async function liveBrief(session: ResearchSession): Promise<ProblemBrief | null> {
+  {
+    const findings = session.findings
+      .filter((f) => f.researcherId === "problem" || f.signal === "tribe" || f.signal === "words" || f.segment)
+      .slice(-60)
+      .map((f) => ({
+        id: f.id,
+        researcherId: f.researcherId,
+        statement: f.statement,
+        evidenceType: f.evidenceType,
+        segment: f.segment,
+        sourceTier: f.sourceTier,
+        polarity: f.polarity,
+        kind: f.kind,
+        quote: f.quote,
+      }));
+    const res = findings.length
+      ? await post<{ brief: Omit<ProblemBrief, "createdAt"> | null }>({ action: "problem_brief", context: safeContext(session.context), findings }, tagOf(session))
+      : null;
+    return res?.brief ? { ...res.brief, createdAt: Date.now() } : null;
+  }
 }
 
 export async function askTeam(session: ResearchSession, text: string): Promise<TeamAnswer> {

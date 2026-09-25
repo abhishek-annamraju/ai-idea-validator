@@ -9,7 +9,7 @@ import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, TRIPLET_DYNAMIC, isResear
 import { lineIsGrounded, quoteSupported, unsupportedNumbers } from "./grounding";
 import { CAST_BY_ID, hasFace, inferFace, varyFace } from "../buddies";
 import { PERSPECTIVES } from "../personas";
-import type { ResearchContext, ResearchMission } from "./types";
+import type { BriefPoint, BriefStrength, ProblemBrief, ResearchContext, ResearchMission } from "./types";
 import { DIMENSIONS, STRUCTURE_FIELDS, type AssumptionVerdict, type DimensionKey, type InvestigationResult, type StructureUpdate } from "../types";
 import { describeSearchError, researchEnabled, webSearchTool } from "./webSearch";
 import { recordClaude } from "../usage/record";
@@ -337,6 +337,10 @@ const MissionSchema = z.object({
       sourceTier: z
         .string()
         .describe("for a sourced finding, the kind of source: primary (official site, pricing page, government, filing, original research, case study) | secondary (respected industry publication or research organisation) | community (Reddit, forums, reviews, social posts) | low (SEO content, unsourced listicle, anonymous blog); empty if not sourced"),
+      evidenceType: z
+        .string()
+        .describe("what kind of evidence this is: demographic_fact | behavioural_pattern | research_evidence (these three ONLY with a source) | user_statement (the user's own words) | ai_inference | assumption | unknown"),
+      segment: z.string().describe("the segment, role, company size or country this is about, as the source describes it (e.g. \"independent restaurant owners, UK\"); empty if general or not shown"),
     }),
   ),
   moments: z
@@ -401,7 +405,9 @@ export async function liveMissionExtract(
 - clue: what the people-findings add up to for this idea, naming the specific pattern (not a summary of vendors).
 - NEVER write a finding about the search itself: not what wasn't found, not "the closest thing was…", not how many searches ran. If a question has nothing citable, simply leave it out.
 Add a moment only when the triplets connect findings across their beats. Add a rabbit hole only if something off-plan could materially change the idea.`
-            : "Turn this into 2–6 findings with the most information value (what changes the idea, challenges an assumption, surprises, contradicts, reveals a gap or a risk, or reduces a big uncertainty). Findings belong to the mission's owner unless a sister genuinely contributed. Add a moment only when the triplets connect findings across their beats. Add a rabbit hole only if something off-plan could materially change the idea.",
+            : m.researcherIds[0] === "problem"
+              ? `This is Naya's mission on the people and the problem. Turn this into 3–7 findings with the most information value about who has the problem and how they behave. For each: label evidenceType (a demographic_fact, behavioural_pattern or research_evidence needs a source; never infer age, income, gender or any demographic the sources don't show) and put the segment the evidence is about in "segment" (role, company size, industry, country, life stage…, only as the source shows it). Discover segments from the evidence; never invent a target persona. Keep what people SAY apart from what they DO. Include what the challenge search found against the current belief (polarity contradictory), and what couldn't be established (kind "unknown"). Never conclude "this is the target customer". Add a moment only when the triplets connect findings across their beats. Add a rabbit hole only if something off-plan could materially change the idea.`
+              : "Turn this into 2–6 findings with the most information value (what changes the idea, challenges an assumption, surprises, contradicts, reveals a gap or a risk, or reduces a big uncertainty). Findings belong to the mission's owner unless a sister genuinely contributed. Add a moment only when the triplets connect findings across their beats. Add a rabbit hole only if something off-plan could materially change the idea.",
         ].join("\n\n"),
       },
     ],
@@ -432,6 +438,8 @@ Add a moment only when the triplets connect findings across their beats. Add a r
       challenges: f.challenges,
       signal: f.signal,
       sourceTier: f.sourceTier,
+      evidenceType: f.evidenceType,
+      segment: f.segment,
     };
   });
   // What the triplets say among themselves can't bring in anything new either.
@@ -454,6 +462,134 @@ Add a moment only when the triplets connect findings across their beats. Add a r
     rabbitHole,
     queries: search?.queries,
     webResearch: web,
+  };
+}
+
+// ---- Naya pulls it together ----------------------------------------------------------
+
+export interface BriefFinding {
+  id: string;
+  researcherId: string;
+  statement: string;
+  evidenceType?: string;
+  segment?: string;
+  sourceTier?: string;
+  polarity: string;
+  kind: string;
+  quote?: string;
+}
+
+const Point = z.object({
+  text: z.string().describe("one or two plain sentences; say \"Unknown: …\" when the findings don't show it"),
+  findingIds: z.array(z.string()).describe("ids of the findings this rests on; empty if unknown"),
+  strength: z.string().describe("strong | some | weak | unknown: how well those findings back it"),
+});
+
+const BriefSchema = z.object({
+  who: Point,
+  what: Point,
+  howOften: Point,
+  severity: Point,
+  today: Point,
+  whyNot: Point,
+  whenUrgent: Point,
+  whichSegments: Point,
+  leaning: Point.describe('"The strongest evidence currently points toward <segment> because …" — never "this is your target customer"'),
+  segments: z
+    .array(
+      z.object({
+        segment: z.string(),
+        frequency: z.string(),
+        severity: z.string(),
+        workaround: z.string(),
+        spend: z.string().describe("time, money or effort they spend today"),
+        trigger: z.string(),
+        barriers: z.string(),
+        urgency: z.string(),
+        evidence: z.string().describe("strong | some | weak | unknown"),
+        findingIds: z.array(z.string()),
+      }),
+    )
+    .describe("2–5 segments the findings actually distinguish; each cell a few words from the evidence, or \"unknown\"; no numbers or scores the findings don't state"),
+  strongest: z.array(z.string()).describe("the strongest evidence, 1–3 short lines"),
+  weakest: z.array(z.string()).describe("the weakest links, 1–3 short lines"),
+  differences: z.array(z.string()).describe("important differences between segments, 0–3 short lines"),
+  supports: z.array(z.string()).describe("what the evidence supports about the problem, 1–4 short lines"),
+  contradicts: z.array(z.string()).describe("what the evidence contradicts, 0–4 short lines"),
+  unknowns: z.array(z.string()).describe("what remains unknown, 1–5 short lines"),
+});
+
+const STRENGTHS = ["strong", "some", "weak", "unknown"] as const;
+
+export async function liveProblemBrief(c: ResearchContext, findings: BriefFinding[]): Promise<Omit<ProblemBrief, "createdAt"> | null> {
+  if (!findings.length) return null;
+  const ids = new Set(findings.map((f) => f.id));
+  const list = findings
+    .map(
+      (f) =>
+        `[${f.id}] (${RESEARCHER_BY_ID[f.researcherId as ResearcherId]?.name ?? f.researcherId}; ${f.evidenceType || "unlabelled"}${f.segment ? `; segment: ${f.segment}` : ""}${f.sourceTier ? `; source: ${f.sourceTier}` : "; no source"}; ${f.polarity}) ${f.statement}${f.quote ? ` — "${f.quote}"` : ""}`,
+    )
+    .join("\n");
+  const out = await completeJSON({
+    system: `${TEAM_SYSTEM}\n\nWHAT THE TEAM KNOWS ALREADY:\n${contextText(c)}`,
+    messages: [
+      {
+        role: "user",
+        content: `Naya pulls together the people-and-problem picture from the team's findings below. Use ONLY these findings: no new facts, no numbers, names or demographics they don't state. Cite finding ids for every point. Discover segments from the findings; never invent a persona. Keep demographic facts, behaviour patterns, the user's own words, research evidence, the team's inferences, assumptions and unknowns apart, and say which a point rests on. No customer score. Never say "this is your target customer": say what the strongest evidence currently points toward, and why. Where the findings don't show something, say it's unknown.\n\nFINDINGS:\n${list}`,
+      },
+    ],
+    schema: BriefSchema,
+    maxTokens: 6000,
+    effort: "medium",
+    thinking: "off",
+    model: researchModel(),
+  });
+  if (!out) return null;
+  const point = (p: z.infer<typeof Point>): BriefPoint => {
+    const findingIds = p.findingIds.filter((id) => ids.has(id));
+    const strength = (STRENGTHS as readonly string[]).includes(p.strength) ? (p.strength as BriefStrength) : "unknown";
+    // A point with nothing behind it is, honestly, unknown.
+    return { text: p.text.trim(), findingIds, strength: findingIds.length ? strength : "unknown" };
+  };
+  const lines = (xs: string[], n: number) => xs.map((x) => x.trim()).filter(Boolean).slice(0, n);
+  return {
+    answers: {
+      who: point(out.who),
+      what: point(out.what),
+      howOften: point(out.howOften),
+      severity: point(out.severity),
+      today: point(out.today),
+      whyNot: point(out.whyNot),
+      whenUrgent: point(out.whenUrgent),
+      whichSegments: point(out.whichSegments),
+    },
+    leaning: out.leaning.text.trim() ? point(out.leaning) : undefined,
+    segments: out.segments
+      .map((r) => {
+        const findingIds = r.findingIds.filter((id) => ids.has(id));
+        const cell = (v: string) => v.trim() || "unknown";
+        return {
+          segment: r.segment.trim(),
+          frequency: cell(r.frequency),
+          severity: cell(r.severity),
+          workaround: cell(r.workaround),
+          spend: cell(r.spend),
+          trigger: cell(r.trigger),
+          barriers: cell(r.barriers),
+          urgency: cell(r.urgency),
+          evidence: findingIds.length && (STRENGTHS as readonly string[]).includes(r.evidence) ? (r.evidence as BriefStrength) : "unknown",
+          findingIds,
+        };
+      })
+      .filter((r) => r.segment && r.findingIds.length)
+      .slice(0, 5),
+    strongest: lines(out.strongest, 3),
+    weakest: lines(out.weakest, 3),
+    differences: lines(out.differences, 3),
+    supports: lines(out.supports, 4),
+    contradicts: lines(out.contradicts, 4),
+    unknowns: lines(out.unknowns, 5),
+    live: true,
   };
 }
 

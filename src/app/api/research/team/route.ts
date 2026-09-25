@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sanitizeForExternal } from "@/lib/pii";
-import { liveAsk, liveMeetingOpen, liveResearchConclude, liveMeetingReply, liveMissionExtract, liveMissionSearch, researchCapabilities, type ConcludeInput, type PlanItem, type SearchNotes } from "@/lib/research/live";
+import { liveAsk, liveMeetingOpen, liveResearchConclude, liveMeetingReply, liveMissionExtract, liveMissionSearch, liveProblemBrief, researchCapabilities, type BriefFinding, type ConcludeInput, type PlanItem, type SearchNotes } from "@/lib/research/live";
 import { RESEARCHER_BY_ID, SIGNAL_SCAN, isResearcherId, type SignalKey } from "@/lib/research/team";
 import type { ResearchContext, ResearchMission } from "@/lib/research/types";
 import { tagUsage, withUsage } from "@/lib/usage/context";
@@ -57,6 +57,26 @@ function cleanConclude(x: unknown): ConcludeInput {
   };
 }
 
+/** The findings Naya pulls together, bounded (they come from the browser). */
+function cleanBriefFindings(x: unknown): BriefFinding[] {
+  if (!Array.isArray(x)) return [];
+  const str = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : undefined);
+  return x
+    .filter((f) => f && typeof f.id === "string" && typeof f.statement === "string")
+    .slice(0, 60)
+    .map((f) => ({
+      id: f.id.slice(0, 40),
+      researcherId: String(f.researcherId ?? ""),
+      statement: f.statement.slice(0, 400),
+      evidenceType: str(f.evidenceType, 30),
+      segment: str(f.segment, 80),
+      sourceTier: str(f.sourceTier, 20),
+      polarity: String(f.polarity ?? "neutral").slice(0, 20),
+      kind: String(f.kind ?? "").slice(0, 20),
+      quote: str(f.quote, 300),
+    }));
+}
+
 function cleanQueries(q: unknown): string[] {
   return Array.isArray(q) ? q.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 200)).slice(-40) : [];
 }
@@ -87,6 +107,8 @@ function usageFor(body: Body): { agent: string; speaker?: string } {
       return { agent: "research:extract", speaker: who(body.mission?.researcherIds) };
     case "conclude":
       return { agent: "research:conclude", speaker: "all three" };
+    case "problem_brief":
+      return { agent: "research:brief", speaker: "naya" };
     case "ask":
       return { agent: "research:ask", speaker: isResearcherId(body.route?.lead) ? RESEARCHER_BY_ID[body.route.lead].castId : undefined };
     default:
@@ -119,6 +141,7 @@ type Body =
       teamSoFar: { researcherId: string; statement: string }[];
     }
   | { action: "conclude"; context: ResearchContext; conclude: ConcludeInput }
+  | { action: "problem_brief"; context: ResearchContext; findings: BriefFinding[] }
   | {
       action: "ask";
       context: ResearchContext;
@@ -156,6 +179,8 @@ async function handle(req: NextRequest) {
       return NextResponse.json({ ...caps, output: await liveMissionExtract(body.context, body.mission, body.search ?? null, body.teamSoFar ?? []) });
     case "conclude":
       return NextResponse.json({ ...caps, output: await liveResearchConclude(body.context, cleanConclude(body.conclude)) });
+    case "problem_brief":
+      return NextResponse.json({ ...caps, brief: await liveProblemBrief(body.context, cleanBriefFindings(body.findings)) });
     case "ask": {
       const lead = isResearcherId(body.route?.lead) ? body.route.lead : "problem";
       const also = isResearcherId(body.route?.also) ? body.route.also : undefined;
