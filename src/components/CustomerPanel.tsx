@@ -244,22 +244,24 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
   return (
     <main className="relative min-h-dvh text-paper" style={{ background: env.gradient }}>
       <div className="relative z-10 mx-auto max-w-7xl px-4 pb-10 pt-4 sm:px-6">
-        {/* header */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-block rounded-full bg-paper/90 pr-3 text-ink shadow-card">
-            <BackLink href={`/idea/${idea.id}`}>Observatory</BackLink>
+        {/* header, kept to one row so the call gets the height */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+            <div className="inline-block rounded-full bg-paper/90 pr-3 text-ink shadow-card">
+              <BackLink href={`/idea/${idea.id}`}>Observatory</BackLink>
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-display text-xl font-semibold leading-tight sm:text-2xl">Your customer calls</h1>
+              <p className="flex items-center gap-1.5 text-xs text-paper/65 sm:text-sm">
+                <span aria-hidden>🔒</span>
+                Three private calls. They can&apos;t see or hear each other.
+              </p>
+            </div>
           </div>
-          <div className="flex items-center gap-1.5 rounded-full bg-white/10 py-1 pl-1 pr-3 text-xs text-paper/75">
+          <div className="hidden items-center gap-1.5 rounded-full bg-white/10 py-1 pl-1 pr-3 text-xs text-paper/75 sm:flex">
             <Nex size={28} emotion={nexNotePose(lastLine?.emotion, lastLine?.id ?? "", anyBusy)} float={false} />
             Nex is taking notes <span aria-hidden>📝</span>
           </div>
-        </div>
-        <div className="mt-3">
-          <h1 className="font-display text-2xl font-semibold sm:text-3xl">Your customer calls</h1>
-          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-paper/70">
-            <span aria-hidden>🔒</span>
-            Three private calls. Mira, Asha and Rohan can&apos;t see or hear each other.
-          </p>
         </div>
         {notices.length > 0 && (
           <div className="mt-3 rounded-xl border border-white/15 bg-white/5 p-3 text-sm text-paper/80">
@@ -270,7 +272,7 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
         )}
 
         {/* one tab per call: switch any time, each keeps its place */}
-        <div className="mx-auto mt-4 max-w-4xl">
+        <div className="mt-3">
           <div role="tablist" aria-label="Your three calls" className="grid grid-cols-3 gap-2">
             {CUSTOMER_IDS.map((id) => (
               <SwitchChip
@@ -294,8 +296,9 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
           {comparing && comparable.length >= 2 && <Compare ids={comparable} messages={messages} />}
         </div>
 
-        {/* the call in front */}
-        <div className="mx-auto mt-3 max-w-4xl">
+        {/* the call in front (left), and everything around it (right) */}
+        <div className="mt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-4">
+          <div>
             {CUSTOMER_IDS.map((id) => (
               <CallCard
                 key={id}
@@ -311,18 +314,21 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
                 disabled={leaving !== "no" || applied}
               />
             ))}
-        </div>
+          </div>
+
+          <aside className="mt-3 space-y-3 lg:sticky lg:top-4 lg:mt-0">
+            <CallNotes id={focus} who={customers?.[focus]} thread={messages.filter((m) => m.thread === focus)} />
 
         {/* ask all three, privately */}
         {!applied && leaving === "no" && (
-          <div className="mx-auto mt-4 max-w-4xl rounded-2xl border border-white/15 bg-charcoal-light/90 p-3">
+          <div className="rounded-2xl border border-white/15 bg-charcoal-light/90 p-3">
             <label htmlFor="ask-all" className="block px-1 text-xs text-paper/45">
               <span className="font-semibold uppercase tracking-wide text-paper/60">
                 <span aria-hidden>🔒</span> Ask all three, separately
               </span>{" "}
               · each hears it on their own call, never the others&apos; answers
             </label>
-            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+            <div className="mt-2 flex flex-col gap-2 sm:flex-row lg:flex-col">
               <textarea
                 id="ask-all"
                 value={allText}
@@ -356,7 +362,7 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
         )}
 
         {applied && leaving === "no" && (
-          <div className="card mx-auto mt-4 max-w-4xl animate-risein p-6 text-ink">
+          <div className="card animate-risein p-6 text-ink">
             <p className="label-eyebrow">Your idea evolved</p>
             <h2 className="mt-1 font-display text-2xl font-semibold">Where to next?</h2>
             {rec && (
@@ -367,6 +373,8 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
             {nextUp}
           </div>
         )}
+          </aside>
+        </div>
       </div>
 
       {arrived && <ObservatoryPhone idea={idea} variant="pocket" />}
@@ -542,13 +550,6 @@ function CallCard({
   const c = CAST_BY_ID[id];
   const t = token(c.token);
   const face = faceFor(id, thread, state);
-  const [more, setMore] = useState(false);
-  const [showAll, setShowAll] = useState(false);
-  const scroll = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    scroll.current?.scrollTo({ top: scroll.current.scrollHeight });
-  }, [thread.length, showAll]);
-
   // The moment, like the hangout: what you just said, and their answer to it (not a chat log).
   const lastUserIdx = thread.map((m) => m.role).lastIndexOf("user");
   const lastUser = lastUserIdx >= 0 ? thread[lastUserIdx] : undefined;
@@ -556,12 +557,11 @@ function CallCard({
   const lines = exchange.slice(focused ? -2 : -1);
   const note = [...thread.slice(lastUserIdx + 1)].reverse().find((m) => m.role === "system");
   const newest = lines[lines.length - 1];
-  const identity = who?.role ? `${who.role}${who.situation ? ` · ${who.situation}` : ""}` : "";
 
   return (
     <section
       aria-label={`Private call with ${a.name}`}
-      className={`${focused ? "flex" : "hidden"} relative min-w-0 flex-col overflow-hidden rounded-3xl border shadow-lift transition-all duration-300 ${
+      className={`${focused ? "flex" : "hidden"} relative h-[calc(100dvh-150px)] min-h-[460px] min-w-0 flex-col overflow-hidden rounded-3xl border shadow-lift transition-all duration-300 lg:h-[calc(100dvh-170px)] ${
         focused ? "border-white/30" : "border-white/10"
       }`}
       style={focused ? { boxShadow: `0 0 0 2px ${t.base}, 0 20px 50px -20px rgba(0,0,0,0.6)` } : undefined}
@@ -571,7 +571,7 @@ function CallCard({
       <img src={ROOMS[id]} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
       <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-charcoal/35 via-charcoal/55 to-charcoal/95" />
 
-      <div className="relative flex flex-1 flex-col p-3.5">
+      <div className="relative flex min-h-0 flex-1 flex-col p-3.5">
         <div className="flex items-center justify-between gap-2 text-paper">
           <span className="rounded-full bg-charcoal/60 px-2 py-0.5 text-[11px] text-paper/80 backdrop-blur">🔒 private call</span>
           <span className="rounded-full bg-charcoal/60 px-2 py-0.5 backdrop-blur">
@@ -580,8 +580,10 @@ function CallCard({
         </div>
 
         {/* the stage: what you said, their answer in a bubble, and them */}
-        <button onClick={onFocus} aria-label={focused ? `${a.name} is in focus` : `Talk to ${a.name}`} className="mt-2 flex flex-1 flex-col items-center justify-end text-left">
-          <div className={`mx-auto flex w-full max-w-2xl flex-col items-center gap-2 ${focused ? "min-h-[120px]" : "min-h-[100px]"} justify-end pb-3`}>
+        <div className="mt-2 flex min-h-0 flex-1 flex-col items-center text-left">
+          {/* what's being said: fills the space above them, and scrolls inside if it's long */}
+          <div className="scroll-slim flex min-h-0 w-full flex-1 flex-col overflow-y-auto">
+          <div className="mx-auto mt-auto flex w-full max-w-3xl flex-col items-center gap-2 pb-3">
             {lastUser && focused && (
               <div className="flex w-full justify-end">
                 <YouBubble text={lastUser.content} dim={exchange.length > 0} />
@@ -592,7 +594,8 @@ function CallCard({
               <SpeechBubble key={m.id} message={m} active={m === newest} faded={m !== newest} tail="down" compact={!focused} />
             ))}
           </div>
-          <figure className="relative flex flex-col items-center">
+          </div>
+          <figure className="relative flex shrink-0 flex-col items-center">
             <div className={`relative transition-transform duration-300 ease-out ${state === "speaking" ? "-translate-y-1 scale-[1.04]" : ""}`}>
               {state === "connecting" ? (
                 <div className="grid h-[150px] w-[150px] place-items-center sm:h-[180px] sm:w-[180px]">
@@ -621,46 +624,11 @@ function CallCard({
               <span className="block text-[11px] text-navy/60">{a.archetype}</span>
             </figcaption>
           </figure>
-        </button>
-
-        {identity && (
-          <div className="mt-3">
-            <p className={`text-sm leading-snug text-paper/85 ${more ? "" : "line-clamp-2"}`}>
-              <span className="font-semibold text-paper">Today: </span>
-              {identity}
-            </p>
-            {identity.length > 110 && (
-              <button onClick={() => setMore((v) => !v)} className="text-xs font-medium text-paper/60 hover:text-paper">
-                {more ? "less" : "more"}
-              </button>
-            )}
-          </div>
-        )}
-
-        {thread.length > 0 && (
-          <div className="mt-2">
-            <button onClick={() => setShowAll((v) => !v)} aria-expanded={showAll} className="text-xs font-medium text-paper/60 hover:text-paper">
-              📜 {showAll ? "Hide" : "Show"} this call so far ({thread.length})
-            </button>
-            {showAll && (
-              <div ref={scroll} className="scroll-slim mt-2 max-h-52 space-y-1.5 overflow-y-auto rounded-2xl bg-charcoal/70 p-3 text-sm backdrop-blur">
-                {thread.map((m) => (
-                  <p key={m.id} className={m.role === "system" ? "text-xs italic text-paper/50" : m.role === "user" ? "text-paper/80" : "text-paper"}>
-                    {m.role !== "system" && (
-                      <span className="font-semibold" style={{ color: m.role === "user" ? undefined : t.soft }}>
-                        {m.role === "user" ? "You" : a.name}:{" "}
-                      </span>
-                    )}
-                    <Inline text={m.content} />
-                  </p>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+        </div>
 
         {focused ? (
-          <div className="mt-3 flex gap-2 rounded-2xl border border-white/20 bg-charcoal/70 p-1.5 backdrop-blur">
+          // (on laptops it starts clear of your phone, which rests in the bottom-left corner)
+          <div className="mt-3 flex shrink-0 gap-2 rounded-2xl border border-white/20 bg-charcoal/80 p-1.5 backdrop-blur lg:ml-32">
             <textarea
               value={input}
               onChange={(e) => onInput(e.target.value)}
@@ -687,5 +655,52 @@ function CallCard({
         )}
       </div>
     </section>
+  );
+}
+
+/** Beside the call: who they are today, and the call so far. */
+function CallNotes({ id, who, thread }: { id: CustomerId; who?: CustomerTrio[CustomerId]; thread: ChatMessage[] }) {
+  const a = CUSTOMERS[id];
+  const t = token(CAST_BY_ID[id].token);
+  const [open, setOpen] = useState(false);
+  const scroll = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    scroll.current?.scrollTo({ top: scroll.current.scrollHeight });
+  }, [thread.length, open, id]);
+  return (
+    <div className="rounded-2xl border border-white/15 bg-charcoal-light/90 p-3 text-sm">
+      <p className="font-semibold" style={{ color: t.soft }}>
+        {a.name} <span aria-hidden>{a.emoji}</span> <span className="text-xs font-normal text-paper/55">· {a.archetype}</span>
+      </p>
+      {who?.role && (
+        <p className="mt-1 leading-snug text-paper/85">
+          <span className="font-semibold text-paper">Today: </span>
+          {who.role}
+          {who.situation && <span className="text-paper/65"> {who.situation}</span>}
+        </p>
+      )}
+      <p className="mt-1.5 text-xs italic text-paper/55">&ldquo;{a.coreQuestion}&rdquo;</p>
+      {thread.length > 0 && (
+        <div className="mt-2 border-t border-white/10 pt-2">
+          <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="text-xs font-medium text-paper/65 hover:text-paper">
+            📜 {open ? "Hide" : "Show"} this call so far ({thread.length})
+          </button>
+          {open && (
+            <div ref={scroll} className="scroll-slim mt-2 max-h-[40vh] space-y-1.5 overflow-y-auto pr-1">
+              {thread.map((m) => (
+                <p key={m.id} className={m.role === "system" ? "text-xs italic text-paper/50" : m.role === "user" ? "text-paper/80" : "text-paper"}>
+                  {m.role !== "system" && (
+                    <span className="font-semibold" style={{ color: m.role === "user" ? undefined : t.soft }}>
+                      {m.role === "user" ? "You" : a.name}:{" "}
+                    </span>
+                  )}
+                  <Inline text={m.content} />
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
