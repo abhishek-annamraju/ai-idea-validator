@@ -21,7 +21,8 @@ export function normalizeNotes(
     // A fact needs a source found this turn; otherwise it's somebody's inference.
     if (kind === "fact" && !opts.sources?.length) kind = "inference";
     const k = key(text);
-    if (seen.has(k)) continue;
+    // Something already on the napkin keeps its category; only a sourced fact may move it.
+    if (seen.has(k) && !(kind === "fact" && opts.sources?.length)) continue;
     seen.add(k);
     const by = r.by?.trim().toLowerCase();
     out.push({
@@ -117,21 +118,58 @@ export function withTableNotes(r: InvestigationResult, notes: TableNote[], perso
   return { ...r, newAssumptions: assumptions, newUnknowns: unknowns, newEvidence: [...r.newEvidence, ...sourced], sources };
 }
 
-/** A business case from the model, clamped and tidied. */
-export function normalizeBusinessCase(b: Partial<BusinessCase> | undefined, pitch: string): BusinessCase | undefined {
+const list = (xs: unknown, n = 4): string[] =>
+  Array.isArray(xs) ? xs.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim()).slice(0, n) : [];
+const str = (x: unknown) => (typeof x === "string" ? x.trim() : "");
+
+/** What we can honestly say we believe when nothing in the conversation was backed by evidence. */
+export const NOTHING_BACKED = "Nothing evidence-backed yet beyond what you've told us.";
+
+/**
+ * A Business Case Snapshot from the model, clamped and tidied. "What we now
+ * believe" only keeps conclusions when there was evidence to back them;
+ * sourced notes go into what's known.
+ */
+export function normalizeBusinessCase(
+  b: Partial<BusinessCase> | undefined,
+  pitch: string,
+  opts: { notes?: TableNote[]; hasEvidence?: boolean } = {},
+): BusinessCase | undefined {
   if (!b) return undefined;
-  const list = (xs: unknown) => (Array.isArray(xs) ? xs.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim()).slice(0, 4) : []);
-  const str = (x: unknown) => (typeof x === "string" ? x.trim() : "");
+  const sourced = (opts.notes ?? []).filter((n) => n.kind === "fact" && n.sources?.length);
+  const evidence = Boolean(opts.hasEvidence) || sourced.length > 0;
+  const known = [...list(b.market?.known), ...sourced.filter((n) => n.by !== "clara").map((n) => `${n.text} (${n.sources![0].title})`)];
+  const constraints = [...list(b.legal?.constraints), ...sourced.filter((n) => n.by === "clara").map((n) => `${n.text} (${n.sources![0].title})`)];
+  const believe = evidence ? list(b.believe) : [];
   const out: BusinessCase = {
-    stronger: list(b.stronger),
-    weaker: list(b.weaker),
-    learned: list(b.learned),
-    stillUnknown: list(b.stillUnknown),
-    biggestAssumption: str(b.biggestAssumption),
-    biggestRisk: str(b.biggestRisk),
-    nextTest: str(b.nextTest),
+    thesis: str(b.thesis) || pitch,
+    targetCustomer: str(b.targetCustomer),
+    valueProposition: str(b.valueProposition),
+    businessModel: str(b.businessModel),
+    gtm: str(b.gtm),
+    market: { known: [...new Set(known)].slice(0, 4), estimates: list(b.market?.estimates), unknowns: list(b.market?.unknowns) },
+    economics: list(b.economics, 5),
+    competition: str(b.competition),
+    legal: { constraints: [...new Set(constraints)].slice(0, 4), toVerify: list(b.legal?.toVerify) },
+    keyAssumptions: list(b.keyAssumptions, 5),
+    contradictions: list(b.contradictions),
+    biggestRisks: list(b.biggestRisks, 3),
+    believe: believe.length ? believe : [NOTHING_BACKED],
+    dontKnow: list(b.dontKnow, 5),
+    nextExperiments: list(b.nextExperiments, 4),
     pitch: str(b.pitch) || pitch,
   };
-  const empty = !out.stronger.length && !out.weaker.length && !out.learned.length && !out.biggestAssumption && !out.pitch;
+  const empty = !out.thesis && !out.keyAssumptions?.length && !out.nextExperiments?.length && !out.pitch;
   return empty ? undefined : out;
+}
+
+/** The headline of a snapshot (new or older shape), for the Observatory and other personas. */
+export function caseHighlights(bc: BusinessCase): { thesis: string; customer: string; assumption: string; risk: string; experiment: string } {
+  return {
+    thesis: bc.thesis || bc.pitch || "",
+    customer: bc.targetCustomer || "",
+    assumption: bc.keyAssumptions?.[0] || bc.biggestAssumption || "",
+    risk: bc.biggestRisks?.[0] || bc.biggestRisk || "",
+    experiment: bc.nextExperiments?.[0] || bc.nextTest || "",
+  };
 }

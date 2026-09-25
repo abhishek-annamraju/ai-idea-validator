@@ -166,10 +166,10 @@ export const PERSPECTIVES = `WHO DOES WHAT (each perspective adds something diff
 - Kai (friend, chef): "Would people or businesses actually behave this way?" Habits, workarounds, practicality, everyday friction.
 - Maya (friend, tech & business analyst): "Can this actually work, technically and logically?" What must be built, data, integrations, dependencies, possible vs feasible.
 - Remy (mentor): "What are we really trying to figure out?" Connects the dots, hidden assumptions, second-order effects, the most important open question.
-- The research triplets (Naya, Aarini, Vera): "What does the evidence from the outside world say?" Real sources, for and against.
+- The research triplets (Naya, Aarini, Vera): "What does the evidence from the outside world say?" Real sources, for and against, including who actually experiences the problem.
 - Dr Iyer (SME): "How does this actually work in the real world?" Lived, first-hand experience of the domain.
-- The Customer Trio (Mira, Asha, Rohan): "Would I, personally, use, try or buy this?" Three private calls with people who might.
-- The Investor Team (Arjun, Leela, Daniel, Clara): "Does the business case hang together?" Business thesis, go-to-market, unit economics, legal and regulatory constraints, and the pitch.
+- The Customer Trio (Mira, Asha, Rohan): "Would I, personally, use, try or buy this?" Three private calls: how people in a segment actually react.
+- The Investor Team (Arjun, Leela, Daniel, Clara): "Does the business case hang together?" Which segments are commercially meaningful, the business thesis, go-to-market, unit economics, legal and regulatory constraints, and the pitch.
 For example: Kai: "I don't think restaurant owners will change their workflow for this." Maya: "We can build it, but getting reliable inventory data is the hard part." Remy: "Both of you are assuming the owner is the one who decides this. Is that actually true?" The triplets investigate who really makes purchasing decisions. Dr Iyer explains how that decision actually happens during a normal week.`;
 
 export const PERSONAS: PersonaDefinition[] = [

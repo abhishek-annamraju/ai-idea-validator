@@ -229,46 +229,69 @@ function Mini({
   );
 }
 
-/** The Investor Team's synthesis: where the business case stands now. */
+/** The Investor Team's Business Case Snapshot (older results: stronger / weaker / learned). No score, no verdict. */
 function BusinessCaseBlock({ bc }: { bc: BusinessCase }) {
-  const col = (title: string, items: string[], tone: string) =>
-    items.length ? (
-      <div className="rounded-2xl bg-warmbg/70 p-3">
+  const items = (xs?: string[]) => (xs ?? []).filter(Boolean);
+  const block = (title: string, body: string | string[] | undefined, tone = "text-navy/60", wide = false) => {
+    const lines = Array.isArray(body) ? items(body) : body ? [body] : [];
+    if (!lines.length) return null;
+    return (
+      <div key={title} className={`rounded-2xl bg-warmbg/70 p-3 ${wide ? "sm:col-span-2" : ""}`}>
         <p className={`text-[11px] font-bold uppercase tracking-wide ${tone}`}>{title}</p>
-        <ul className="mt-1 space-y-1 text-sm text-ink/85">
-          {items.map((x, i) => (
-            <li key={i} className="flex gap-1.5">
-              <span aria-hidden className="text-navy/35">•</span>
-              {x}
-            </li>
-          ))}
-        </ul>
+        {lines.length === 1 && !Array.isArray(body) ? (
+          <p className="mt-1 text-sm text-ink/85">{lines[0]}</p>
+        ) : (
+          <ul className="mt-1 space-y-1 text-sm text-ink/85">
+            {lines.map((x, i) => (
+              <li key={i} className="flex gap-1.5">
+                <span aria-hidden className="text-navy/35">•</span>
+                {x}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-    ) : null;
+    );
+  };
+  const snapshot = Boolean(bc.thesis || bc.keyAssumptions?.length || bc.nextExperiments?.length);
+  const market = bc.market
+    ? [...items(bc.market.known).map((x) => `Known: ${x}`), ...items(bc.market.estimates).map((x) => `Estimate: ${x}`), ...items(bc.market.unknowns).map((x) => `Unknown: ${x}`)]
+    : [];
+  const legal = bc.legal ? [...items(bc.legal.constraints).map((x) => `Constraint: ${x}`), ...items(bc.legal.toVerify).map((x) => `To verify: ${x}`)] : [];
   return (
-    <section aria-label="The business case" className="mt-5 rounded-3xl border border-teal/30 bg-teal-soft/30 p-4">
-      <p className="label-eyebrow">🌅 The business case, as it stands</p>
+    <section aria-label="Business case snapshot" className="mt-5 rounded-3xl border border-teal/30 bg-teal-soft/30 p-4">
+      <p className="label-eyebrow">🌅 Business case snapshot</p>
       {bc.pitch && <p className="mt-1 font-display text-lg font-semibold leading-snug text-ink">&ldquo;{bc.pitch}&rdquo;</p>}
-      <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        {col("What got stronger", bc.stronger, "text-[#3E5E48]")}
-        {col("What got weaker", bc.weaker, "text-coral")}
-        {col("What we learned", bc.learned, "text-indigo-deep")}
-        {col("Still unknown", bc.stillUnknown, "text-navy/60")}
-      </div>
-      <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-        {[
-          ["Biggest assumption", bc.biggestAssumption, "bg-amber-soft/70"],
-          ["Biggest risk", bc.biggestRisk, "bg-coral-soft/70"],
-          ["Next thing to test", bc.nextTest, "bg-moss-soft/80"],
-        ]
-          .filter(([, v]) => v)
-          .map(([k, v, bg]) => (
-            <div key={k} className={`rounded-xl p-3 ${bg}`}>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-navy/60">{k}</dt>
-              <dd className="mt-0.5 text-ink/90">{v}</dd>
-            </div>
-          ))}
-      </dl>
+      {snapshot ? (
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {block("Business thesis", bc.thesis && bc.thesis !== bc.pitch ? bc.thesis : undefined, "text-[#276B68]", true)}
+          {block("Target customer", bc.targetCustomer, "text-[#8F3B31]")}
+          {block("Value proposition", bc.valueProposition, "text-[#8F3B31]")}
+          {block("Business model", bc.businessModel, "text-[#3B5744]")}
+          {block("Go-to-market", bc.gtm, "text-[#8F3B31]")}
+          {block("Market", market, "text-[#276B68]")}
+          {block("Economics", bc.economics, "text-[#3B5744]")}
+          {block("Competition", bc.competition, "text-[#276B68]")}
+          {block("Legal / regulatory", legal, "text-indigo-deep")}
+          {block("Key assumptions", bc.keyAssumptions, "text-[#8A6115]")}
+          {block("Contradictions", bc.contradictions, "text-coral")}
+          {block("Biggest risks", bc.biggestRisks, "text-coral")}
+          {block("What we now believe", bc.believe, "text-[#3B5744]")}
+          {block("What we don't know", bc.dontKnow, "text-navy/60")}
+          {block("Next experiments", bc.nextExperiments, "text-indigo-deep", true)}
+        </div>
+      ) : (
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {block("What got stronger", bc.stronger, "text-[#3E5E48]")}
+          {block("What got weaker", bc.weaker, "text-coral")}
+          {block("What we learned", bc.learned, "text-indigo-deep")}
+          {block("Still unknown", bc.stillUnknown)}
+          {block("Biggest assumption", bc.biggestAssumption, "text-[#8A6115]")}
+          {block("Biggest risk", bc.biggestRisk, "text-coral")}
+          {block("Next thing to test", bc.nextTest, "text-[#3B5744]", true)}
+        </div>
+      )}
+      <p className="mt-2 text-[11px] text-navy/50">No score and no verdict: this is what the case rests on. The decision is yours.</p>
     </section>
   );
 }

@@ -39,7 +39,7 @@ function Face({ id, size = 28 }: { id: string; size?: number }) {
  * evolves, and everything they've tracked, each labelled for what it is (a
  * fact only with a source; everything else a belief, assumption or question).
  */
-export function TableNotes({ notes, pitches, awaiting }: { notes: TableNote[]; pitches: PitchVersion[]; awaiting: boolean }) {
+export function TableNotes({ notes, pitches, awaiting, original }: { notes: TableNote[]; pitches: PitchVersion[]; awaiting: boolean; original?: string }) {
   const latest = pitches[pitches.length - 1];
   const earlier = pitches.slice(0, -1).reverse();
   const groups = NOTE_KINDS.map((k) => ({ kind: k, items: notes.filter((n) => n.kind === k) })).filter((g) => g.items.length);
@@ -63,11 +63,21 @@ export function TableNotes({ notes, pitches, awaiting }: { notes: TableNote[]; p
         })}
       </div>
 
-      {/* The pitch, as it evolves */}
+      {/* The pitch, as it evolves: your original words stay as they were */}
       <section aria-label="Your pitch, as it evolves" className="rounded-2xl border border-teal/30 bg-teal-soft/40 p-3">
         <p className="text-[11px] font-bold uppercase tracking-wider text-[#276B68]">✍️ Your pitch, as it evolves</p>
+        {original && (
+          <p className="mt-1 text-xs text-navy/60">
+            <span className="font-semibold uppercase tracking-wide text-navy/45">Original idea · </span>
+            <span className="italic">&ldquo;{original.length > 160 ? `${original.slice(0, 159).trim()}…` : original}&rdquo;</span>
+          </p>
+        )}
         {latest ? (
-          <p className="mt-1 font-display text-[15px] font-semibold leading-snug text-ink">&ldquo;{latest.text}&rdquo;</p>
+          <>
+            <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#276B68]">Current business thesis</p>
+            <p className="font-display text-[15px] font-semibold leading-snug text-ink">&ldquo;{latest.text}&rdquo;</p>
+            <Change v={latest} />
+          </>
         ) : (
           <p className="mt-1 text-sm italic text-navy/55">It takes shape as you talk. No template to fill in.</p>
         )}
@@ -76,10 +86,11 @@ export function TableNotes({ notes, pitches, awaiting }: { notes: TableNote[]; p
             <summary className="cursor-pointer list-none text-xs font-medium text-[#276B68] hover:underline">
               How it changed ({pitches.length} versions) <span aria-hidden className="inline-block transition-transform group-open:rotate-180">⌄</span>
             </summary>
-            <ol className="mt-1.5 space-y-1.5 border-l-2 border-teal/30 pl-3 text-xs text-navy/65">
+            <ol className="mt-1.5 space-y-2 border-l-2 border-teal/30 pl-3 text-xs text-navy/65">
               {earlier.map((p, i) => (
                 <li key={p.createdAt + i}>
                   <span className="font-semibold text-navy/45">v{earlier.length - i}</span> {p.text}
+                  <Change v={p} />
                 </li>
               ))}
             </ol>
@@ -137,5 +148,38 @@ export function TableNotes({ notes, pitches, awaiting }: { notes: TableNote[]; p
         )}
       </section>
     </div>
+  );
+}
+
+/** What changed in a version of the pitch, why, on what evidence, and what it still assumes. */
+function Change({ v }: { v: PitchVersion }) {
+  if (!v.changed && !v.why && !v.evidence && !v.assumptions?.length) return null;
+  return (
+    <dl className="mt-1 space-y-0.5 text-[11px] leading-snug text-navy/65">
+      {v.changed && (
+        <div>
+          <dt className="inline font-semibold text-navy/50">What changed: </dt>
+          <dd className="inline">{v.changed}</dd>
+        </div>
+      )}
+      {v.why && (
+        <div>
+          <dt className="inline font-semibold text-navy/50">Why: </dt>
+          <dd className="inline">{v.why}</dd>
+        </div>
+      )}
+      {v.evidence && (
+        <div>
+          <dt className="inline font-semibold text-navy/50">Evidence: </dt>
+          <dd className="inline">{v.evidence}</dd>
+        </div>
+      )}
+      {v.assumptions?.length ? (
+        <div>
+          <dt className="inline font-semibold text-navy/50">Still assumed: </dt>
+          <dd className="inline">{v.assumptions.join("; ")}</dd>
+        </div>
+      ) : null}
+    </dl>
   );
 }

@@ -206,7 +206,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
       if (res.table && (res.table.notes.length || res.table.pitch)) {
         const { notes: added, pitch } = res.table;
         setTableNotes((prev) => [...prev, ...added]);
-        if (pitch) setPitches((prev) => [...prev, { text: pitch, createdAt: now() }]);
+        if (pitch?.text) setPitches((prev) => [...prev, { ...pitch, createdAt: now() }]);
         if (id) appendTableState(idea.id, id, added, pitch);
       }
       setSuggestion(res.suggestion ?? null);
@@ -577,7 +577,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   );
 
   // The Investor Team's napkin: beside the table on a laptop, a drawer under it on a phone.
-  const napkin = persona.table ? <TableNotes notes={tableNotes} pitches={pitches} awaiting={awaiting} /> : null;
+  const napkin = persona.table ? <TableNotes notes={tableNotes} pitches={pitches} awaiting={awaiting} original={idea.rawInput} /> : null;
 
   // Your buddies are in the room: a stage, not a chat log.
   if (group) {

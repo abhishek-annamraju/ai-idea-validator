@@ -1,6 +1,7 @@
-import { DIMENSIONS, EVIDENCE_STATE_META, PROVENANCE_LABELS, type ChatMessage, type CustomerTrio, type Idea, type InvestigationResult, type SmePerspective, type TableNote } from "../types";
+import { DIMENSIONS, EVIDENCE_STATE_META, PROVENANCE_LABELS, type ChatMessage, type CustomerTrio, type Idea, type InvestigationResult, type PitchChange, type SmePerspective, type TableNote } from "../types";
 import { getPersona } from "../personas";
 import { topFindings } from "../research/director";
+import { caseHighlights } from "./table";
 
 /** Wire contract between the client, the API route, and the engines. */
 
@@ -70,7 +71,7 @@ export interface ConverseResponse {
    */
   suggestion?: ConversationSuggestion;
   /** The Investor Team: new notes this turn, and the pitch if it genuinely moved. */
-  table?: { notes: TableNote[]; pitch?: string };
+  table?: { notes: TableNote[]; pitch?: PitchChange };
 }
 
 export interface ConversationSuggestion {
@@ -136,12 +137,14 @@ export function ideaKnowledge(idea: Idea): string {
   const pitch = idea.pitchHistory?.[idea.pitchHistory.length - 1];
   if (pitch) sections.push(`THE PITCH AS IT STANDS (built with the Investor Team; not proof of anything): "${clip(pitch.text, 300)}"`);
   const bc = [...idea.conversations].reverse().find((c) => c.endedAt && c.result?.businessCase)?.result?.businessCase;
-  if (bc)
+  const hl = bc ? caseHighlights(bc) : null;
+  if (hl)
     sections.push(
-      `THE BUSINESS CASE (Investor Team):\n${[
-        bc.biggestAssumption && `- Biggest assumption: ${clip(bc.biggestAssumption, 160)}`,
-        bc.biggestRisk && `- Biggest risk: ${clip(bc.biggestRisk, 160)}`,
-        bc.nextTest && `- Next to test: ${clip(bc.nextTest, 160)}`,
+      `THE BUSINESS CASE SNAPSHOT (Investor Team; no verdict):\n${[
+        hl.customer && `- Target customer: ${clip(hl.customer, 200)}`,
+        hl.assumption && `- Key assumption: ${clip(hl.assumption, 160)}`,
+        hl.risk && `- Biggest risk: ${clip(hl.risk, 160)}`,
+        hl.experiment && `- Next experiment: ${clip(hl.experiment, 160)}`,
       ]
         .filter(Boolean)
         .join("\n")}`,

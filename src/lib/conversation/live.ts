@@ -10,7 +10,7 @@ import type { ConversationSuggestion, ConverseRequest, ConverseResponse, IdeaSna
 import { runFallback } from "./fallback";
 import { archetypeText, CUSTOMERS, CUSTOMER_IDS, CUSTOMER_RULES, identityText, isCustomerId, type CustomerId } from "../customers";
 import { NOTE_GUIDE, TABLE_RULES, TEAM, TEAM_IDS, isTeamId, teamText } from "../investorTeam";
-import { NOTE_KINDS, type Source, type TableNote } from "../types";
+import { NOTE_KINDS, type PitchChange, type Source, type TableNote } from "../types";
 import { napkinText, normalizeBusinessCase, normalizeNotes, quietNudge, trimSpeakers, withTableNotes } from "./table";
 import { researchEnabled, runResearch } from "../research/webSearch";
 
@@ -414,7 +414,15 @@ export const TableBurst = z.object({
       }),
     )
     .describe("0–3 NEW things worth tracking from this turn (not repeats of the napkin)"),
-  pitch: z.string().describe('the rewritten one- or two-sentence pitch, ONLY when this turn genuinely sharpened it; otherwise ""'),
+  pitch: z
+    .object({
+      text: z.string().describe('the current business thesis in one or two sentences, ONLY when this turn genuinely moved it; otherwise ""'),
+      changed: z.string().describe("what changed from the previous version, in a short phrase"),
+      why: z.string().describe("why it changed: the point made at the table"),
+      evidence: z.string().describe('what supports the change (a source, a customer call, the research), or "No evidence yet: based on what you believe"'),
+      assumptions: z.array(z.string()).describe("what the new version still assumes (0–3)"),
+    })
+    .describe("the pitch's evolution: leave text empty unless it genuinely moved"),
   check: z
     .object({
       by: z.string().describe("who wants to look it up"),
@@ -440,7 +448,7 @@ function tableSystem(p: PersonaDefinition, idea: IdeaSnapshot, web: boolean): st
     web
       ? `LOOKING THINGS UP: web search is available. When a current fact would MATERIALLY improve the discussion (a current regulation or legal requirement, a financial benchmark, real competitors or pricing, how companies like this acquire customers), set "check" with who wants it and a focused query; that person says in their line that they're checking ("Let me look that up."). They'll report what the source says next. Clara should be proactive about current regulation whenever the jurisdiction matters. Don't check what's already in the context, and don't check every turn.`
       : `LOOKING THINGS UP: live web search isn't available today. When something needs checking (a current regulation, a benchmark, a competitor), say it needs verifying and track it (legal_question / unknown / financial_assumption). Leave "check" with an empty query.`,
-    `NATURAL STOPPING POINTS: there's no timer. When this business question has been explored, the major assumptions have surfaced, a meaningful contradiction is on the table, or you're starting to repeat yourselves, Arjun (or whoever) says so naturally ("Okay. I think we've actually moved this forward.") and you set stoppingPoint to true. If the next open question belongs to someone else (real customers → "end_user", outside evidence → "researcher", lived experience of the domain → "domain_expert", what to build first → "cofounder"), say so in your own words and set referTo to that id. The user can always keep talking.`,
+    `NATURAL STOPPING POINTS: there's no timer and no fixed number of messages. Stop naturally when the current business question has been explored, the team is repeating itself, a meaningful contradiction has emerged, the major assumptions have surfaced, the user has materially clarified the pitch, or the next question belongs to another perspective. Then Arjun (or whoever) says so naturally ("Okay. I think we've actually moved this forward.") and you set stoppingPoint to true. If the next open question belongs to someone else (real customers → "end_user", outside evidence → "researcher", lived experience of the domain → "domain_expert", what to build first → "cofounder"), say so in your own words and set referTo to that id. The user can always keep talking.`,
     `For every line, pick the speaker's face that fits its beat. Vary them; in the conversation so far, the word in [brackets] after a name is the face they wore then (never write it in your text):\n\n${faces}`,
     UNIVERSAL_RULES,
     "Where the universal rules and the table differ on style, follow the table: you're talking out loud over dinner, so an emoji only rarely, and a whole turn is 1–5 short lines.",
@@ -451,11 +459,24 @@ function tableSystem(p: PersonaDefinition, idea: IdeaSnapshot, web: boolean): st
 }
 
 const TABLE_OPENING =
-  "[Stage direction: the user just walked onto the terrace at the Beach House and sat down at the table. The four of them already know the idea and everything learned so far (context above), so nobody asks what it is. Arjun waves them in and says hello warmly; one or two of the others react briefly (a hello, a joke, a first take). Then whoever it naturally falls to gives a first honest read of what the business case hinges on, in a line. At most one question. 2–4 lines in total. No notes unless something genuinely stands out; pitch: a first one- or two-sentence version from the idea as it stands.]";
+  "[Stage direction: the user just walked onto the terrace at the Beach House and sat down at the table. The four of them already know the idea and everything learned so far (context above), so nobody asks what it is. Arjun waves them in and says hello warmly; one or two of the others react briefly (a hello, a joke, a first take). Then whoever it naturally falls to gives a first honest read of what the business case hinges on, in a line. At most one question. 2–4 lines in total. No notes unless something genuinely stands out; pitch: a first one- or two-sentence business thesis from the idea as it stands (changed: 'first version', why: 'from your idea as you described it', evidence: what's known so far, if anything).]";
 const TABLE_FAREWELL =
-  "[Stage direction: the user is heading off now. Two or three of them say a short, warm goodbye, one line each, with at most one parting thought (the next thing worth testing, never a verdict). Arjun might say something like \"Okay. I think we've actually moved this forward.\" No new notes; pitch \"\".]";
+  "[Stage direction: the user is heading off now. Two or three of them say a short, warm goodbye, one line each, with at most one parting thought (the next thing worth testing, never a verdict). Arjun might say something like \"Okay. I think we've actually moved this forward.\" No new notes; pitch text \"\".]";
 
-type TableTurn = { messages: ChatMessage[]; suggestion?: ConversationSuggestion; table: { notes: TableNote[]; pitch?: string }; researched: boolean };
+/** A pitch change from the model, only when the thesis genuinely moved; a change nothing supports says so. */
+export function cleanPitch(p: { text: string; changed: string; why: string; evidence: string; assumptions: string[] } | undefined, current: string): PitchChange | undefined {
+  const text = p?.text?.trim().slice(0, 500);
+  if (!text || text === current.trim()) return undefined;
+  return {
+    text,
+    changed: p!.changed?.trim().slice(0, 200) || undefined,
+    why: p!.why?.trim().slice(0, 240) || undefined,
+    evidence: p!.evidence?.trim().slice(0, 240) || "No evidence yet: based on what you believe",
+    assumptions: (p!.assumptions ?? []).map((a) => a.trim()).filter(Boolean).slice(0, 3),
+  };
+}
+
+type TableTurn = { messages: ChatMessage[]; suggestion?: ConversationSuggestion; table: { notes: TableNote[]; pitch?: PitchChange }; researched: boolean };
 
 async function tableTurn(p: PersonaDefinition, req: ConverseRequest): Promise<TableTurn | null> {
   const web = researchEnabled();
@@ -519,7 +540,7 @@ async function tableTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ta
     }
   }
 
-  const nextPitch = burst.pitch?.trim();
+  const nextPitch = cleanPitch(burst.pitch, pitch);
   const suggestion =
     req.action === "reply"
       ? burst.stoppingPoint
@@ -529,7 +550,7 @@ async function tableTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ta
   return {
     messages: lines,
     suggestion,
-    table: { notes: newNotes, ...(nextPitch && nextPitch !== pitch && req.action !== "farewell" ? { pitch: nextPitch.slice(0, 500) } : {}) },
+    table: { notes: newNotes, ...(nextPitch && req.action !== "farewell" ? { pitch: nextPitch } : {}) },
     researched,
   };
 }
@@ -691,19 +712,42 @@ export function normalizeConclusion(r: z.infer<typeof ConcludeSchema>, p: Person
 }
 
 export const BusinessCaseSchema = z.object({
-  stronger: z.array(z.string()).describe("what got stronger in the business case (1–3)"),
-  weaker: z.array(z.string()).describe("what got weaker (1–3)"),
-  learned: z.array(z.string()).describe("what we learned (1–3)"),
-  stillUnknown: z.array(z.string()).describe("what is still unknown (1–3)"),
-  biggestAssumption: z.string().describe("the biggest business assumption, one sentence"),
-  biggestRisk: z.string().describe("the biggest risk, one sentence"),
-  nextTest: z.string().describe("the next thing to test, concrete, one sentence"),
+  thesis: z.string().describe("BUSINESS THESIS: customer + problem + solution + why now, one or two sentences"),
+  targetCustomer: z.string().describe('TARGET CUSTOMER: primary segment + demographics + geography + user vs buyer vs approver, only as far as the evidence goes; say "unknown" for gaps; never invented demographics'),
+  valueProposition: z.string().describe("VALUE PROPOSITION: why this customer would care"),
+  businessModel: z.string().describe("BUSINESS MODEL: how money is made"),
+  gtm: z.string().describe("GO-TO-MARKET: how customers could realistically be acquired"),
+  market: z
+    .object({
+      known: z.array(z.string()).describe("evidence-backed market facts from the context (with their source), 0–3"),
+      estimates: z.array(z.string()).describe("estimates, labelled as such, 0–3"),
+      unknowns: z.array(z.string()).describe("what's unknown about the market, 0–3"),
+    })
+    .describe("MARKET: known evidence vs estimates vs unknowns"),
+  economics: z.array(z.string()).describe("ECONOMICS: key financial assumptions and questions, each labelled (1–4)"),
+  competition: z.string().describe("COMPETITION: alternatives (including doing nothing) and differentiation"),
+  legal: z
+    .object({
+      constraints: z.array(z.string()).describe("known constraints, only if established by a source (0–3)"),
+      toVerify: z.array(z.string()).describe("legal / regulatory questions requiring verification (0–4)"),
+    })
+    .describe("LEGAL / REGULATORY"),
+  keyAssumptions: z.array(z.string()).describe("KEY ASSUMPTIONS the business depends on (2–5)"),
+  contradictions: z.array(z.string()).describe("CONTRADICTIONS: where evidence or perspectives disagree (0–3)"),
+  biggestRisks: z.array(z.string()).describe("BIGGEST RISKS that could materially break the case (1–3)"),
+  believe: z.array(z.string()).describe("WHAT WE NOW BELIEVE: ONLY evidence-backed conclusions; empty if nothing is backed by evidence"),
+  dontKnow: z.array(z.string()).describe("WHAT WE DON'T KNOW: important unresolved questions (2–5)"),
+  nextExperiments: z.array(z.string()).describe("NEXT EXPERIMENTS: the cheapest, highest-information tests of the important assumptions (1–4)"),
   pitch: z.string().describe("the pitch as it now reads, one or two sentences, no more certain than the evidence"),
 });
 
 const TableConcludeSchema = ConcludeSchema.extend({ businessCase: BusinessCaseSchema });
 
-const TABLE_CONCLUDE = `This was ONE shared conversation at a table with four friends: Arjun (investor: the business case), Leela (go-to-market), Daniel (finance & economics) and Clara (legal & regulatory). Summarise it as they would ("Okay. I think we've actually moved this forward."), in businessCase: what got stronger, what got weaker, what we learned, what's still unknown, the biggest business assumption, the biggest risk, the next thing to test, and the pitch as it now reads.
+const TABLE_CONCLUDE = `This was ONE shared conversation at a table with four friends: Arjun (investor: the business case), Leela (go-to-market), Daniel (finance & economics) and Clara (legal & regulatory). They'd wrap up naturally ("Okay. I think we've actually moved this forward.") and leave the user a concise BUSINESS CASE SNAPSHOT in businessCase: business thesis, target customer, value proposition, business model, go-to-market, market (known / estimates / unknowns), economics, competition, legal / regulatory (constraints / to verify), key assumptions, contradictions, biggest risks, what we now believe, what we don't know, next experiments, and the pitch as it now reads.
+- NO score and NO verdict. The snapshot informs the user's decision; it never makes it.
+- "believe" holds ONLY evidence-backed conclusions (a source, the research report, a customer call in the context). If nothing is backed, leave it empty.
+- Keep every item in its category: a belief stays a belief, an estimate stays an estimate, a legal question stays a question.
+- Never invent demographics, numbers, competitors or regulations.
 - Never turn discussion into facts. provenance: "user_statement" for what the user claimed; "assumption" for what the business depends on; "financial_assumption" for unvalidated numbers; "legal_question" for anything needing legal / regulatory verification (never a confirmed restriction); "hypothesis" for what's worth testing; "ai_inference" for the table's reading; "customer_perspective" only for what a named customer said in their calls; "unknown" for what nobody knows. Sourced facts are added separately; don't restate them.
 - Where they disagreed, say so: the disagreement is evidence.
 - dimensionUpdates: economics, market_opportunity, regulatory_risk, willingness_to_pay, competition or differentiation, only where the discussion genuinely moved them; a discussion is never "strong" evidence.
@@ -735,6 +779,8 @@ async function concludeLive(p: PersonaDefinition, req: ConverseRequest): Promise
   if (p.table) {
     const notes = req.table?.notes ?? [];
     const pitch = req.table?.pitch ?? "";
+    // What the table can honestly "believe": only with evidence (sources, the research report, customer calls).
+    const hasEvidence = Boolean(req.idea.hasResearch) || /\bhttps?:\/\//.test(req.idea.knowledge ?? "") || /customer perspective/i.test(req.idea.knowledge ?? "");
     const r = await completeJSON({
       system: systemFor(p, req.idea),
       messages: [{ role: "user", content: `${CONCLUDE_INSTRUCTION}\n\n${TABLE_CONCLUDE}\n\n${napkinText(notes, pitch)}\n\nTranscript:\n${transcript}` }],
@@ -744,7 +790,7 @@ async function concludeLive(p: PersonaDefinition, req: ConverseRequest): Promise
     });
     if (!r) return null;
     const base = withTableNotes(normalizeConclusion(r, p), notes, p.id);
-    return { ...base, businessCase: normalizeBusinessCase(r.businessCase, pitch) };
+    return { ...base, businessCase: normalizeBusinessCase(r.businessCase, pitch, { notes, hasEvidence }) };
   }
   const r = await completeJSON({
     system: systemFor(p, req.idea),

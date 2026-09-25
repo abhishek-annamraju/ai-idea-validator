@@ -264,17 +264,41 @@ export interface InvestigationResult {
   businessCase?: BusinessCase;
 }
 
-/** Where the business case stands after a discussion with the Investor Team. */
+/**
+ * The Business Case Snapshot the Investor Team leaves you with. No score and no
+ * verdict: what the case says, what it rests on, and what to test next.
+ * (Older results used stronger / weaker / learned…: those fields stay readable.)
+ */
 export interface BusinessCase {
-  stronger: string[];
-  weaker: string[];
-  learned: string[];
-  stillUnknown: string[];
-  biggestAssumption: string;
-  biggestRisk: string;
-  nextTest: string;
+  /** Customer + problem + solution + why now. */
+  thesis?: string;
+  /** Primary segment + demographics + geography + user / buyer distinction, as far as the evidence goes. */
+  targetCustomer?: string;
+  valueProposition?: string;
+  businessModel?: string;
+  gtm?: string;
+  market?: { known: string[]; estimates: string[]; unknowns: string[] };
+  economics?: string[];
+  /** Alternatives and differentiation. */
+  competition?: string;
+  legal?: { constraints: string[]; toVerify: string[] };
+  keyAssumptions?: string[];
+  contradictions?: string[];
+  biggestRisks?: string[];
+  /** Only evidence-backed conclusions. */
+  believe?: string[];
+  dontKnow?: string[];
+  nextExperiments?: string[];
   /** The pitch as it now reads. */
   pitch: string;
+  // Older snapshots.
+  stronger?: string[];
+  weaker?: string[];
+  learned?: string[];
+  stillUnknown?: string[];
+  biggestAssumption?: string;
+  biggestRisk?: string;
+  nextTest?: string;
 }
 
 /** What the Investor Team keeps track of at the table (never silently turned into facts). */
@@ -326,9 +350,22 @@ export interface TableNote {
   createdAt: number;
 }
 
-/** One version of the pitch, as it evolved. */
-export interface PitchVersion {
+/** How the business thesis moved, and on what basis (the original idea is never rewritten). */
+export interface PitchChange {
+  /** The current business thesis, in a sentence or two. */
   text: string;
+  /** What changed from the version before. */
+  changed?: string;
+  /** Why it changed. */
+  why?: string;
+  /** What supports the change ("no evidence yet: your belief" when nothing does). */
+  evidence?: string;
+  /** What it still assumes. */
+  assumptions?: string[];
+}
+
+/** One version of the pitch, as it evolved. */
+export interface PitchVersion extends PitchChange {
   createdAt: number;
 }
 

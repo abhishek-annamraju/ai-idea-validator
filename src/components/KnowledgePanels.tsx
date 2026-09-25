@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Inline } from "@/components/ChatBits";
 import { ProvenanceTag } from "@/components/atoms";
 import { getPersona } from "@/lib/personas";
+import { caseHighlights } from "@/lib/conversation/table";
 import { DIMENSIONS, type DimensionKey, type Idea } from "@/lib/types";
 import { token } from "@/lib/palette";
 
@@ -276,6 +277,7 @@ export function PitchCard({ idea }: { idea: Idea }) {
   const latest = history[history.length - 1];
   const earlier = history.slice(0, -1).reverse();
   const bc = [...idea.conversations].reverse().find((c) => c.endedAt && c.result?.businessCase)?.result?.businessCase;
+  const hl = bc ? caseHighlights(bc) : null;
   return (
     <div className="card overflow-hidden">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -283,12 +285,21 @@ export function PitchCard({ idea }: { idea: Idea }) {
       <div className="p-6">
         <p className="label-eyebrow">✍️ Your pitch</p>
         <p className="mt-1 font-display text-xl font-semibold leading-snug text-ink">&ldquo;{latest.text}&rdquo;</p>
-        {bc && (
+        <p className="mt-1 text-xs text-navy/55">
+          Your original idea: <span className="italic">&ldquo;{idea.rawInput.length > 140 ? `${idea.rawInput.slice(0, 139).trim()}…` : idea.rawInput}&rdquo;</span>
+        </p>
+        {hl?.customer && (
+          <p className="mt-2 text-sm text-ink/80">
+            <span className="font-semibold text-navy/60">Target customer: </span>
+            {hl.customer}
+          </p>
+        )}
+        {hl && (
           <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
             {[
-              ["Biggest assumption", bc.biggestAssumption],
-              ["Biggest risk", bc.biggestRisk],
-              ["Next to test", bc.nextTest],
+              ["Key assumption", hl.assumption],
+              ["Biggest risk", hl.risk],
+              ["Next experiment", hl.experiment],
             ]
               .filter(([, v]) => v)
               .map(([k, v]) => (

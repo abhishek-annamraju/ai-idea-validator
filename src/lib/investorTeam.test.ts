@@ -20,7 +20,7 @@ import { TEAM_IDS, TABLE_RULES, laneOf } from "./investorTeam";
 import { getPersona } from "./personas";
 import { runFallback } from "./conversation/fallback";
 import { runLive } from "./conversation/live";
-import { normalizeNotes, quietNudge, trimSpeakers, withTableNotes } from "./conversation/table";
+import { caseHighlights, normalizeNotes, quietNudge, trimSpeakers, withTableNotes } from "./conversation/table";
 import { recommendNext } from "./recommend";
 import { createSession, markConcluded } from "./research/director";
 import { makeEmptyDimensions, type ChatMessage, type ConversationRecord, type Idea, type TableNote } from "./types";
@@ -94,7 +94,7 @@ describe("the table, live", () => {
         { kind: "financial_assumption", text: "Price of $49/month is unvalidated", by: "daniel" },
         { kind: "fact", text: "Restaurants waste 10% of food", by: "arjun" },
       ],
-      pitch: "Helping independent restaurants cut waste by predicting tomorrow's stock.",
+      pitch: { text: "Helping independent restaurants cut waste by predicting tomorrow's stock.", changed: "Named the customer", why: "Daniel asked who pays", evidence: "", assumptions: ["Owners pay monthly"] },
       check: { by: "", query: "" },
       stoppingPoint: false,
       referTo: "",
@@ -105,7 +105,10 @@ describe("the table, live", () => {
     // A "fact" without a source this turn is only somebody's inference.
     expect(kinds).not.toContain("fact");
     expect(kinds).toContain("inference");
-    expect(res.table!.pitch).toMatch(/independent restaurants/);
+    expect(res.table!.pitch?.text).toMatch(/independent restaurants/);
+    expect(res.table!.pitch?.changed).toBe("Named the customer");
+    // A change nothing supports says so.
+    expect(res.table!.pitch?.evidence).toMatch(/No evidence yet/);
   });
 
   it("doesn't let all four pile in on a single-lane point", async () => {
@@ -180,7 +183,24 @@ describe("the table, live", () => {
       newRisks: [],
       newEvidence: [{ statement: "You believe owners will pay monthly", provenance: "fact", polarity: "neutral", dimension: "economics" }],
       dimensionUpdates: [],
-      businessCase: { stronger: ["Clearer customer"], weaker: ["Economics unproven"], learned: ["CAC unknown"], stillUnknown: ["GDPR"], biggestAssumption: "Owners pay monthly", biggestRisk: "CAC", nextTest: "Price test with 5 owners", pitch: "" },
+      businessCase: {
+        thesis: "Independent restaurants waste stock on quiet nights; a next-day forecast helps them order less.",
+        targetCustomer: "Independent restaurants; demographics unknown",
+        valueProposition: "Less waste",
+        businessModel: "Monthly subscription",
+        gtm: "Unproven",
+        market: { known: [], estimates: ["Many independents"], unknowns: ["Size"] },
+        economics: ["$49/month is an assumption"],
+        competition: "Notebooks and memory",
+        legal: { constraints: [], toVerify: ["GDPR on booking data"] },
+        keyAssumptions: ["Owners pay monthly"],
+        contradictions: ["Leela doubts reach; Arjun sees a large market"],
+        biggestRisks: ["CAC"],
+        believe: ["Owners definitely want this"],
+        dontKnow: ["Who decides"],
+        nextExperiments: ["Price test with 5 owners"],
+        pitch: "",
+      },
     });
     const notes: TableNote[] = [
       { id: "n1", kind: "legal_question", text: "Is booking data personal data under GDPR?", by: "clara", createdAt: 1 },
@@ -189,7 +209,12 @@ describe("the table, live", () => {
     const res = await runLive({ ...req([user("Thanks!")]), action: "conclude", table: { notes, pitch: "Helping independent restaurants cut waste." } });
     const r = res.result!;
     expect(r.businessCase?.pitch).toBe("Helping independent restaurants cut waste.");
-    expect(r.businessCase?.nextTest).toMatch(/Price test/);
+    expect(r.businessCase?.nextExperiments?.[0]).toMatch(/Price test/);
+    expect(r.businessCase?.contradictions?.[0]).toMatch(/Leela/);
+    // A sourced note lands in what's known (Clara's in the legal constraints).
+    expect(r.businessCase?.legal?.constraints.join(" ")).toMatch(/FSA allergen guidance/);
+    // Nothing backed by evidence in the context: "what we believe" says so rather than claiming.
+    expect(r.businessCase?.believe).toEqual(["Owners definitely want this"]);
     expect(r.newUnknowns).toContain("Is booking data personal data under GDPR?");
     expect(r.newEvidence.find((e) => e.statement === "FSA allergen guidance applies")?.provenance).toBe("source");
     // Talking never produces a "fact".
@@ -204,7 +229,8 @@ describe("the table, offline", () => {
     const res = runFallback({ ...req([]), action: "open" });
     expect(res.messages![0].speaker).toBe("arjun");
     expect(res.messages![0].emotion).toBe("wave");
-    expect(res.table?.pitch).toMatch(/Stock forecasts for restaurants/);
+    expect(res.table?.pitch?.text).toMatch(/Stock forecasts for restaurants/);
+    expect(res.table?.pitch?.changed).toBe("First version");
   });
 
   it("the person whose lane it is leads", () => {
@@ -237,7 +263,7 @@ describe("the table, offline", () => {
     const pitches: string[] = [];
     for (let i = 0; i < 6; i++) {
       const res = runFallback(req([...history, user(i === 4 ? "We'd sell through partnerships at $49 a month" : `point ${i}`)], { table: { notes: [], pitch: pitches[pitches.length - 1] ?? "" } }));
-      if (res.table?.pitch) pitches.push(res.table.pitch);
+      if (res.table?.pitch) pitches.push(res.table.pitch.text);
       history.push(user(`point ${i}`), ...res.messages!);
     }
     expect(pitches.length).toBe(2);
@@ -253,10 +279,72 @@ describe("the table, offline", () => {
     const res = runFallback({ ...req([user("hello")]), action: "conclude", table: { notes, pitch: "Cutting restaurant waste." } });
     const r = res.result!;
     expect(r.businessCase?.pitch).toBe("Cutting restaurant waste.");
-    expect(r.businessCase?.biggestRisk).toMatch(/legal/i);
+    expect(r.businessCase?.biggestRisks?.[0]).toMatch(/legal/i);
+    expect(r.businessCase?.legal?.toVerify).toContain("Whether booking data is personal data");
+    expect(r.businessCase?.economics).toContain("Your number: $49 per month");
+    expect(r.businessCase?.nextExperiments?.length).toBeGreaterThan(0);
+    expect(r.businessCase?.believe).toEqual(["Nothing evidence-backed yet beyond what you've told us."]);
+    expect(JSON.stringify(r.businessCase)).not.toMatch(/\b(score|verdict|will work|great business)\b/i);
     expect(r.newAssumptions).toContain("Your number: $49 per month");
     expect(r.newUnknowns).toContain("Whether booking data is personal data");
     expect(r.newEvidence.every((e) => e.provenance !== "fact")).toBe(true);
+  });
+});
+
+describe("the final brief", () => {
+  beforeEach(() => completeJSON.mockReset());
+
+  it("carries core questions, segmentation division, emergence, cross-functional reasoning and evidence discipline", async () => {
+    completeJSON.mockResolvedValue({ lines: [{ speaker: "arjun", emotion: "think", text: "Let's step back." }], notes: [], pitch: { text: "", changed: "", why: "", evidence: "", assumptions: [] }, check: { by: "", query: "" }, stoppingPoint: false, referTo: "" });
+    await runLive(req([user("hello")]));
+    const { system } = completeJSON.mock.calls[0][0] as { system: string };
+    expect(system).toMatch(/Do the numbers actually work\?/);
+    expect(system).toMatch(/What could legally, regulatorily, or contractually get in the way\?/);
+    expect(system).toMatch(/Could this become a meaningful business/);
+    expect(system).toMatch(/turn it into repeatable revenue/);
+    expect(system).toMatch(/RESEARCH TEAM finds evidence about who experiences the problem/);
+    expect(system).toMatch(/25–45 urban professionals/);
+    expect(system).toMatch(/never a business score|NEVER a business score/i);
+    expect(system).toMatch(/now tell me your TAM/);
+    expect(system).toMatch(/large enough to matter but simple enough to sell into/);
+    expect(system).toMatch(/Never move an item into another category without evidence/);
+    expect(system).toMatch(/ORIGINAL IDEA/);
+    expect(system).toMatch(/the user has materially clarified the pitch/);
+  });
+
+  it("a note re-sent under another kind keeps its category (only a sourced fact may move it)", () => {
+    const existing = normalizeNotes([{ kind: "assumption", text: "Owners will pay monthly", by: "daniel" }]);
+    expect(normalizeNotes([{ kind: "inference", text: "Owners will pay monthly.", by: "arjun" }], { existing })).toEqual([]);
+    expect(normalizeNotes([{ kind: "fact", text: "Owners will pay monthly", by: "arjun" }], { existing, sources: [{ title: "Survey", url: "https://x.org" }] })[0].kind).toBe("fact");
+  });
+
+  it("selling to large companies: Leela asks who inside actually feels it", () => {
+    const res = runFallback(req([user("We want to sell this to large companies.")]));
+    expect(res.messages![0].speaker).toBe("leela");
+    expect(res.messages![0].content).toMatch(/Who inside the company/);
+    expect(res.table!.notes.some((x) => /inside the customer organisation/.test(x.text))).toBe(true);
+  });
+
+  it("the offline pitch says what changed and why, and names its (lack of) evidence", () => {
+    const history: ChatMessage[] = [user("We want to sell to large companies"), said("leela", "Who inside?"), user("ops"), said("arjun", "Buyer or user?")];
+    const res = runFallback(req([...history, user("It saves them time")]));
+    expect(res.table?.pitch?.text).toMatch(/large companies/);
+    expect(res.table?.pitch?.why).toMatch(/large companies/);
+    expect(res.table?.pitch?.evidence).toMatch(/No evidence yet/);
+  });
+
+  it("live: without any evidence, 'what we now believe' holds nothing it can't back", async () => {
+    completeJSON.mockResolvedValue({
+      before: "b", after: "a", changes: [], newAssumptions: [], newUnknowns: [], resolvedUnknowns: [], newRisks: [], newEvidence: [], dimensionUpdates: [],
+      businessCase: { thesis: "t", targetCustomer: "", valueProposition: "", businessModel: "", gtm: "", market: { known: [], estimates: [], unknowns: [] }, economics: [], competition: "", legal: { constraints: [], toVerify: [] }, keyAssumptions: ["k"], contradictions: [], biggestRisks: [], believe: ["Owners definitely want this"], dontKnow: [], nextExperiments: ["e"], pitch: "p" },
+    });
+    const res = await runLive({ ...req([user("Thanks!")]), action: "conclude", table: { notes: [], pitch: "p" } });
+    expect(res.result!.businessCase?.believe).toEqual(["Nothing evidence-backed yet beyond what you've told us."]);
+  });
+
+  it("older snapshots still read (highlights fall back to the old fields)", () => {
+    expect(caseHighlights({ pitch: "p", biggestAssumption: "a", biggestRisk: "r", nextTest: "t" })).toEqual({ thesis: "p", customer: "", assumption: "a", risk: "r", experiment: "t" });
+    expect(caseHighlights({ pitch: "p", thesis: "th", targetCustomer: "c", keyAssumptions: ["a"], biggestRisks: ["r"], nextExperiments: ["t"] }).experiment).toBe("t");
   });
 });
 
