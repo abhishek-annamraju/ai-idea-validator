@@ -8,6 +8,8 @@ import { BeforeAfter } from "@/components/BeforeAfter";
 import { ArrivalScene, FarewellScene } from "@/components/ConversationExperience";
 import { Inline, prefersReducedMotion } from "@/components/ChatBits";
 import { ObservatoryPhone } from "@/components/ObservatoryPhone";
+import { VoiceButton, VoiceNote } from "@/components/VoiceButton";
+import { useVoiceInput } from "@/lib/useVoiceInput";
 import { SpeechBubble, ThoughtCloud, YouBubble } from "@/components/HangoutStage";
 import { FIRST_LINE_PAUSE, beatAfter, speakDuration } from "@/lib/hangout";
 import { useIdeaStore } from "@/lib/store";
@@ -156,9 +158,30 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
   function send(id: CustomerId) {
     const text = inputs[id].trim();
     if (!text || state[id] !== "idle" || leaving !== "no") return;
+    speech.cancel();
     setInputs((p) => ({ ...p, [id]: "" }));
     void say(id, text);
   }
+
+  // Speak, to whoever's call is in front: written down first (gpt-transcribe when configured),
+  // then sent like anything you'd type. If they're mid-reply, it waits in the box for you.
+  const focusRef = useRef(focus);
+  focusRef.current = focus;
+  const voiceTurn = useRef<(t: string) => void>(() => {});
+  const speech = useVoiceInput((t, isFinal, engine) => {
+    if (!isFinal) return;
+    if (engine === "openai") voiceTurn.current(t);
+    else setInputs((p) => ({ ...p, [focusRef.current]: p[focusRef.current] ? `${p[focusRef.current]} ${t}`.replace(/\s+/g, " ") : t }));
+  });
+  voiceTurn.current = (t: string) => {
+    const id = focus;
+    const said = [inputs[id].trim(), t].filter(Boolean).join(" ");
+    if (state[id] !== "idle" || leaving !== "no" || applied) setInputs((p) => ({ ...p, [id]: said }));
+    else {
+      setInputs((p) => ({ ...p, [id]: "" }));
+      void say(id, said);
+    }
+  };
 
   /** The same question, asked three times in three private calls. */
   function askAll() {
@@ -312,6 +335,8 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
                 onInput={(t) => setInputs((p) => ({ ...p, [id]: t }))}
                 onSend={() => send(id)}
                 disabled={leaving !== "no" || applied}
+                voice={<VoiceButton voice={speech} compact dark stopLabel="done, say it" disabled={leaving !== "no" || applied} />}
+                voiceNote={<VoiceNote voice={speech} dark />}
               />
             ))}
           </div>
@@ -534,8 +559,12 @@ function CallCard({
   onInput,
   onSend,
   disabled,
+  voice,
+  voiceNote,
 }: {
   id: CustomerId;
+  voice?: React.ReactNode;
+  voiceNote?: React.ReactNode;
   who?: CustomerTrio[CustomerId];
   thread: ChatMessage[];
   state: CallState;
@@ -628,7 +657,9 @@ function CallCard({
 
         {focused ? (
           // (on laptops it starts clear of your phone, which rests in the bottom-left corner)
-          <div className="mt-3 flex shrink-0 gap-2 rounded-2xl border border-white/20 bg-charcoal/80 p-1.5 backdrop-blur lg:ml-32">
+          <div className="mt-3 shrink-0 lg:ml-32">
+          <div className="flex items-center gap-2 rounded-2xl border border-white/20 bg-charcoal/80 p-1.5 backdrop-blur">
+            {voice}
             <textarea
               value={input}
               onChange={(e) => onInput(e.target.value)}
@@ -647,6 +678,8 @@ function CallCard({
             <button onClick={onSend} disabled={disabled || !input.trim() || state !== "idle"} className="btn-primary !px-4 !py-2 text-sm">
               Say it
             </button>
+          </div>
+          {voiceNote}
           </div>
         ) : (
           <button onClick={onFocus} className="btn mt-3 !py-2 border border-white/20 bg-charcoal/60 text-sm text-paper backdrop-blur hover:bg-charcoal/80">
