@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Companion } from "@/components/Companion";
 import { ConversationExperience } from "@/components/ConversationExperience";
+import { CustomerPanel } from "@/components/CustomerPanel";
 import { useIdea } from "@/lib/store";
 import { useHydrated } from "@/lib/useHydrated";
 import { getPersona } from "@/lib/personas";
@@ -49,6 +50,8 @@ export default function TalkPage() {
     );
   }
 
+  // The customer panel: three private calls on one screen.
+  if (persona.panel) return <CustomerPanel key={persona.id} idea={idea} persona={persona} />;
   // Key by persona so switching perspectives fully re-seeds the conversation.
   return <ConversationExperience key={persona.id} idea={idea} persona={persona} />;
 }

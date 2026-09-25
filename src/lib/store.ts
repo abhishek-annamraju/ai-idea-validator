@@ -16,6 +16,7 @@ import {
   type JourneyEvent,
   type JourneyKind,
   type Mode,
+  type CustomerTrio,
   type SmePerspective,
 } from "./types";
 import { uid, now } from "./id";
@@ -48,6 +49,7 @@ interface IdeaState {
   appendMessages: (ideaId: string, convId: string, messages: ChatMessage[]) => void;
   /** Who the SME is, this conversation (her lived-experience role). */
   setConversationSme: (ideaId: string, convId: string, sme: SmePerspective) => void;
+  setConversationCustomers: (ideaId: string, convId: string, customers: CustomerTrio) => void;
   concludeConversation: (
     ideaId: string,
     convId: string,
@@ -194,6 +196,14 @@ export const useIdeaStore = create<IdeaState>()(
           const idea = s.ideas[ideaId];
           if (!idea) return s;
           const conversations = idea.conversations.map((c) => (c.id === convId ? { ...c, sme } : c));
+          return { ideas: { ...s.ideas, [ideaId]: { ...idea, conversations, updatedAt: now() } } };
+        }),
+
+      setConversationCustomers: (ideaId, convId, customers) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea) return s;
+          const conversations = idea.conversations.map((c) => (c.id === convId ? { ...c, customers } : c));
           return { ideas: { ...s.ideas, [ideaId]: { ...idea, conversations, updatedAt: now() } } };
         }),
 

@@ -18,6 +18,7 @@ export type Provenance =
   | "ai_inference" // the system reasoned this
   | "assumption" // taken as true but untested
   | "simulated" // a simulated persona perspective, not real research
+  | "customer_perspective" // what one (simulated) customer said: their view, never a fact about customers
   | "unknown"; // explicitly not known
 
 export const PROVENANCE_LABELS: Record<Provenance, string> = {
@@ -27,6 +28,7 @@ export const PROVENANCE_LABELS: Record<Provenance, string> = {
   ai_inference: "What I think",
   assumption: "Assumption",
   simulated: "Simulated perspective",
+  customer_perspective: "Customer perspective",
   unknown: "Unknown",
 };
 
@@ -221,6 +223,8 @@ export interface ChatMessage {
   speaker?: string;
   /** Facial expression the speaker wears for this line (see lib/buddies.ts). */
   emotion?: string;
+  /** Customer panel: whose private call this line belongs to (each call only ever sees its own). */
+  thread?: string;
   /** Optional provenance tags for individual claims within a persona message. */
   tags?: Provenance[];
   sources?: Source[];
@@ -279,7 +283,21 @@ export interface ConversationRecord {
   result?: InvestigationResult;
   /** For the SME: who she was, this time. */
   sme?: SmePerspective;
+  /** For the customer panel: who Mira, Asha and Rohan are, for this idea. */
+  customers?: CustomerTrio;
 }
+
+/** Who one customer is for this idea (their archetype is fixed; the rest comes from the idea and the evidence). */
+export interface CustomerIdentity {
+  /** e.g. "a therapy client who has tried three wellbeing apps" / "Head of People at a 400-person software company". */
+  role: string;
+  /** One or two lines: their situation, and how they deal with the problem today. */
+  situation: string;
+  /** Mira: what she uses today. Asha: the kinds of tools she tries. Rohan: his organisation and buyer role (user, budget owner, approver…). */
+  detail: string;
+}
+
+export type CustomerTrio = Record<"mira" | "asha" | "rohan", CustomerIdentity>;
 
 export interface Experiment {
   id: string;

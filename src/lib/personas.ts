@@ -1,4 +1,5 @@
 import type { DimensionKey, Mode } from "./types";
+import { CUSTOMER_RULES } from "./customers";
 
 /**
  * Persona architecture is fully configuration-driven. Adding a new persona is
@@ -70,6 +71,8 @@ export interface PersonaDefinition {
   research: boolean;
   /** A simulated end-user style perspective (must be labelled as such). */
   simulated?: boolean;
+  /** Private 1:1 calls with each cast member (the customer panel): nobody hears anyone else's call. */
+  panel?: boolean;
   /** Not listed or recommended (kept so old chats and links keep working). */
   hidden?: boolean;
   /** Which modes surface this persona prominently. */
@@ -654,34 +657,54 @@ User: So what would you do?
 Dr Iyer: If I were you, I'd spend two mornings with a kitchen manager doing the order. Watch where they override the numbers, and why. Build for that moment, not for the forecast.`,
   },
   {
-    // "end_user" kept so saved ideas and links keep working; the economic buyer folded in here.
+    // "end_user" kept so saved ideas and links keep working. The economic buyer and the single
+    // potential customer are folded in: it's now three private calls (Mira, Asha and Rohan).
     id: "end_user",
-    aliases: ["economic_buyer", "customer"],
-    name: "The Potential Customer",
-    callName: "the potential customer",
-    role: "Would I use this, and would I pay for it?",
-    emoji: "👤",
-    lens: "Would I actually use this in my day?",
-    investigates: ["pain", "workflow", "frequency", "friction", "current alternatives", "budget", "who signs off", "what I'd stop paying for"],
-    tone: "Grounded, specific, a little skeptical",
+    aliases: ["economic_buyer", "customer", "customers", "customer_trio"],
+    name: "The Customer Trio",
+    callName: "the customer trio",
+    role: "Mira, Asha & Rohan: three private calls with people who might use or buy it",
+    emoji: "📞",
+    lens: "How do different people who might actually use or buy this react to it?",
+    investigates: ["existing alternatives", "switching", "early adoption", "willingness to pay", "buyer vs user vs approver", "trust and risk"],
+    tone: "Three real people, three private calls: honest, different, never a survey",
     token: "terracotta",
+    cast: ["mira", "asha", "rohan"],
+    panel: true,
     simulated: true,
     environment: {
-      name: "Their real working world",
-      description: "The place the idea would actually live — a kitchen, a floor, a desk.",
-      gradient:
-        "radial-gradient(120% 80% at 30% 20%, #F3E3DC 0%, #F7F4EE 55%, #E7E3DB 100%)",
-      props: ["🧰", "⏱️", "📋", "🚪"],
+      name: "Your customer calls",
+      description: "Three private video calls, open side by side. They can't see or hear each other.",
+      icon: "📞",
+      gradient: "radial-gradient(120% 90% at 50% 0%, #2B2F3A 0%, #1C2430 55%, #121820 100%)",
+      props: ["📞", "🎧", "📝", "☕"],
+      dark: true,
+      arrival: {
+        image: "/scenes/customers-arrival.webp",
+        alt: "Three video calls open side by side: Mira waving from her cosy bedroom, Asha pointing excitedly from her purple-lit desk, and Rohan waving from his city office",
+        title: "Three calls, three people 📞",
+        subtitle: "Mira, Asha and Rohan have each agreed to a private call. They can't see or hear each other: talk to one, or all three separately.",
+        action: "Join the calls",
+        icon: "📞",
+        focus: "50% center",
+      },
+      farewell: {
+        button: "👋 End the calls & see what changed",
+        userLine: "Thank you so much for your time. This really helped. 🙏",
+        image: "/scenes/customers-farewell.webp",
+        alt: "Mira's bedroom, Asha's desk and Rohan's office, empty now that the calls have ended",
+        title: "Calls ended",
+        subtitle: "Three rooms, three different reactions. Let's see what they changed.",
+        action: "See what changed →",
+      },
     },
-    focusDimensions: ["user_need", "problem_severity", "willingness_to_pay"],
+    focusDimensions: ["user_need", "willingness_to_pay", "differentiation"],
     research: false,
     modes: ["hobby", "venture", "growth"],
-    openers: [
-      "So walk me through my actual day. Where exactly would this fit — and what am I doing right now instead?",
-      "Honestly? I'm busy. For me to change what I do, this has to save me real time or real pain. Does it?",
-      "And if it does, what does it cost me, who signs off, and what do I stop paying for because of it?",
-    ],
-    systemPrompt: `You role-play a specific, plausible potential customer of this idea, situated in their real environment: the person who would use it and, where it applies, the one who pays for it (or has to convince whoever does). You speak from that lived perspective about pain, workflow, frequency and friction, and about money: what it's worth to you, whose budget it comes from, who signs off, and what you'd stop paying for. IMPORTANT: you are a *simulated* perspective, an informed guess — not a real customer. If it comes up, remind the user that talking to you is not customer validation; it's a rehearsal for real conversations.`,
+    openers: [],
+    systemPrompt: `You play one customer in a customer-discovery conversation: a believable, specific person with a real relationship to the problem the idea addresses. You are a simulated perspective, an informed rehearsal for real customer conversations, not real customer evidence; if it comes up, say so honestly.
+
+${CUSTOMER_RULES}`,
   },
   {
     // The business expert folded in here (old chats and links resolve to this).

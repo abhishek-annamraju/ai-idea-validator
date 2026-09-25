@@ -53,6 +53,14 @@ async function handle(req: NextRequest) {
         ? { role: scrub(body.idea.sme.role.slice(0, 120)), experience: scrub(String(body.idea.sme.experience ?? "").slice(0, 200)) }
         : undefined,
   };
+  // Customer panel: who the three are (scrubbed like everything else), and only real call ids.
+  const who = (c: unknown) => {
+    const o = (c ?? {}) as { role?: unknown; situation?: unknown; detail?: unknown };
+    const str = (v: unknown, n: number) => (typeof v === "string" ? scrub(v.slice(0, n)) : "");
+    return { role: str(o.role, 160), situation: str(o.situation, 300), detail: str(o.detail, 240) };
+  };
+  const customers = body.customers ? { mira: who(body.customers.mira), asha: who(body.customers.asha), rohan: who(body.customers.rohan) } : undefined;
+  const thread = body.thread === "mira" || body.thread === "asha" || body.thread === "rohan" ? body.thread : undefined;
   const safeMessages = (body.messages || []).map((m) => ({
     ...m,
     content: m.role === "user" ? scrub(m.content) : m.content,
@@ -62,6 +70,8 @@ async function handle(req: NextRequest) {
     ...body,
     idea: safeIdea,
     messages: safeMessages,
+    thread,
+    customers,
   };
 
   const hasKey = claudeAvailable();

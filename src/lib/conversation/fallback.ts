@@ -2,12 +2,14 @@ import { getPersona, type PersonaDefinition } from "../personas";
 import { uid, now } from "../id";
 import type {
   ChatMessage,
+  DimensionKey,
   EvidenceItem,
   InvestigationResult,
   Provenance,
 } from "../types";
 import type { ConversationSuggestion, ConverseRequest, ConverseResponse, IdeaSnapshot } from "./contract";
 import type { Expression, IYER_FACES, REMY_FACES } from "../buddies";
+import { customerOffline } from "./customerOffline";
 
 /**
  * Deterministic, honest conversation engine used when no model API is
@@ -681,22 +683,29 @@ function conclude(persona: PersonaDefinition, idea: IdeaSnapshot, messages: Chat
       ];
       base.dimensionUpdates = [{ dimension: "user_need", state: "weak", note: "Clearer framing; behaviour change still untested." }];
       break;
-    case "end_user":
-      base.after = `From a simulated user's day, "${s}" only earns a place if it removes a frequent, real friction — and that frequency is still unproven.`;
-      base.changes = ["Explored where this fits in a real workflow", "Frequency of the pain remains unproven"];
-      base.newUnknowns = ["How often does this pain actually occur for a real user?"];
-      base.newAssumptions = ["Users will change an existing habit to adopt this."];
-      base.newEvidence = [
-        evidence(
-          `A simulated user could imagine where this fits their day — a hopeful sign, but this is a simulated perspective, not customer validation.`,
-          "simulated",
-          "neutral",
-          "user_need",
-          persona.id,
-        ),
+    case "end_user": {
+      // Three private calls: each customer's view stays theirs, never "customers think".
+      const spoke = (id: string) => messages.some((m) => m.thread === id && m.role === "user");
+      const views: [string, string, EvidenceItem["polarity"], DimensionKey][] = [
+        ["mira", "Mira (existing solution user) said what she uses today is good enough for most things; switching would have to be clearly better and low-risk.", "contradictory", "differentiation"],
+        ["asha", "Asha (AI early adopter) would try it, but kept trying it and paying for it apart.", "neutral", "willingness_to_pay"],
+        ["rohan", "Rohan (B2B buyer) separated who would use it from who buys and approves it; security and IT would review it before any purchase.", "neutral", "willingness_to_pay"],
       ];
-      base.dimensionUpdates = [{ dimension: "problem_severity", state: "weak", note: "Depends on frequency, which is untested." }];
+      const heard = views.filter(([id]) => spoke(id));
+      base.after = heard.length
+        ? `${heard.length === 1 ? "One private call" : `${heard.length} private calls`} about "${s}": the reactions differ, and none of them is proof of demand (they're simulated customers).`
+        : `The customer calls didn't get far enough to change much about "${s}".`;
+      base.changes = heard.length ? ["Heard how different customers react, each in private", "Trying, paying and approving came apart"] : [];
+      base.newUnknowns = [
+        spoke("mira") && "Would people switch from what they already use, and what would it take?",
+        spoke("asha") && "Would early interest turn into paying every month?",
+        spoke("rohan") && "Who in a buying organisation signs off, and what would security and IT need?",
+      ].filter((x): x is string => Boolean(x));
+      base.newAssumptions = spoke("mira") ? ["People will switch from a solution that's already good enough."] : [];
+      base.newEvidence = heard.map(([, statement, polarity, dimension]) => evidence(statement, "customer_perspective", polarity, dimension, persona.id));
+      base.dimensionUpdates = heard.length ? [{ dimension: "willingness_to_pay", state: "weak", note: "Simulated customer calls only; real conversations needed." }] : [];
       break;
+    }
     case "economic_buyer":
       base.after = `Whether anyone pays for "${s}" is still the biggest open question — a simulated buyer can't stand in for a real purchase.`;
       base.changes = ["Pricing conversation started", "Willingness to pay remains unknown"];
@@ -826,6 +835,8 @@ export function runFallback(req: ConverseRequest): ConverseResponse {
     notices.push("Live web research is not configured — external claims are marked Unknown rather than guessed.");
   }
   const cast = persona.cast ?? [];
+  // The customer panel: one private call at a time, each seeing only its own thread.
+  if (persona.panel && req.action !== "conclude") return { messages: customerOffline(req), live: false, researched: false, notices };
   // One person, in person (Remy at the café, Dr Iyer in her office).
   if (cast.length === 1 && req.action !== "conclude") {
     const who = cast[0] === "iyer" ? { open: iyerOpen, bye: iyerFarewell, reply: iyerReply } : { open: remyOpen, bye: remyFarewell, reply: remyReply };

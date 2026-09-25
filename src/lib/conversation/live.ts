@@ -8,6 +8,7 @@ import { uid, now } from "../id";
 import { DIMENSIONS, type ChatMessage, type DimensionKey, type InvestigationResult } from "../types";
 import type { ConversationSuggestion, ConverseRequest, ConverseResponse, IdeaSnapshot } from "./contract";
 import { runFallback } from "./fallback";
+import { archetypeText, CUSTOMERS, CUSTOMER_IDS, CUSTOMER_RULES, identityText, isCustomerId, type CustomerId } from "../customers";
 
 /**
  * Live persona reasoning via Claude (official SDK). Every path degrades to the
@@ -390,6 +391,70 @@ async function soloStageTurn(
   return { messages: lines, suggestion };
 }
 
+// ---- The customer panel: three private calls ------------------------------------
+
+/** Only this call's own lines: a customer never sees anyone else's conversation. */
+export function ownThread(messages: ChatMessage[], id: CustomerId): ChatMessage[] {
+  return messages.filter((m) => m.thread === id);
+}
+
+export const CustomerBurst = z.object({
+  lines: z.array(
+    z.object({
+      emotion: z.string().describe("one of your listed faces"),
+      text: z.string().describe("one thing said out loud on the call: a sentence or two"),
+    }),
+  ),
+});
+
+function customerSystem(p: PersonaDefinition, req: ConverseRequest, id: CustomerId): string {
+  const c = CAST_BY_ID[id];
+  const faces = Object.entries(c.faces)
+    .map(([f, when]) => `- ${f}: ${when}`)
+    .join("\n");
+  return [
+    p.systemPrompt,
+    archetypeText(id),
+    identityText(id, req.customers?.[id]),
+    `For every line, pick the face that fits its beat (you're on camera). Vary them; in the conversation so far, the word in [brackets] after your name is the face you wore then (never write it in your text):\n${faces}`,
+    UNIVERSAL_RULES,
+    "Where the universal rules and your character differ on style, follow your character: you're speaking on a video call, so an emoji only rarely.",
+    "What the user shared with you before the call (their idea and what their investigation has established so far; not anything said in other conversations):\n" + ideaContext(req.idea),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+const CUSTOMER_OPENING =
+  "[Stage direction: the video call just connected. The user asked for a private chat with you about the idea above. Say hi naturally and briefly, say who you are and your situation in a clause, then give your honest first reaction to the idea from where you sit. No questionnaire.]";
+const CUSTOMER_FAREWELL =
+  "[Stage direction: the user is wrapping up the call. Say a short, warm goodbye with one honest parting thought from your own perspective (never a verdict on the idea). One or two short lines.]";
+
+async function customerTurn(p: PersonaDefinition, req: ConverseRequest, id: CustomerId): Promise<ChatMessage[] | null> {
+  const own = req.action === "open" ? [] : ownThread(req.messages, id);
+  const burst = await completeJSON({
+    system: customerSystem(p, req, id),
+    messages: withDirection(toApiMessages(own, CUSTOMER_OPENING), req.action === "farewell" ? CUSTOMER_FAREWELL : ""),
+    schema: CustomerBurst,
+    maxTokens: 700,
+    effort: "low",
+    model: conversationModel(),
+    thinking: "off",
+  });
+  const lines = normalizeBurst(
+    (burst?.lines ?? []).map((l) => ({ ...l, speaker: id })),
+    [id],
+    3,
+    lastFacesOf(own),
+  ).map((m) => ({ ...m, thread: id }));
+  return lines.length ? lines : null;
+}
+
+const PANEL_CONCLUDE = `These were THREE SEPARATE PRIVATE CALLS with three simulated customers (they never heard each other). Extract what they reveal about: existing alternatives, desirability, switching, early adoption, willingness to pay, user expectations, buyer expectations, organisational adoption, the buying process, trust and risk, differences between segments, and user vs buyer vs approver.
+- Attribute every customer view to the person who said it, with their role: "Mira (existing solution user) expressed strong distrust of AI for this use case", never "customers don't trust AI". One simulated person is never a fact about a market.
+- provenance: "customer_perspective" for what a customer said or showed; "user_statement" for what the user said; "ai_inference" for your reading across the calls; "assumption" for what's still taken for granted; "unknown" for what nobody could answer. Where two of them disagree, record both sides and set polarity "contradictory" on the view that cuts against the idea.
+- Their disagreements are evidence: say where they differ.`;
+
 // ---- Wrap-up ----------------------------------------------------------------
 
 const DIMENSION_KEYS = DIMENSIONS.map((d) => d.key) as [DimensionKey, ...DimensionKey[]];
@@ -397,7 +462,7 @@ const DIMENSION_KEYS = DIMENSIONS.map((d) => d.key) as [DimensionKey, ...Dimensi
 // Enum-like fields are strings (see GroupBurst) and are sanitised below. The
 // allowed provenance list deliberately omits "fact" and "source": a conversation
 // without live research must not be able to claim either.
-const PROVENANCES = ["user_statement", "ai_inference", "assumption", "simulated", "unknown"] as const;
+const PROVENANCES = ["user_statement", "ai_inference", "assumption", "simulated", "customer_perspective", "unknown"] as const;
 const POLARITIES = ["supporting", "contradictory", "neutral"] as const;
 const STATES = ["strong", "some", "weak", "contradictory", "unknown"] as const;
 const SEVERITIES = ["low", "medium", "high"] as const;
@@ -453,8 +518,11 @@ export function normalizeConclusion(r: z.infer<typeof ConcludeSchema>, p: Person
       .map((e) => {
         // Anything claiming "fact"/"source" (or unknown words) is downgraded to an inference.
         let provenance = oneOf(PROVENANCES, e.provenance, "ai_inference");
-        // A simulated persona's read is a simulated perspective, whatever the model called it.
-        if (p.simulated && provenance !== "user_statement" && provenance !== "unknown") provenance = "simulated";
+        // A customer's view on the panel is that customer's perspective; elsewhere a simulated persona's read is simulated.
+        if (p.panel) {
+          if (provenance === "simulated") provenance = "customer_perspective";
+        } else if (provenance === "customer_perspective") provenance = p.simulated ? "simulated" : "ai_inference";
+        else if (p.simulated && provenance !== "user_statement" && provenance !== "unknown") provenance = "simulated";
         return {
           id: uid("ev"),
           statement: e.statement,
@@ -485,13 +553,23 @@ const CONCLUDE_INSTRUCTION = `The conversation is wrapping up. Reflect honestly 
 Address the user as "you".`;
 
 async function concludeLive(p: PersonaDefinition, req: ConverseRequest): Promise<InvestigationResult | null> {
-  const transcript = req.messages
-    .filter((m) => m.role !== "system")
-    .map((m) => `${m.role === "user" ? "USER" : speakerName(m) ?? p.name}: ${m.content}`)
-    .join("\n");
+  const line = (m: ChatMessage) => `${m.role === "user" ? "USER" : speakerName(m) ?? p.name}: ${m.content}`;
+  const transcript = p.panel
+    ? CUSTOMER_IDS.map((id) => {
+        const own = ownThread(req.messages, id).filter((m) => m.role !== "system");
+        if (!own.length) return "";
+        const who = req.customers?.[id];
+        return `PRIVATE CALL WITH ${CUSTOMERS[id].name.toUpperCase()} (${CUSTOMERS[id].archetype.toLowerCase()}${who?.role ? `; ${who.role}` : ""}):\n${own.map(line).join("\n")}`;
+      })
+        .filter(Boolean)
+        .join("\n\n")
+    : req.messages
+        .filter((m) => m.role !== "system")
+        .map(line)
+        .join("\n");
   const r = await completeJSON({
     system: systemFor(p, req.idea),
-    messages: [{ role: "user", content: `${CONCLUDE_INSTRUCTION}\n\nTranscript:\n${transcript}` }],
+    messages: [{ role: "user", content: `${CONCLUDE_INSTRUCTION}${p.panel ? `\n\n${PANEL_CONCLUDE}` : ""}\n\nTranscript:\n${transcript}` }],
     schema: ConcludeSchema,
     maxTokens: 3000,
     effort: "medium",
@@ -511,6 +589,11 @@ export async function runLive(req: ConverseRequest): Promise<ConverseResponse> {
     return result ? { result, live: true, researched: false } : runFallback(req);
   }
 
+  if (persona.panel) {
+    if (!isCustomerId(req.thread)) return runFallback(req);
+    const messages = await customerTurn(persona, req, req.thread);
+    return messages ? { messages, live: true, researched: false } : runFallback(req);
+  }
   if (cast.length === 1) {
     const turn = await soloStageTurn(persona, req);
     return turn ? { ...turn, live: true, researched: false } : runFallback(req);

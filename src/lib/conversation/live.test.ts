@@ -64,8 +64,16 @@ describe("normalizeConclusion (honesty)", () => {
   });
 
   it("labels a simulated persona's evidence as simulated", () => {
-    const endUser = getPersona("end_user")!;
-    expect(normalizeConclusion(ev("ai_inference"), endUser).newEvidence[0].provenance).toBe("simulated");
+    const simulated = { ...getPersona("mentor")!, simulated: true };
+    expect(normalizeConclusion(ev("ai_inference"), simulated).newEvidence[0].provenance).toBe("simulated");
+  });
+
+  it("keeps a customer's view as that customer's perspective on the panel, never a fact", () => {
+    const trio = getPersona("end_user")!;
+    expect(normalizeConclusion(ev("simulated"), trio).newEvidence[0].provenance).toBe("customer_perspective");
+    expect(normalizeConclusion(ev("customer_perspective"), trio).newEvidence[0].provenance).toBe("customer_perspective");
+    expect(normalizeConclusion(ev("fact"), trio).newEvidence[0].provenance).toBe("ai_inference");
+    expect(normalizeConclusion(ev("customer_perspective"), getPersona("mentor")!).newEvidence[0].provenance).toBe("ai_inference");
   });
 
   it("sanitises unknown enum values and drops unknown dimensions", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ConverseRequest, ConverseResponse, IdeaSnapshot } from "./conversation/contract";
-import type { IdeaStructure, Mode, SmePerspective, Source } from "./types";
+import type { CustomerTrio, IdeaStructure, Mode, SmePerspective, Source } from "./types";
 import { redactPii } from "./pii";
 import { usageHeaders, type UsageTag } from "./usageTags";
 
@@ -31,6 +31,20 @@ export async function pickSme(idea: IdeaSnapshot, tag?: UsageTag): Promise<SmePe
       body: JSON.stringify({ idea: { ...idea, pitch: redactPii(idea.pitch ?? "").redacted } }),
     });
     return res.ok ? (((await res.json()) as { sme?: SmePerspective }).sme ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Who Mira, Asha and Rohan are for this idea (live when possible). */
+export async function pickCustomers(idea: IdeaSnapshot, tag?: UsageTag): Promise<CustomerTrio | null> {
+  try {
+    const res = await fetch("/api/customers", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...usageHeaders(tag) },
+      body: JSON.stringify({ idea: { ...idea, pitch: redactPii(idea.pitch ?? "").redacted } }),
+    });
+    return res.ok ? (((await res.json()) as { customers?: CustomerTrio }).customers ?? null) : null;
   } catch {
     return null;
   }

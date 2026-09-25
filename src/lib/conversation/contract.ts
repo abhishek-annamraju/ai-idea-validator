@@ -1,4 +1,4 @@
-import { DIMENSIONS, EVIDENCE_STATE_META, PROVENANCE_LABELS, type ChatMessage, type Idea, type InvestigationResult, type SmePerspective } from "../types";
+import { DIMENSIONS, EVIDENCE_STATE_META, PROVENANCE_LABELS, type ChatMessage, type CustomerTrio, type Idea, type InvestigationResult, type SmePerspective } from "../types";
 import { getPersona } from "../personas";
 import { topFindings } from "../research/director";
 
@@ -13,6 +13,9 @@ export interface ConverseRequest {
   /** A trimmed, PII-redacted idea snapshot (client redacts before sending). */
   idea: IdeaSnapshot;
   messages: ChatMessage[];
+  /** Customer panel: which private call this is (only that call's lines are sent), and who the three are. */
+  thread?: "mira" | "asha" | "rohan";
+  customers?: CustomerTrio;
 }
 
 /** The minimal idea context a persona needs — never the whole store. */

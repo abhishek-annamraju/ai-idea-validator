@@ -256,8 +256,62 @@ export const IYER: CastMember = {
   moods: { usual: "listen", pondering: "think", listening: "listen", greeting: "wink" },
 };
 
+/** The Customer Trio's faces: each on her or his own video call, in their own room. */
+export const CUSTOMER_FACES = {
+  mira: {
+    warm: "chin in hand, warm smile: listening, glad to help",
+    think: "pen at her lips, eyes up: remembering what she actually does",
+    doubt: "chin in hand, frowning: 'I've tried that already' / not convinced",
+    explain: "open hands, talking it through: how it really goes for her",
+    unconvinced: "palms up, a little pained: 'that doesn't solve my actual problem'",
+    delighted: "hands clasped, lit up: something genuinely better",
+  },
+  asha: {
+    excited: "hands clasped, grinning: this is fun",
+    think: "pen at her lips, eyes up: imagining how she'd use it",
+    skeptic: "fist at her chin, side-eye: 'is this just an AI wrapper?'",
+    explain: "open hands, fast talking: what she'd want it to do",
+    amazed: "hands on her cheeks: 'wait, THAT part is actually interesting'",
+    wink: "a wink and finger guns: she'd try it, cheeky",
+  },
+  rohan: {
+    listen: "hands folded, calm smile: listening",
+    think: "pen at his chin: weighing the business case",
+    doubt: "frowning slightly: 'I like it, but I couldn't buy it'",
+    explain: "open hands: how buying or rolling this out actually works",
+    weighing: "fingers steepled at his mouth: budget, risk, who signs off",
+    wry: "a wry half-smile: he's seen this pitch before",
+  },
+} as const;
+
+function customer(id: "mira" | "asha" | "rohan", name: string, occupation: string, role: string, vibe: string, token: string, emoji: string, moods: CastMember["moods"]): CastMember {
+  return { id, name, occupation, role, vibe, sayings: [], token, emoji, texting: "Brief and friendly.", faces: CUSTOMER_FACES[id], moods };
+}
+
+/** Three customers on three private calls (who they are depends on the idea; see lib/customers.ts). */
+export const CUSTOMER_CAST: CastMember[] = [
+  customer("mira", "Mira", "existing solution user", "why would I change from what I use?", "Experienced, grounded, warm but honest.", "coral", "🧺", {
+    usual: "warm",
+    pondering: "think",
+    listening: "warm",
+    greeting: "warm",
+  }),
+  customer("asha", "Asha", "AI early adopter", "is this interesting enough to try?", "Energetic, curious, playful, spots gimmicks.", "indigo", "✨", {
+    usual: "excited",
+    pondering: "think",
+    listening: "excited",
+    greeting: "wink",
+  }),
+  customer("rohan", "Rohan", "B2B buyer", "why would my organisation buy this?", "Calm, commercially minded, pragmatic.", "teal", "💼", {
+    usual: "listen",
+    pondering: "weighing",
+    listening: "listen",
+    greeting: "listen",
+  }),
+];
+
 /** Everyone you can meet in person. */
-export const CAST: CastMember[] = [...BUDDY_CAST, REMY, IYER, ...TRIPLETS];
+export const CAST: CastMember[] = [...BUDDY_CAST, REMY, IYER, ...TRIPLETS, ...CUSTOMER_CAST];
 
 export const CAST_BY_ID: Record<string, CastMember> = Object.fromEntries(CAST.map((c) => [c.id, c]));
 
@@ -314,6 +368,8 @@ export function isExpression(v: unknown): v is Expression {
 export function buddySprite(speaker: string | undefined, emotion: string | undefined): string {
   const who = speaker && CAST_BY_ID[speaker] ? speaker : "kai";
   const face = hasFace(who, emotion) ? emotion : CAST_BY_ID[who].moods.usual;
+  // The customers are on video: their frames live with their calls.
+  if (who in CUSTOMER_FACES) return `/customers/${who}/${face}.webp`;
   return `/buddies/${who}/${face}.webp`;
 }
 
@@ -409,6 +465,27 @@ const NEAREST: Partial<Record<Expression, string[]>> = {
 /** Best-effort face for a line from a given cast member. */
 export function inferFace(speaker: string, text: string): string {
   const member = CAST_BY_ID[speaker];
+  if (speaker === "mira") {
+    if (/(haha|😂|genuinely better|love that|oh, that'?s good)/i.test(text)) return "delighted";
+    if (/\b(tried (that|this|it)|already (use|have|tried)|not convinced|i doubt)\b/i.test(text)) return "doubt";
+    if (/\b(doesn'?t solve|wouldn'?t (make|be enough)|not enough|i don'?t (need|care))\b/i.test(text)) return "unconvinced";
+    if (/\?\s*$/.test(text.trim())) return "think";
+    return pickBy(text, ["explain", "warm", "explain"]);
+  }
+  if (speaker === "asha") {
+    if (/\b(wait|whoa|wow)\b|actually interesting|!{1}\s*$/i.test(text)) return pickBy(text, ["amazed", "excited"]);
+    if (/\b(wrapper|gimmick|just putting ai|okay,? but|meh)\b/i.test(text)) return "skeptic";
+    if (/\b(i'?d try|sign me up|count me in)\b/i.test(text)) return "wink";
+    if (/\?\s*$/.test(text.trim())) return "think";
+    return pickBy(text, ["explain", "excited", "explain"]);
+  }
+  if (speaker === "rohan") {
+    if (/\b(budget|approv\w*|procurement|security|sign(s)? off|compliance|legal|it team|roi)\b/i.test(text)) return pickBy(text, ["weighing", "explain"]);
+    if (/\b(couldn'?t (buy|approve)|wouldn'?t (approve|buy)|not convinced|i doubt)\b/i.test(text)) return "doubt";
+    if (/\b(seen this|every vendor|heard that before)\b/i.test(text)) return "wry";
+    if (/\?\s*$/.test(text.trim())) return "think";
+    return pickBy(text, ["explain", "listen", "explain"]);
+  }
   if (speaker === "iyer") {
     if (/\b(which part|exactly\?|probably not true|you said ['‘"“])/i.test(text)) return "skeptic";
     if (/\b(not a minor|could change the (entire|whole)|that matters)\b/i.test(text)) return "point";
@@ -505,6 +582,30 @@ const SIMILAR: Record<string, Record<string, string[]>> = {
     calm: ["sip", "listen"],
     sip: ["listen", "calm"],
   },
+  mira: {
+    warm: ["explain", "think"],
+    think: ["warm", "doubt"],
+    doubt: ["unconvinced", "think"],
+    explain: ["warm", "think"],
+    unconvinced: ["doubt", "explain"],
+    delighted: ["warm", "explain"],
+  },
+  asha: {
+    excited: ["explain", "wink"],
+    think: ["skeptic", "explain"],
+    skeptic: ["think", "explain"],
+    explain: ["excited", "think"],
+    amazed: ["excited", "wink"],
+    wink: ["excited", "explain"],
+  },
+  rohan: {
+    listen: ["think", "explain"],
+    think: ["weighing", "listen"],
+    doubt: ["weighing", "wry"],
+    explain: ["listen", "think"],
+    weighing: ["think", "doubt"],
+    wry: ["doubt", "listen"],
+  },
   triplets: {
     listen: ["content", "sip", "dreamy"],
     laugh: ["grin", "cheer", "content"],
@@ -526,7 +627,7 @@ const SIMILAR: Record<string, Record<string, string[]>> = {
 };
 
 function similarTable(speaker: string): Record<string, string[]> {
-  if (speaker === "remy" || speaker === "iyer") return SIMILAR[speaker];
+  if (speaker === "remy" || speaker === "iyer" || speaker in CUSTOMER_FACES) return SIMILAR[speaker];
   if (CAST_BY_ID[speaker]?.faces === EXPRESSIONS) return SIMILAR.buddies;
   return SIMILAR.triplets;
 }

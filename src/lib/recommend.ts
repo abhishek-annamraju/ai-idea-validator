@@ -47,7 +47,7 @@ export function recommendNext(idea: Idea): Recommendation {
   const pool = available.length ? available : PERSONAS.filter((p) => !p.hidden);
   const byId = (id: string) => pool.find((p) => p.id === id);
 
-  // The journey first: your close buddies, then Remy, then the research team, then the SME.
+  // The journey first: your close buddies, then Remy, then the research team, then the SME, then the customers.
   const ended = idea.conversations.filter((c) => c.endedAt).length;
   const research = researchState(idea);
   // (Research already under way or done takes you straight back to it / on to the SME.)
@@ -62,6 +62,11 @@ export function recommendNext(idea: Idea): Recommendation {
       persona: byId("domain_expert"),
       when: research === "done" && !visited.has("domain_expert"),
       reason: () => "The research team has reported. Dr Iyer has lived this problem: she'll tell you what the research can't see from outside. 🧭",
+    },
+    {
+      persona: byId("end_user"),
+      when: research === "done" && visited.has("domain_expert") && !visited.has("end_user"),
+      reason: () => "You know what the research says and how it really works. Now hear how people who might use or buy it react: three private calls with Mira, Asha and Rohan. 📞",
     },
     { persona: byId("mentor"), when: !visited.has("mentor"), reason: () => mentorReason(idea, dimension, label) },
     {

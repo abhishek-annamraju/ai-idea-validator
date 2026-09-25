@@ -15,6 +15,7 @@ const PROVENANCE_TOKEN: Record<Provenance, string> = {
   ai_inference: "indigo",
   assumption: "amber",
   simulated: "terracotta",
+  customer_perspective: "terracotta",
   unknown: "stone",
 };
 
