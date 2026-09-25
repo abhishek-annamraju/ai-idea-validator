@@ -30,13 +30,24 @@ describe("hangout stage", () => {
   });
 
   it("the speaker wears their own face; the listener reacts to it", () => {
-    const s = stageState(cast, [line("maya", "Wait, what's that based on? 🤔", "sideeye")], idle);
+    const said = line("maya", "Wait, what's that based on? 🤔", "sideeye");
+    const s = stageState(cast, [said], idle);
     const maya = s.cast.find((c) => c.id === "maya")!;
     const kai = s.cast.find((c) => c.id === "kai")!;
     expect(maya.speaking).toBe(true);
     expect(maya.face).toBe("sideeye");
     expect(kai.speaking).toBe(false);
-    expect(kai.face).toBe(reactionFace("kai", "sideeye"));
+    expect(kai.face).toBe(reactionFace("kai", "sideeye", said.id));
+  });
+
+  it("reactions and waiting faces vary from line to line, but hold steady for one line", () => {
+    const reactions = new Set(Array.from({ length: 30 }, (_, i) => reactionFace("kai", "grin", `m-${i}`)));
+    expect(reactions.size).toBeGreaterThan(1);
+    expect(reactionFace("maya", "point", "x1")).toBe(reactionFace("maya", "point", "x1"));
+    const waiting = new Set(
+      Array.from({ length: 20 }, (_, i) => stageState(cast, [line("kai", "hm", "grin"), you(`thought ${i}`)], { awaiting: true, userTyping: false }).cast[1].face),
+    );
+    expect(waiting.size).toBeGreaterThan(1);
   });
 
   it("everyone thinks while waiting and listens while you type — never 'typing'", () => {

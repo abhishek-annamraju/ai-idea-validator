@@ -187,10 +187,10 @@ function triplet(
 /** Your research team, in their office (their full personas live in lib/research/team.ts). */
 export const TRIPLETS: CastMember[] = [
   triplet("naya", "problem & need", "the human detective", "Curious, empathetic, observant, quietly skeptical.", "coral", "🌱", {
-    usual: "listen",
+    usual: "content",
     pondering: "think",
     listening: "listen",
-    greeting: "listen",
+    greeting: "laugh",
   }),
   triplet("aarini", "business & competition", "the market detective", "Sharp, energetic, commercially curious, persistent.", "amber", "💼", {
     usual: "listen",
@@ -213,9 +213,9 @@ export const IYER_FACES = {
   doubt: "hand on chin, frowning, a question mark: 'which part exactly?' / 'I'm not convinced yet'",
   skeptic: "raised brow, open hand: 'you said all customers — that's probably not true'",
   hmm: "fist at her chin, brow furrowed: 'that's not how it works inside the industry'",
-  explain: "open hand, talking it through: bringing context from how the work is actually done",
+  explain: "open hand, talking it through: how the work is actually done, or where the real pain lives and what to do about it",
   point: "one finger up, serious: 'that's not a minor detail — that could change the whole product'",
-  idea: "finger up, lightbulb: 'those two things you mentioned are connected'",
+  idea: "finger up, lightbulb: 'those two things you mentioned are connected' / 'if I were you, I'd start here'",
   notes: "writing in her notebook: noting something that matters",
   tablet: "checking her tablet: looking at what the research found",
   wink: "a wink and a fist: dry wit landing ('never underestimate the spreadsheet')",
@@ -311,12 +311,26 @@ export function buddySprite(speaker: string | undefined, emotion: string | undef
   return `/buddies/${who}/${face}.webp`;
 }
 
+/** A stable pick from a list, seeded by some text (the same line always gets the same face). */
+export function pickBy<T>(seed: string, options: readonly T[]): T {
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) | 0;
+  return options[Math.abs(h) % options.length];
+}
+
+/** Faces for a line nothing else matched: a few per person, so nobody wears one face all day. */
+const DEFAULTS: Record<string, Expression[]> = {
+  kai: ["grin", "smug", "chill", "sideeye", "cool"],
+  maya: ["grin", "think", "dreamy", "nerd", "chill"],
+};
+
 /** Best-effort face for a line when none (or an invalid one) was supplied. */
-export function inferExpression(text: string): Expression {
+export function inferExpression(text: string, speaker?: string): Expression {
   const t = text.toLowerCase();
   if (/(haha|lol|lmao|😂|🤣|😆)/.test(t)) return "laugh";
   if (/(wait,? what|whoa|no way|seriously\?|😮|😳|!\?)/.test(t)) return "surprised";
-  if (/(what if|ooh|idea|💡|imagine)/.test(t)) return "idea";
+  // "idea" alone is just the topic of every line here, not a lightbulb moment.
+  if (/(what if|ooh|💡|imagine)/.test(t)) return "idea";
   if (/(exactly|that's it|you got it|nailed)/.test(t)) return "point";
   if (/(hmm+|really\?|sure, jan|🙄|👀|suspicious)/.test(t)) return "sideeye";
   if (/(let'?s go|love it|yes!|🔥|🚀|🙌)/.test(t)) return "cheer";
@@ -327,8 +341,8 @@ export function inferExpression(text: string): Expression {
   if (/(obsessed|❤️|😍|🥰)/.test(t)) return "love";
   if (/(actually|technically|data|numbers)/.test(t)) return "nerd";
   if (/(yeah|agree|nice|👍|good point)/.test(t)) return "thumbsup";
-  if (/\?\s*$/.test(t.trim())) return "think";
-  return "grin";
+  if (/\?\s*$/.test(t.trim())) return pickBy(t, ["think", "hmm", "sideeye"] as const);
+  return pickBy(t, DEFAULTS[speaker ?? ""] ?? (["grin", "chill", "think", "dreamy"] as const));
 }
 
 /** The buddies' expression → the nearest face Remy has. */
@@ -353,7 +367,9 @@ const TO_REMY: Partial<Record<Expression, keyof typeof REMY_FACES>> = {
   hmm: "think",
   confused: "curious",
   dreamy: "listen",
-  grin: "listen",
+  grin: "explain",
+  chill: "warm",
+  cool: "point",
 };
 
 /** For cast members with their own face set: the buddies' expression → the closest faces they have. */
@@ -397,19 +413,128 @@ export function inferFace(speaker: string, text: string): string {
     if (/\b(spreadsheet|tolerate|enjoy using|beautiful solution)\b/i.test(text)) return "wink";
     if (/\b(research(ers)?|the triplets|their report)\b/i.test(text)) return "tablet";
     if (/\b(good question|right question|exactly that|now you'?re)\b/i.test(text)) return "thumbsup";
-    if (/\?\s*$/.test(text.trim())) return "think";
-    return "listen";
+    if (/\b(if i were you|i'?d start|here'?s where i'?d|start with|talk to .{1,40} first)\b/i.test(text)) return "idea";
+    if (/\?\s*$/.test(text.trim())) return pickBy(text, ["think", "listen"]);
+    return pickBy(text, ["explain", "listen", "notes", "explain"]);
   }
   if (member && member.faces !== EXPRESSIONS && speaker !== "remy") {
     if (/\b(i don'?t know|not sure|can'?t (say|tell|check))\b/i.test(text)) return hasFace(speaker, "hmm") ? "hmm" : member.moods.usual;
     const options = NEAREST[inferExpression(text)] ?? [];
     return options.find((f) => hasFace(speaker, f)) ?? member.moods.usual;
   }
-  if (speaker !== "remy") return inferExpression(text);
+  if (speaker !== "remy") return inferExpression(text, speaker);
   if (/\b(i don'?t know|not sure|i might be wrong|outside my (area|expertise)|beats me)\b/i.test(text)) return "shrug";
   if (/(give (that|it) a (minute|moment)|don'?t answer too quickly|sit with)/i.test(text)) return "calm";
   if (/(another way of looking|let'?s turn that around|perhaps you'?re (really|actually) (selling|building))/i.test(text)) return "idea";
   if (/(now we'?re (getting somewhere|cooking)|exactly)/i.test(text)) return "point";
   if (/(i wouldn'?t conclude|dangerous word|maybe\.)/i.test(text)) return "hmm";
-  return TO_REMY[inferExpression(text)] ?? "listen";
+  return TO_REMY[inferExpression(text)] ?? pickBy(text, ["listen", "explain", "warm", "think"]);
+}
+
+/** Close alternatives to a face, per person (for when they'd otherwise wear the same one again). */
+const SIMILAR: Record<string, Record<string, string[]>> = {
+  buddies: {
+    wave: ["grin", "cheer"],
+    grin: ["chill", "thumbsup", "laugh", "cool"],
+    laugh: ["grin", "smug"],
+    cheer: ["hype", "thumbsup", "love"],
+    think: ["hmm", "study", "nerd"],
+    idea: ["think", "amazed", "dreamy"],
+    point: ["thumbsup", "smug", "cool"],
+    confused: ["think", "hmm", "sideeye"],
+    surprised: ["amazed", "confused", "nervous"],
+    thumbsup: ["point", "grin", "cool"],
+    smug: ["cool", "sideeye", "grin"],
+    sideeye: ["hmm", "smug", "annoyed"],
+    awkward: ["blush", "laugh", "nervous"],
+    nerd: ["study", "laptop", "think"],
+    laptop: ["nerd", "study"],
+    dreamy: ["hug", "love", "chill"],
+    cool: ["smug", "chill"],
+    chill: ["sip", "cool"],
+    sip: ["chill", "dreamy"],
+    sleepy: ["snore", "annoyed"],
+    annoyed: ["sideeye", "sleepy"],
+    nervous: ["awkward", "hmm"],
+    hmm: ["think", "sideeye"],
+    study: ["nerd", "laptop"],
+    hug: ["dreamy", "love"],
+    love: ["hug", "cheer"],
+    blush: ["awkward", "grin"],
+    amazed: ["surprised", "hype"],
+    hype: ["cheer", "amazed"],
+    snore: ["sleepy", "annoyed"],
+  },
+  remy: {
+    listen: ["think", "warm"],
+    think: ["hmm", "curious"],
+    curious: ["think", "idea"],
+    idea: ["explain", "curious"],
+    explain: ["idea", "listen"],
+    point: ["thumbsup", "cheer"],
+    hmm: ["think", "shrug"],
+    shrug: ["sheepish", "hmm"],
+    sheepish: ["laugh", "shrug"],
+    laugh: ["sheepish", "cheer"],
+    surprised: ["curious", "laugh"],
+    calm: ["think", "listen"],
+    warm: ["listen", "thumbsup"],
+    thumbsup: ["point", "warm"],
+    cheer: ["thumbsup", "point"],
+  },
+  iyer: {
+    listen: ["notes", "sip", "think"],
+    think: ["listen", "hmm"],
+    doubt: ["skeptic", "hmm"],
+    skeptic: ["doubt", "hmm"],
+    hmm: ["doubt", "think"],
+    explain: ["point", "idea"],
+    point: ["explain", "idea"],
+    idea: ["explain", "point"],
+    notes: ["listen", "tablet"],
+    tablet: ["notes", "think"],
+    wink: ["laugh", "thumbsup"],
+    laugh: ["wink"],
+    thumbsup: ["wink", "explain"],
+    calm: ["sip", "listen"],
+    sip: ["listen", "calm"],
+  },
+  triplets: {
+    listen: ["content", "sip", "dreamy"],
+    laugh: ["grin", "cheer", "content"],
+    idea: ["explain", "surprised", "determined"],
+    explain: ["idea", "determined", "grin"],
+    grin: ["content", "laugh"],
+    determined: ["explain", "cheer"],
+    hmm: ["think"],
+    surprised: ["idea", "think"],
+    think: ["hmm", "reading", "tablet"],
+    tablet: ["laptop", "reading", "think"],
+    reading: ["tablet", "laptop", "think"],
+    laptop: ["tablet", "reading", "think"],
+    cheer: ["grin", "laugh", "determined"],
+    content: ["grin", "listen", "sip"],
+    sip: ["listen", "content"],
+    dreamy: ["content", "listen"],
+  },
+};
+
+function similarTable(speaker: string): Record<string, string[]> {
+  if (speaker === "remy" || speaker === "iyer") return SIMILAR[speaker];
+  if (CAST_BY_ID[speaker]?.faces === EXPRESSIONS) return SIMILAR.buddies;
+  return SIMILAR.triplets;
+}
+
+/** The close alternatives to a face that this person actually has. */
+export function similarFaces(speaker: string, face: string): string[] {
+  return (similarTable(speaker)[face] ?? []).filter((f) => f !== face && hasFace(speaker, f));
+}
+
+/**
+ * The nearest face this person has to `face` that isn't in `avoid` — so the
+ * same face doesn't come back line after line. Keeps `face` if nothing fits.
+ */
+export function varyFace(speaker: string, face: string, avoid: readonly string[]): string {
+  const options = [...(similarTable(speaker)[face] ?? []), ...Object.values(CAST_BY_ID[speaker]?.moods ?? {})];
+  return options.find((f) => f !== face && !avoid.includes(f) && hasFace(speaker, f)) ?? face;
 }

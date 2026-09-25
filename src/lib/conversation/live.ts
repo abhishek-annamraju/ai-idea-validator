@@ -2,7 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod/v4";
 import { getPersona, UNIVERSAL_RULES, type PersonaDefinition } from "../personas";
 import { applyTurnShape, pickTurnShape, turnDirection } from "./turnShape";
-import { BUDDY_CAST, CAST_BY_ID, EXPRESSIONS, EXPRESSION_NAMES, hasFace, inferFace } from "../buddies";
+import { BUDDY_CAST, CAST_BY_ID, EXPRESSIONS, EXPRESSION_NAMES, hasFace, inferFace, varyFace } from "../buddies";
 import { completeJSON, completeText, conversationModel } from "../ai/claude";
 import { uid, now } from "../id";
 import { DIMENSIONS, type ChatMessage, type DimensionKey, type InvestigationResult } from "../types";
@@ -66,7 +66,8 @@ function toApiMessages(messages: ChatMessage[], opening: string): Anthropic.Mess
     if (m.role === "system") continue;
     const role = m.role === "user" ? "user" : "assistant";
     const name = speakerName(m);
-    const text = name ? `${name}: ${m.content}` : m.content;
+    // The face they wore goes along, so the model can see (and not repeat) it.
+    const text = name ? `${name}${m.emotion ? ` [${m.emotion}]` : ""}: ${m.content}` : m.content;
     const last = out[out.length - 1];
     if (last && last.role === role && typeof last.content === "string") {
       last.content = `${last.content}\n\n${text}`;
@@ -155,26 +156,44 @@ export function normalizeBurst(
   lines: z.infer<typeof GroupBurst>["lines"],
   ids: string[] = BUDDY_CAST.map((c) => c.id),
   max = 4,
+  /** The face each person wore last in the conversation so far. */
+  lastFaces: Record<string, string> = {},
 ): ChatMessage[] {
   let previous = "";
+  const last = { ...lastFaces };
+  const used: Record<string, number> = {};
   return lines
-    .map((l) => ({ ...l, text: l.text.trim() }))
+    // A face label echoed from the history ("[smug] …") isn't part of what they said.
+    .map((l) => ({ ...l, text: l.text.trim().replace(/^\[[a-z]+\]\s*:?\s*/i, "") }))
     .filter((l) => l.text)
     .slice(0, max)
     .map((l) => {
       const said = l.speaker.trim().toLowerCase();
       const speaker = ids.includes(said) ? said : ids.find((id) => id !== previous) ?? ids[0];
       previous = speaker;
-      const face = l.emotion.trim().toLowerCase();
+      const asked = l.emotion.trim().toLowerCase();
+      let face = hasFace(speaker, asked) ? asked : inferFace(speaker, l.text);
+      // Variety: not the face this person just wore, and no face more than twice in one turn.
+      const overused = Object.keys(used).filter((f) => used[f] >= 2);
+      if (face === last[speaker] || overused.includes(face)) face = varyFace(speaker, face, [last[speaker], ...overused]);
+      last[speaker] = face;
+      used[face] = (used[face] ?? 0) + 1;
       return {
         id: uid("m"),
         role: "persona" as const,
         content: l.text,
         speaker,
-        emotion: hasFace(speaker, face) ? face : inferFace(speaker, l.text),
+        emotion: face,
         createdAt: now(),
       };
     });
+}
+
+/** The face each person wore last in a conversation. */
+export function lastFacesOf(messages: ChatMessage[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of messages) if (m.role === "persona" && m.speaker && m.emotion) out[m.speaker] = m.emotion;
+  return out;
 }
 
 function groupSystem(p: PersonaDefinition, idea: IdeaSnapshot): string {
@@ -196,13 +215,13 @@ Maya: He's being dramatic. But he's pointing at something real — what's the co
 Kai: Thank you. Finally, someone appreciates my pessimism.
 Maya: I said you had one useful point.`,
     `How to write this turn:
-- Not everyone answers every time. Usually just ONE of them replies while the other listens; sometimes the other only chips in with a tiny reaction ("fair 😂", "exactly 👆", "🙄"); only now and then do both make a point. No fixed order, no taking turns. Follow any "[This turn: …]" direction exactly.
+- Not everyone answers every time. Usually just ONE of them replies while the other listens; sometimes the other only chips in with a tiny reaction ("fair 😂", "oh no 😬", "🙄", "ok that's actually good 👀"); only now and then do both make a point. No fixed order, no taking turns. Follow any "[This turn: …]" direction exactly.
 - 1–3 short messages in total, each 1–2 sentences, like texts.
 - React to what you just heard and to each other. Opinions, jokes and quick stories beat questions. At most ONE question in the whole turn — often none.
 - They're allowed to be wrong. They don't know market facts, statistics or industry numbers — when they don't know, they say so ("I don't know. We should check."). Never invent facts, numbers, companies or quotes.
 - Talk to the user as "you" and to each other by name. Sarcasm is fine; cruelty isn't.
 - Emojis: use them the way close friends do — most messages carry one that fits (🍳 😏 🙄 👀 💡 🔥 🤔 😂), never a pile.
-- Faces: vary them. Use the whole range of expressions, and don't give the same person the same face twice in a row.`,
+- Faces: vary them. Use the whole range (smug, sideeye, nerd, dreamy, nervous, hype, awkward, cool, laugh…), pick what fits THIS line's beat, and don't give the same person the same face twice in a row. In the conversation so far, the word in [brackets] after a name is the face they wore then: it isn't part of what they said, so never write it in the text.`,
     `For every message, pick the facial expression that fits its emotional beat:\n${faces}`,
     UNIVERSAL_RULES,
     "The idea being discussed:\n" + ideaContext(idea),
@@ -229,7 +248,7 @@ async function groupTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ch
     // Banter doesn't need deliberation; thinking is billed as output.
     thinking: "off",
   });
-  const lines = applyTurnShape(normalizeBurst(burst?.lines ?? [], undefined, 3), shape);
+  const lines = applyTurnShape(normalizeBurst(burst?.lines ?? [], undefined, 3, lastFacesOf(req.messages)), shape);
   return lines.length ? lines : null;
 }
 
@@ -316,7 +335,7 @@ function soloSystem(p: PersonaDefinition, idea: IdeaSnapshot, castId: string): s
 - ${st.point}
 - At most ONE question in the whole turn, and only a sharp one; sometimes none.
 - Stage directions only as a word or two in asterisks, rarely (*small smile*).`,
-    `For every line, pick the face that fits its beat (vary them):\n${faces}`,
+    `For every line, pick the face that fits its beat. Vary them: use the whole set, and don't wear the face you wore last (in the conversation so far, the word in [brackets] after your name is the face you wore then; never write it in your text):\n${faces}`,
     UNIVERSAL_RULES,
     `Where the universal rules and your character differ on style, follow your character: ${st.voice}.`,
     `${st.contextHeading}\n` + ideaContext(idea),
@@ -331,7 +350,9 @@ export function normalizeSuggestion(
   referTo: string,
   stoppingPoint: boolean,
 ): ConversationSuggestion | undefined {
-  const id = referTo.trim().toLowerCase();
+  const raw = referTo.trim().toLowerCase();
+  // Old names (tech_expert, economic_buyer…) resolve to the persona they were folded into.
+  const id = (raw && getPersona(raw)?.id) || raw;
   const referral = p.referrals?.find((r) => r.personaId === id);
   if (referral && getPersona(referral.personaId)) return { kind: "refer", personaId: referral.personaId, reason: referral.question };
   if (stoppingPoint) return { kind: "pause", reason: "We're starting to circle the same question." };
@@ -362,6 +383,7 @@ async function soloStageTurn(
     (burst?.lines ?? []).map((l) => ({ ...l, speaker: castId })),
     [castId],
     st.maxLines,
+    lastFacesOf(req.messages),
   );
   if (!lines.length) return null;
   const suggestion = req.action === "reply" ? normalizeSuggestion(p, burst?.referTo ?? "", Boolean(burst?.stoppingPoint)) : undefined;

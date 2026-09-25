@@ -20,7 +20,6 @@ import { getPersona } from "@/lib/personas";
 import {
   addUserMission,
   bestScanFinding,
-  continueResearch,
   createSession,
   domainStatus,
   droppablePlan,
@@ -993,7 +992,6 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
           idea={idea}
           session={session}
           onTalk={() => (document.querySelector('[aria-label="Message to the Research Triplets"]') as HTMLTextAreaElement | null)?.focus()}
-          onContinue={() => set(continueResearch)}
         />
       )}
 
@@ -1154,15 +1152,12 @@ function Summary({
   idea,
   session,
   onTalk,
-  onContinue,
 }: {
   idea: Idea;
   session: ResearchSession;
   onTalk: () => void;
-  onContinue: () => void;
 }) {
   const syn = session.synthesis!;
-  const openHole = session.rabbitHoles.find((r) => r.status === "open" || r.status === "later");
   return (
     <section id="summary" aria-label="What the investigation found" className="scroll-mt-20 overflow-hidden rounded-3xl bg-gradient-to-br from-indigo via-indigo-deep to-[#2E2785] p-6 text-paper shadow-lift">
       <p className="text-[11px] font-bold uppercase tracking-wider text-paper/70">Investigation complete</p>
@@ -1184,25 +1179,11 @@ function Summary({
       </p>
       <div className="mt-5 flex flex-wrap gap-2">
         <WrapUpButton session={session} tone="dark" />
+        <Link href={`/idea/${idea.id}/talk/${domainExpert.id}`} className="btn !py-2 bg-paper/25 font-semibold text-paper ring-1 ring-paper/60 hover:bg-paper/35">
+          {domainExpert.emoji} Talk to {domainExpert.callName ?? domainExpert.name}, your SME
+        </Link>
         <button onClick={onTalk} className="btn !py-2 border border-white/30 text-paper hover:bg-white/10">
           💬 Talk to the team
-        </button>
-        {openHole && (
-          <a href="#rabbit-holes" className="btn !py-2 border border-white/30 text-paper hover:bg-white/10">
-            🕳️ Investigate a rabbit hole
-          </a>
-        )}
-        <Link href={`/idea/${idea.id}/talk/end_user`} className="btn !py-2 border border-white/30 text-paper hover:bg-white/10">
-          👤 Talk to a customer
-        </Link>
-        <Link href={`/idea/${idea.id}/talk/${syn.nextBest.personaId === "tech_expert" ? "tech_expert" : "domain_expert"}`} className="btn !py-2 border border-white/30 text-paper hover:bg-white/10">
-          🧑‍🔬 Talk to {syn.nextBest.personaId === "tech_expert" ? "an expert" : "Dr Iyer, your SME"}
-        </Link>
-        <Link href={`/idea/${idea.id}/talk/experiment_designer`} className="btn !py-2 border border-white/30 text-paper hover:bg-white/10">
-          🧪 Run an experiment
-        </Link>
-        <button onClick={onContinue} className="btn !py-2 border border-white/30 text-paper hover:bg-white/10">
-          🔁 Continue researching
         </button>
       </div>
     </section>

@@ -6,7 +6,7 @@
  * talking) — plus spoken-pace timing.
  */
 
-import { CAST_BY_ID, hasFace, isExpression, type Expression } from "./buddies";
+import { CAST_BY_ID, hasFace, isExpression, pickBy, similarFaces, type Expression } from "./buddies";
 import type { ChatMessage } from "./types";
 
 /** How the listener's face responds to the speaker's expression. */
@@ -95,11 +95,44 @@ const REACTIONS: Record<string, Record<string, string>> = {
 
 const RESTING: Record<string, Expression> = { kai: "chill", maya: "dreamy" };
 
-export function reactionFace(listener: string, speakerEmotion: string | undefined): string {
+/**
+ * How a listener reacts to the speaker's face. With a `seed` (the line's id)
+ * the reaction varies between the listed one and its close alternatives, and
+ * stays the same for that line.
+ */
+export function reactionFace(listener: string, speakerEmotion: string | undefined, seed?: string): string {
   const e = speakerEmotion || "grin";
   const reacted = REACTIONS[listener]?.[e] ?? (isExpression(e) ? undefined : REACTIONS[listener]?.grin);
-  if (reacted && hasFace(listener, reacted)) return reacted;
+  if (reacted && hasFace(listener, reacted)) return seed ? pickBy(seed, [reacted, ...similarFaces(listener, reacted).slice(0, 2)]) : reacted;
   return RESTING[listener] ?? CAST_BY_ID[listener]?.moods.usual ?? "grin";
+}
+
+/** Faces for mulling over what you said (the usual one first), per person. */
+const PONDERING: Record<string, string[]> = {
+  kai: ["hmm", "think", "sip"],
+  maya: ["think", "nerd", "study"],
+  remy: ["think", "curious", "calm"],
+  iyer: ["think", "notes", "hmm"],
+  naya: ["think", "sip"],
+  aarini: ["reading", "think", "laptop"],
+  vera: ["think", "tablet", "laptop"],
+};
+
+/** Faces for listening while you type (the usual one first), per person. */
+const LISTENING: Record<string, string[]> = {
+  kai: ["sip", "chill", "sideeye"],
+  maya: ["dreamy", "sip", "chill"],
+  remy: ["listen", "think", "warm"],
+  iyer: ["listen", "notes", "sip"],
+  naya: ["listen", "sip", "content"],
+  aarini: ["listen", "dreamy"],
+  vera: ["sip", "hmm"],
+};
+
+/** One of a person's faces for a moment, varying by `seed` (no seed: the usual one). */
+function momentFace(id: string, table: Record<string, string[]>, usual: string, seed: string): string {
+  const options = (table[id] ?? [usual]).filter((f) => hasFace(id, f));
+  return options.length && seed ? pickBy(`${id}:${seed}`, options) : usual;
 }
 
 export interface CastOnStage {
@@ -145,10 +178,11 @@ export function stageState(
     const moods = CAST_BY_ID[id]?.moods ?? { usual: "grin", pondering: "think", listening: "sip", greeting: "wave" };
     let face: string;
     // mulling over what you said; listening while you type (not waiting to talk)
-    if (opts.awaiting) face = moods.pondering;
-    else if (opts.userTyping) face = moods.listening;
+    // (they vary from one exchange to the next, so nobody sits there with one face)
+    if (opts.awaiting) face = momentFace(id, PONDERING, moods.pondering, lastUserIdx >= 0 ? visible[lastUserIdx].id : "");
+    else if (opts.userTyping) face = momentFace(id, LISTENING, moods.listening, lastLine?.id ?? "");
     else if (lastLine?.speaker === id) face = hasFace(id, lastLine.emotion) ? lastLine.emotion : moods.usual;
-    else if (lastLine) face = reactionFace(id, lastLine.emotion);
+    else if (lastLine) face = reactionFace(id, lastLine.emotion, lastLine.id);
     else face = moods.greeting;
     return { id, face, lines, speaking, thinking: opts.awaiting };
   });

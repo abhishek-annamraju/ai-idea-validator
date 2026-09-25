@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Nex } from "@/components/Companion";
 import { Inline, prefersReducedMotion, parseInline } from "@/components/ChatBits";
 import { CAST_BY_ID, buddySprite, faceNames } from "@/lib/buddies";
+import { nexNotePose } from "@/lib/nex";
 import { speakDuration, stageState, type CastOnStage } from "@/lib/hangout";
 import { token } from "@/lib/palette";
 import type { ChatMessage } from "@/lib/types";
@@ -47,7 +48,7 @@ export function HangoutStage({
     <section aria-label={`${names}, with you at ${place}`} className="relative">
       {/* Nex, off to the side with a notebook */}
       <div className="absolute right-0 top-0 z-20 flex items-center gap-1.5 rounded-full bg-paper/85 py-1 pl-1 pr-3 text-xs text-navy/70 shadow-card backdrop-blur">
-        <Nex size={34} emotion={awaiting ? "think" : "nerd"} float={false} />
+        <Nex size={34} emotion={nexNotePose(newest?.emotion, newest?.id ?? visible[visible.length - 1]?.id ?? "", awaiting)} float={false} />
         <span>
           Nex is taking notes <span aria-hidden>📝</span>
         </span>

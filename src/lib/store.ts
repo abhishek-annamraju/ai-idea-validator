@@ -58,7 +58,7 @@ interface IdeaState {
   addExperiment: (ideaId: string, exp: Omit<Experiment, "id" | "createdAt" | "status"> & { status?: Experiment["status"] }) => void;
   updateExperiment: (ideaId: string, expId: string, patch: Partial<Experiment>) => void;
   setNextAction: (ideaId: string, action: string) => void;
-  setNexNote: (ideaId: string, note: { key: string; text: string }) => void;
+  setNexNote: (ideaId: string, note: { key: string; text: string; emotion?: string }) => void;
   addMessages: (ideaId: string, messages: InvestigationMessage[]) => void;
   markThreadRead: (ideaId: string, threadId: string) => void;
 

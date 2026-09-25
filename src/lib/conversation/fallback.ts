@@ -58,13 +58,13 @@ const PROBES: Record<string, string[]> = {
     "Has someone tried a version of this before? What happened to them is free evidence.",
     "What would count as real evidence here — versus a hopeful anecdote in a nice font?",
   ],
-  tech_expert: [
+  cofounder: [
     "What's the genuinely hard part — the bit that stops this being a weekend hack? 🧩",
     "Where's the data coming from, and who has a very bad day when it's wrong?",
     "Build it, buy it, or duct-tape existing pieces together — which is this, honestly?",
     "What has to work every single day, no drama, for people to trust it?",
   ],
-  business_expert: [
+  investors: [
     "Three numbers. Just three, the ones this lives or dies on. Go. 📈",
     "After it's built, what does it cost you to deliver this one more time?",
     "At what price does a customer feel it's a steal — and at what price does your math actually survive?",
@@ -111,11 +111,11 @@ const TAKES: Record<string, string[]> = {
     "Rule of thumb I live by: a strong opinion without a source is just a vibe with confidence. 🔬",
     "Prior attempts are gold — somebody already paid tuition on this lesson.",
   ],
-  tech_expert: [
+  cofounder: [
     "My gut says the hard part isn't the part you're excited about. It's usually the boring plumbing. 🔧",
     "Most things are buildable. The question is whether they keep working on a random Tuesday at 2am.",
   ],
-  business_expert: [
+  investors: [
     "If the numbers only work at huge scale, they don't really work yet. 📉",
     "Cheap customers who stick around beat expensive ones who churn. Every single time.",
   ],
@@ -543,12 +543,13 @@ function iyerReply(
     return {
       messages: iyer([
         ["calm", "We're going round the same point."],
-        ["point", "More talk won't settle it. A real test, or someone who does this work every day, will."],
+        ["point", "More talk won't settle it. If I were you, I'd go and watch someone who does this work every day. That will."],
       ]),
       suggestion: { kind: "pause", reason: "We're starting to circle the same question." },
     };
   }
   const assumption = idea.openAssumptions[turn % Math.max(1, idea.openAssumptions.length)];
+  // A challenge, and (at least every other turn) a direction: she guides, she doesn't just critique.
   const beats: [IyerFace, string][][] = [
     [
       ["calm", "Let's forget your solution for thirty seconds."],
@@ -556,31 +557,34 @@ function iyerReply(
     ],
     [
       ["explain", "That's how it looks from the outside. Inside, it's a little messier."],
-      ["think", "Walk me through what happens today, step by step. Who touches it first?"],
+      ["idea", "If I were you, I'd spend a morning with the person who does this work today. Watch where they stop, sigh, or open a spreadsheet. That's where the pain lives."],
     ],
     assumption
       ? [
           ["point", `"${assumption}" isn't a minor detail. If that's wrong, the product changes.`],
-          ["doubt", "What have you actually seen that makes you believe it?"],
+          ["explain", "So test that first, before anything gets built: find three people it should be true for, and ask what they did the last time it came up."],
         ]
       : [
           ["point", "That's not a minor implementation detail. That could change the entire product."],
-          ["doubt", "What have you seen that makes you believe it?"],
+          ["explain", "So settle it first, before anything gets built: find three people it should matter to, and ask what they did the last time it came up."],
         ],
     [
       ["wink", "Never underestimate the spreadsheet. It has survived twenty years of digital transformation."],
-      ["skeptic", "What would make someone give up the thing they use today?"],
+      ["explain", "Whatever you build has to fit next to it first, not replace it on day one. Start where the spreadsheet breaks, not where it works."],
     ],
     [
       ["thumbsup", "I'd keep the idea. I'd change the target."],
-      ["notes", "The part that hurts is usually one step earlier than where people point. Where is it here?"],
+      ["notes", "In my experience the part that hurts is one step earlier than where people point. Here's where I'd look: the handover, the moment one person passes the work to the next."],
     ],
   ];
   return { messages: iyer(beats[turn % beats.length]) };
 }
 
 function iyerFarewell(): ChatMessage[] {
-  return iyer([["wink", "Go on. And next time someone says 'automated', ask them which part."]]);
+  return iyer([
+    ["idea", "Here's your homework: talk to two people who do this work every day, and watch them do it. Build for what you see, not what they tell you."],
+    ["wink", "And next time someone says 'automated', ask them which part."],
+  ]);
 }
 
 // ---- Conclusion (Before / After + evidence deltas) ------------------------
@@ -703,7 +707,7 @@ function conclude(persona: PersonaDefinition, idea: IdeaSnapshot, messages: Chat
       ];
       base.dimensionUpdates = [{ dimension: "market_opportunity", state: "unknown", note: "No sources gathered yet." }];
       break;
-    case "tech_expert":
+    case "cofounder":
       base.after = `"${s}" looks buildable in principle, but it hinges on a few technical unknowns worth de-risking early.`;
       base.changes = ["Located the hardest technical part", "Named data and reliability dependencies"];
       base.newUnknowns = ["Can the hardest technical component be built reliably at acceptable cost?"];
@@ -718,7 +722,7 @@ function conclude(persona: PersonaDefinition, idea: IdeaSnapshot, messages: Chat
       ];
       base.dimensionUpdates = [{ dimension: "technical_feasibility", state: "some", note: "Plausible; hardest part still unproven." }];
       break;
-    case "business_expert":
+    case "investors":
       base.after = `The unit economics of "${s}" are sketchable but rest on inputs you're currently assuming, not measuring.`;
       base.changes = ["Outlined the numbers that matter", "Marked each input as known / assumed / unknown"];
       base.newAssumptions = ["Your assumed price and cost-to-deliver hold at small scale."];
@@ -766,8 +770,8 @@ function conclude(persona: PersonaDefinition, idea: IdeaSnapshot, messages: Chat
       base.dimensionUpdates = [{ dimension: "evidence_quality", state: "weak", note: "A test is designed; run it to raise evidence quality." }];
       break;
     case "domain_expert":
-      base.after = `In the ${idea.domain} domain specifically, "${s}" meets constraints a generalist would miss — some are still unknown.`;
-      base.changes = ["Surfaced domain-specific constraints", "Flagged an adoption/regulatory reality to check"];
+      base.after = `Seen from inside ${idea.domain || "the field"}, the real problem behind "${s}" is narrower than the pitch, and there's a clearer place to start.`;
+      base.changes = ["Separated the real problem from the proposed solution", "Named where the pain actually lives in the workflow", "A concrete first step to take"];
       base.newUnknowns = [`What ${idea.domain} rules or gatekeepers must this satisfy? (needs verification)`];
       base.newRisks = [{ statement: `Domain-specific adoption or regulatory friction in ${idea.domain}.`, severity: "medium" }];
       base.dimensionUpdates = [{ dimension: "regulatory_risk", state: "unknown" }];
@@ -782,7 +786,7 @@ function conclude(persona: PersonaDefinition, idea: IdeaSnapshot, messages: Chat
   );
   if (addressable && persona.id !== "skeptic") {
     // We *engaged* with it rather than fully resolving; keep honest — don't mark resolved unless clearly economic/tech.
-    if (persona.id === "tech_expert" || persona.id === "experiment_designer") {
+    if (persona.id === "cofounder" || persona.id === "experiment_designer") {
       base.resolvedUnknowns.push(addressable);
     }
   }

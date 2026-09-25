@@ -11,14 +11,14 @@ import type { DimensionKey, Idea } from "./types";
 const DIMENSION_TO_PERSONA: Record<DimensionKey, string> = {
   problem_severity: "end_user",
   user_need: "end_user",
-  willingness_to_pay: "economic_buyer",
+  willingness_to_pay: "end_user",
   competition: "competitor",
   differentiation: "competitor",
-  technical_feasibility: "tech_expert",
-  economics: "business_expert",
+  technical_feasibility: "cofounder",
+  economics: "investors",
   market_opportunity: "researcher",
-  regulatory_risk: "domain_expert",
-  evidence_quality: "experiment_designer",
+  regulatory_risk: "investors",
+  evidence_quality: "researcher",
 };
 
 export interface Recommendation {
@@ -28,6 +28,15 @@ export interface Recommendation {
   uncertaintyLabel: string;
 }
 
+/** Where the idea is on the journey: friends → Remy → the research team → the SME. */
+export type ResearchState = "none" | "active" | "done";
+
+export function researchState(idea: Idea): ResearchState {
+  const latest = idea.research?.[idea.research.length - 1];
+  if (!latest) return "none";
+  return latest.status === "complete" || latest.concluded ? "done" : "active";
+}
+
 export function recommendNext(idea: Idea): Recommendation {
   const available = personasForMode(idea.mode);
   const { dimension, label } = biggestUncertainty(idea);
@@ -35,50 +44,44 @@ export function recommendNext(idea: Idea): Recommendation {
   const visited = new Set(idea.personasVisited.map(canonicalPersonaId));
   const wantedId = DIMENSION_TO_PERSONA[dimension];
 
-  // Prefer the dimension-matched persona if available & (ideally) unvisited.
-  const pool = available.length ? available : PERSONAS;
+  const pool = available.length ? available : PERSONAS.filter((p) => !p.hidden);
   const byId = (id: string) => pool.find((p) => p.id === id);
 
-  // First conversation always starts warm: hang out with your close buddies.
-  const noConversationsYet = idea.conversations.filter((c) => c.endedAt).length === 0;
-  const friend = byId("buddies");
-  let primary =
-    (noConversationsYet && friend) ||
-    byId(wantedId) ||
-    pool.find((p) => p.focusDimensions.includes(dimension)) ||
-    pool[0];
-
-  // After the gut check from your friends (or when the evidence pulls both ways),
-  // a broad, experienced perspective helps before the specialists: Remy.
-  const mentor = byId("mentor");
+  // The journey first: your close buddies, then Remy, then the research team, then the SME.
   const ended = idea.conversations.filter((c) => c.endedAt).length;
-  const openAssumptions = idea.assumptions.filter((a) => !a.tested).length;
-  const wantsPerspective =
-    mentor &&
-    !visited.has(mentor.id) &&
-    !noConversationsYet &&
-    (ended === 1 || idea.dimensions[dimension].state === "contradictory" || openAssumptions >= 5);
-  if (wantsPerspective) primary = mentor;
+  const research = researchState(idea);
+  // (Research already under way or done takes you straight back to it / on to the SME.)
+  const journey: { persona?: PersonaDefinition; when: boolean; reason: () => string }[] = [
+    { persona: byId("buddies"), when: ended === 0 && research === "none", reason: () => reasonFor(idea, dimension, label) },
+    {
+      persona: byId("researcher"),
+      when: research === "active",
+      reason: () => "The triplets are at work on this. Step back into their room: see what they've found and ask them anything. 🔬",
+    },
+    {
+      persona: byId("domain_expert"),
+      when: research === "done" && !visited.has("domain_expert"),
+      reason: () => "The research team has reported. Dr Iyer has lived this problem: she'll tell you what the research can't see from outside. 🧭",
+    },
+    { persona: byId("mentor"), when: !visited.has("mentor"), reason: () => mentorReason(idea, dimension, label) },
+    {
+      persona: byId("researcher"),
+      when: research === "none",
+      reason: () => "Time for evidence. Naya, Aarini and Vera will go and find out what the world actually says about this. 🔬",
+    },
+  ];
+  const step = journey.find((j) => j.persona && j.when);
 
-  // After the research team has reported: someone who has lived this problem.
-  const sme = byId("domain_expert");
-  const researched = (idea.research ?? []).some((r) => r.concluded);
-  const wantsSme = Boolean(sme && researched && !visited.has(sme.id) && !wantsPerspective);
-  if (wantsSme) primary = sme!;
+  let primary: PersonaDefinition =
+    step?.persona ?? byId(wantedId) ?? pool.find((p) => p.focusDimensions.includes(dimension)) ?? pool[0];
 
-  // If already visited and there's an unvisited good option, nudge onward.
-  if (visited.has(primary.id)) {
-    const fresh = pool.find(
-      (p) => !visited.has(p.id) && p.focusDimensions.includes(dimension),
-    );
+  // Past the journey: if the pick was already visited, nudge on to someone new on the same question.
+  if (!step && visited.has(primary.id)) {
+    const fresh = pool.find((p) => !visited.has(p.id) && p.focusDimensions.includes(dimension));
     if (fresh) primary = fresh;
   }
 
-  const reason = wantsPerspective
-    ? mentorReason(idea, dimension, label)
-    : wantsSme
-      ? "The research team has reported. Dr Iyer has lived this problem: she'll tell you what the research can't see from outside. 🧭"
-      : reasonFor(idea, dimension, label);
+  const reason = step ? step.reason() : reasonFor(idea, dimension, label);
 
   const alternates = pool
     .filter((p) => p.id !== primary.id)

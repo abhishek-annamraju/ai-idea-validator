@@ -68,7 +68,7 @@ export async function nexSuggest(req: {
   reason: string;
   conversations: number;
   lastAfter?: string;
-}): Promise<{ text: string; live: boolean }> {
+}): Promise<{ text: string; emotion?: string; live: boolean }> {
   const res = await fetch("/api/nex", {
     method: "POST",
     headers: { "content-type": "application/json", ...usageHeaders() },

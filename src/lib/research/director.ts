@@ -789,7 +789,7 @@ export function nextBestInvestigation(s: ResearchSession): ResearchSynthesis["ne
   const onDemand = s.findings.find((f) => f.polarity === "contradictory" && (f.dimension === "user_need" || f.dimension === "problem_severity" || f.dimension === "willingness_to_pay"));
   if (onDemand) return { label: "Talk to a customer", personaId: "end_user", reason: "The evidence on whether people want this pulls both ways. Only the people themselves can settle it." };
   const tech = s.findings.find((f) => f.researcherId === "technology" && (f.kind === "dependency" || f.kind === "risk"));
-  if (tech) return { label: "Talk to an expert", personaId: "tech_expert", reason: `Vera found something that needs a builder's eye: ${tech.statement}` };
+  if (tech) return { label: "Talk to your potential cofounder", personaId: "cofounder", reason: `Vera found something that needs a builder's eye: ${tech.statement}` };
   if (!s.webResearch) return { label: "Run an experiment", personaId: "experiment_designer", reason: "Without live research the biggest questions are still open. The cheapest real test beats more guessing." };
   return { label: "Talk to a customer", personaId: "end_user", reason: "The research points at who to talk to. Hearing it from them is the next level of evidence." };
 }

@@ -7,7 +7,7 @@ import { PLAN_QUESTION, type DraftLine, type TeamAnswer } from "./fallback";
 import { layerFor, SEARCH_PLAYBOOK, searchBudget, type SearchLayer } from "./playbook";
 import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, TRIPLET_DYNAMIC, isResearcherId, type ResearcherId, type SignalKey } from "./team";
 import { lineIsGrounded, quoteSupported, unsupportedNumbers } from "./grounding";
-import { CAST_BY_ID, hasFace, inferFace } from "../buddies";
+import { CAST_BY_ID, hasFace, inferFace, varyFace } from "../buddies";
 import type { ResearchContext, ResearchMission } from "./types";
 import { DIMENSIONS, STRUCTURE_FIELDS, type AssumptionVerdict, type DimensionKey, type InvestigationResult, type StructureUpdate } from "../types";
 import { describeSearchError, researchEnabled, webSearchTool } from "./webSearch";
@@ -34,7 +34,7 @@ const TEAM = RESEARCH_TEAM.map(
   Strength: ${r.strength} Looks for: ${r.looksFor} Research style: ${r.researchStyle}
   Signature trait: ${r.signatureTrait} Challenges: ${r.challenges}
   Sounds like (tone only, never recite): ${Object.values(r.reactions).map((x) => `"${x}"`).join(" · ")}
-  Faces: ${Object.keys(CAST_BY_ID[r.castId]?.faces ?? {}).join(", ")}`,
+  Faces (name: when it fits): ${Object.entries(CAST_BY_ID[r.castId]?.faces ?? {}).map(([f, when]) => `${f} (${when})`).join("; ")}`,
 ).join("\n");
 
 const TEAM_SYSTEM = `You write for the Research Triplets — Naya, Aarini and Vera — the three-person investigative research team the user has hired to investigate their idea. The user is visiting them in their office.
@@ -52,7 +52,7 @@ ABSOLUTELY NO HALLUCINATION (non-negotiable):
 - When evidence conflicts, show the conflict. Don't manufacture certainty. Saying "we don't know yet" is always better than guessing.
 - Never decide for the user; never give a verdict on the idea.
 - Talk to the user as "you". Warm, curious, precise; short spoken sentences; no corporate tone.
-- For every line, pick a face from THAT speaker's own face list.`;
+- For every line, pick a face from THAT speaker's own face list that fits the line's beat. Vary them: use each person's whole set, and don't give someone the face she just wore.`;
 
 const Line = z.object({
   speaker: z.string().describe('"problem" (Naya), "business" (Aarini) or "technology" (Vera)'),
@@ -75,6 +75,12 @@ function cleanLines(lines: { speaker: string; emotion?: string; text: string }[]
       const face = (l.emotion ?? "").trim().toLowerCase();
       return { speaker, text: l.text, emotion: hasFace(castId, face) ? face : inferFace(castId, l.text) };
     })
+    .reduce<DraftLine[]>((out, l) => {
+      // Not the face she wore on her previous line.
+      const before = [...out].reverse().find((x) => x.speaker === l.speaker);
+      const emotion = before?.emotion === l.emotion ? varyFace(RESEARCHER_BY_ID[l.speaker].castId, l.emotion, [l.emotion]) : l.emotion;
+      return [...out, { ...l, emotion }];
+    }, [])
     .slice(0, 10);
 }
 

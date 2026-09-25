@@ -336,7 +336,7 @@ export interface Idea {
   personasVisited: string[];
   nextAction?: string;
   /** Nex's latest nudge, cached for the situation (key) it was written for. */
-  nexNote?: { key: string; text: string };
+  nexNote?: { key: string; text: string; emotion?: string };
   /** Texts from the people in your investigation, shown on the Observatory phone. */
   messages?: InvestigationMessage[];
   /** Engagements of the research team, oldest first (the last is the current one). */

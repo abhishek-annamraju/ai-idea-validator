@@ -84,10 +84,12 @@ export function CompanionSay({ lines }: { lines: string[] }) {
   );
 }
 
+const LOADING_POSES: NexEmotion[] = ["think", "search", "nerd"];
+
 /** A small inline Nex loader with a rotating status line. Used wherever we wait. */
 export function NexLoader({
   size = 44,
-  emotion = "think",
+  emotion,
   lines = ["Nex is thinking…"],
 }: {
   size?: number;
@@ -102,7 +104,7 @@ export function NexLoader({
   }, [lines.length]);
   return (
     <div className="flex items-center gap-3">
-      <Nex size={size} emotion={emotion} />
+      <Nex size={size} emotion={emotion ?? LOADING_POSES[i % LOADING_POSES.length]} />
       <span key={i} className="animate-risein text-sm text-navy/70">
         {lines[i]}
       </span>

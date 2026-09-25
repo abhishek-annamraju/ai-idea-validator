@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { canonicalPersonaId, personasForMode, type PersonaDefinition } from "@/lib/personas";
 import { CAST_BY_ID, buddySprite } from "@/lib/buddies";
-import { recommendNext } from "@/lib/recommend";
+import { recommendNext, researchState, type ResearchState } from "@/lib/recommend";
+import { biggestUncertainty } from "@/lib/evidenceEngine";
+import { isNexEmotion, nexPoseFor } from "@/lib/nex";
 import { useIdeaStore } from "@/lib/store";
 import { nexSuggest } from "@/lib/client";
 import { callName } from "@/lib/personas";
@@ -28,8 +30,13 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
   // Nex's nudge is written by Claude and cached for this exact situation.
   const setNexNote = useIdeaStore((s) => s.setNexNote);
   const ended = idea.conversations.filter((c) => c.endedAt);
-  const noteKey = `${rec.primary.id}|${ended.length}|${rec.uncertaintyLabel}`;
+  const research = researchState(idea);
+  const noteKey = `${rec.primary.id}|${ended.length}|${rec.uncertaintyLabel}|${research}`;
   const cached = idea.nexNote?.key === noteKey ? idea.nexNote.text : null;
+  // Nex's face fits the moment (Claude picks one with the nudge; otherwise, from where the idea is).
+  const pose =
+    (idea.nexNote?.key === noteKey && isNexEmotion(idea.nexNote.emotion) ? idea.nexNote.emotion : null) ??
+    nexPoseFor({ ended: ended.length, research, next: rec.primary.id, state: idea.dimensions[biggestUncertainty(idea).dimension].state });
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (cached) return;
@@ -45,7 +52,7 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
       lastAfter: ended[ended.length - 1]?.result?.after,
     })
       .then((r) => {
-        if (!cancelled && r.text) setNexNote(idea.id, { key: noteKey, text: r.text });
+        if (!cancelled && r.text) setNexNote(idea.id, { key: noteKey, text: r.text, emotion: r.emotion });
       })
       .catch(() => !cancelled && setFailed(true));
     return () => {
@@ -64,7 +71,7 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
       {/* Nex's recommendation */}
       <div className="card overflow-hidden">
         <div className="flex items-start gap-3 border-b border-stone/70 bg-warmbg/60 p-5">
-          <Nex size={56} emotion={nexText ? "idea" : "think"} />
+          <Nex size={56} emotion={nexText ? pose : "think"} />
           <div className="min-w-0 flex-1" aria-live="polite">
             <p className="label-eyebrow">Nex suggests</p>
             {nexText ? (
@@ -80,7 +87,7 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
           </div>
         </div>
         <div className="p-5">
-          <PersonaRow persona={rec.primary} ideaId={idea.id} recommended visited={visited.has(rec.primary.id)} />
+          <PersonaRow persona={rec.primary} ideaId={idea.id} recommended visited={visited.has(rec.primary.id)} research={research} />
         </div>
       </div>
 
@@ -101,8 +108,9 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
           <div id="other-perspectives" className="mt-3 animate-risein">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
               {shown.map((p) => (
-                <PersonaRow key={p.id} persona={p} ideaId={idea.id} visited={visited.has(p.id)} />
+                <PersonaRow key={p.id} persona={p} ideaId={idea.id} visited={visited.has(p.id)} research={research} />
               ))}
+              {(showAll || others.length <= curated.length) && <CreateYourOwnRow />}
             </div>
             {others.length > curated.length && (
               <button onClick={() => setShowAll((v) => !v)} className="btn-quiet mt-3 w-full justify-center">
@@ -123,13 +131,19 @@ function PersonaRow({
   ideaId,
   recommended,
   visited,
+  research = "none",
 }: {
   persona: PersonaDefinition;
   ideaId: string;
   recommended?: boolean;
   visited?: boolean;
+  research?: ResearchState;
 }) {
   const t = token(persona.token);
+  // The research team's room: step back in while they work; their investigation once it's done.
+  const room = persona.id === "researcher" && research !== "none";
+  const role = room ? (research === "active" ? "At work on your idea right now. Step back into their room." : "Their investigation is in: findings, sources and what's still open.") : persona.role;
+  const cta = room ? (research === "active" ? "Step back in →" : "See the investigation →") : recommended ? "Let's go →" : "Enter →";
   return (
     <Link
       href={`/idea/${ideaId}/talk/${persona.id}`}
@@ -168,15 +182,33 @@ function PersonaRow({
           )}
           {visited && <span className="chip bg-stone text-navy/60">visited</span>}
         </div>
-        <p className="line-clamp-2 text-sm text-navy/65">{persona.role}</p>
+        <p className="line-clamp-2 text-sm text-navy/65">{role}</p>
       </div>
       <span
         className="shrink-0 text-sm font-medium opacity-0 transition-opacity group-hover:opacity-100"
         style={{ color: t.ink }}
         aria-hidden
       >
-        {recommended ? "Let's go →" : "Enter →"}
+        {cta}
       </span>
     </Link>
+  );
+}
+
+/** Last in the list: your own investigator (coming soon). */
+function CreateYourOwnRow() {
+  return (
+    <div aria-disabled className="flex items-center gap-3 rounded-2xl border border-dashed border-stone bg-paper/60 p-4 opacity-80">
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-stone/60 text-xl" aria-hidden>
+        ✨
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <p className="font-medium leading-tight text-ink">Create your own Investigator</p>
+          <span className="chip bg-stone text-navy/60">coming soon</span>
+        </div>
+        <p className="line-clamp-2 text-sm text-navy/65">Describe who you need to hear from, and they&apos;ll join the investigation with everything learned so far.</p>
+      </div>
+    </div>
   );
 }

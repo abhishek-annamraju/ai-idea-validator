@@ -130,8 +130,8 @@ describe("Remy, the mentor", () => {
       "I really wonder if they'd pay for it",
       "Anyway, the owners are my friends",
     ]);
-    expect(turns[0].suggestion).toEqual(expect.objectContaining({ kind: "refer", personaId: "economic_buyer" }));
-    expect(turns[1].suggestion?.personaId).not.toBe("economic_buyer"); // doesn't nag
+    expect(turns[0].suggestion).toEqual(expect.objectContaining({ kind: "refer", personaId: "end_user" }));
+    expect(turns[1].suggestion?.personaId).not.toBe("end_user"); // doesn't nag
     expect(turns[2].messages?.length).toBeGreaterThan(0); // you can keep talking
   });
 
@@ -165,7 +165,8 @@ describe("Remy, live model output is held to his faces and referrals", () => {
 
   it("only refers to people he can refer to", () => {
     const remy = getPersona("mentor")!;
-    expect(normalizeSuggestion(remy, "tech_expert", false)).toEqual(expect.objectContaining({ kind: "refer", personaId: "tech_expert" }));
+    expect(normalizeSuggestion(remy, "tech_expert", false)).toEqual(expect.objectContaining({ kind: "refer", personaId: "cofounder" }));
+    expect(normalizeSuggestion(remy, "cofounder", false)?.personaId).toBe("cofounder");
     expect(normalizeSuggestion(remy, "made_up_guru", false)).toBeUndefined();
     expect(normalizeSuggestion(remy, "", true)?.kind).toBe("pause");
     expect(normalizeSuggestion(remy, "", false)).toBeUndefined();

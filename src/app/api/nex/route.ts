@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { claudeAvailable, completeText } from "@/lib/ai/claude";
+import { z } from "zod/v4";
+import { claudeAvailable, completeJSON } from "@/lib/ai/claude";
+import { NEX_EMOTIONS, isNexEmotion } from "@/lib/nex";
 import { sanitizeForExternal } from "@/lib/pii";
 import { withUsage } from "@/lib/usage/context";
 
@@ -27,7 +29,12 @@ const SYSTEM = `You are Nex — the curious, playful investigator mascot of an a
 
 Write ONE short nudge — at most 2 sentences and under 40 words — suggesting who they should talk to next and why, grounded in the biggest open uncertainty and what has happened so far. Warm, witty, a little cheeky, with one fitting emoji.
 
-Rules: never claim anything is proven; never invent facts, numbers or companies; never tell them to build or not build. Output only the nudge itself — no quotes, no preamble.`;
+Rules: never claim anything is proven; never invent facts, numbers or companies; never tell them to build or not build. The nudge goes in "text" (no quotes, no preamble). Also pick the pose you'd make saying it, in "pose" — one of: ${NEX_EMOTIONS.join(", ")}. Match the moment (happy for a fresh start, curious "search" or "confused" about a big unknown, "nerd" for research, "star" or "confident" when something's been learned, "wink" for a cheeky nudge, "surprised" when evidence pulls both ways, "calm" for slowing down); don't default to "idea".`;
+
+const NexNudge = z.object({
+  text: z.string(),
+  pose: z.string().describe("one of Nex's poses"),
+});
 
 async function handle(req: NextRequest) {
   let body: NexRequest;
@@ -54,14 +61,16 @@ async function handle(req: NextRequest) {
     .filter(Boolean)
     .join("\n");
 
-  const text = await completeText({
+  const out = await completeJSON({
     system: SYSTEM,
     messages: [{ role: "user", content: context }],
+    schema: NexNudge,
     maxTokens: 800,
     effort: "low",
   });
-  const clean = text?.trim().replace(/^["“]|["”]$/g, "");
-  return NextResponse.json(clean ? { text: clean, live: true } : { text: fallback, live: false });
+  const clean = out?.text?.trim().replace(/^["“]|["”]$/g, "");
+  const emotion = isNexEmotion(out?.pose?.trim().toLowerCase()) ? out!.pose.trim().toLowerCase() : undefined;
+  return NextResponse.json(clean ? { text: clean, emotion, live: true } : { text: fallback, live: false });
 }
 
 /** Every model call made while handling this request is counted against it (see /admin). */

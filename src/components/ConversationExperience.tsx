@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BackLink } from "@/components/atoms";
 import { Nex } from "@/components/Companion";
+import { nexNotePose } from "@/lib/nex";
 import { BeforeAfter } from "@/components/BeforeAfter";
 import { useIdeaStore } from "@/lib/store";
 import { useVoiceInput } from "@/lib/useVoiceInput";
@@ -680,7 +681,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
           }`}
         >
           <div className={`mb-3 flex items-center gap-2 text-xs ${dark ? "text-paper/60" : "text-navy/60"}`}>
-            <Nex size={28} emotion="nerd" float={false} />
+            <Nex size={28} emotion={nexNotePose(visible[visible.length - 1]?.emotion, visible[visible.length - 1]?.id ?? "", awaiting)} float={false} />
             <span>Nex is in the corner, quietly taking notes 📝</span>
           </div>
           {noticeBox}
