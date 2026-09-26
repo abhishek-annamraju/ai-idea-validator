@@ -22,6 +22,7 @@ import { runFallback } from "./conversation/fallback";
 import { runLive } from "./conversation/live";
 import { caseHighlights, normalizeNotes, quietNudge, trimSpeakers, withTableNotes } from "./conversation/table";
 import { recommendNext } from "./recommend";
+import { resumableConversation } from "./conversation/resume";
 import { createSession, markConcluded } from "./research/director";
 import { makeEmptyDimensions, type ChatMessage, type ConversationRecord, type Idea, type TableNote } from "./types";
 import type { ConverseRequest, IdeaSnapshot } from "./conversation/contract";
@@ -398,5 +399,28 @@ describe("the journey", () => {
     const rec = recommendNext(done);
     expect(rec.primary.id).toBe("investors");
     expect(rec.reason).toMatch(/Beach House/);
+  });
+});
+
+describe("walking back in", () => {
+  const conv = (personaId: string, messages: ChatMessage[], extra: Partial<ConversationRecord> = {}): ConversationRecord => ({ id: `c-${personaId}`, personaId, startedAt: 1, messages, ...extra });
+  const line = (content: string, speaker?: string): ChatMessage => ({ id: `m${++n}`, role: "persona", content, speaker, createdAt: n });
+
+  it("doesn't resume a conversation from before the team sat at the table (lines with no speaker)", () => {
+    const legacy = conv("investors", [line("Take us through it like it's a first meeting."), line("Who pays?"), line("Counsel: what about liability?")]);
+    expect(resumableConversation({ conversations: [legacy] }, getPersona("investors")!)).toBeUndefined();
+  });
+
+  it("resumes a real table conversation", () => {
+    const table = conv("investors", [line("There you are!", "arjun"), user("hi"), line("Who pays?", "leela")]);
+    expect(resumableConversation({ conversations: [table] }, getPersona("investors")!)?.id).toBe("c-investors");
+  });
+
+  it("leaves buddies and chat personas as they were", () => {
+    const buddies = conv("buddies", [line("Hey!", "kai"), line("Hi!", "maya")]);
+    expect(resumableConversation({ conversations: [buddies] }, getPersona("buddies")!)).toBeTruthy();
+    const chat = conv("cofounder", [line("Pitch me.")]);
+    expect(resumableConversation({ conversations: [chat] }, getPersona("cofounder")!)).toBeTruthy();
+    expect(resumableConversation({ conversations: [conv("buddies", [line("x", "kai")], { endedAt: 2 })] }, getPersona("buddies")!)).toBeUndefined();
   });
 });

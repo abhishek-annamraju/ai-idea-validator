@@ -18,6 +18,7 @@ import { SceneBackdrop } from "@/components/SceneBackdrop";
 import { ObservatoryPhone } from "@/components/ObservatoryPhone";
 import { CAST_BY_ID } from "@/lib/buddies";
 import { TableNotes } from "@/components/TableNotes";
+import { resumableConversation } from "@/lib/conversation/resume";
 import { FIRST_LINE_PAUSE, beatAfter, speakDuration } from "@/lib/hangout";
 import { token } from "@/lib/palette";
 import { uid, now } from "@/lib/id";
@@ -42,8 +43,7 @@ function typingDelay(text: string): number {
 
 /** An unfinished conversation with this persona (or one of its old aliases), if any. */
 function findOpenConversation(idea: Idea, persona: PersonaDefinition) {
-  const ids = [persona.id, ...(persona.aliases ?? [])];
-  return idea.conversations.find((c) => ids.includes(c.personaId) && !c.endedAt && c.messages.length > 0);
+  return resumableConversation(idea, persona);
 }
 
 export function ConversationExperience({ idea, persona }: { idea: Idea; persona: PersonaDefinition }) {
