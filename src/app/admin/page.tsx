@@ -167,13 +167,16 @@ function Table({
 }) {
   return (
     <section className="card overflow-hidden">
-      <h2 className="border-b border-stone/70 px-4 py-3 font-display text-lg font-semibold text-ink">{title}</h2>
+      <h2 className="flex items-baseline justify-between gap-3 border-b border-stone/70 px-4 py-3 font-display text-lg font-semibold text-ink">
+        {title}
+        {rows.length > 0 && <span className="font-sans text-xs font-normal text-navy/50">{rows.length} {rows.length === 1 ? "row" : "rows"}</span>}
+      </h2>
       {rows.length === 0 ? (
         <p className="px-4 py-4 text-sm text-navy/55">Nothing yet.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="scroll-slim max-h-[26rem] overflow-auto overscroll-contain">
           <table className={`w-full ${hideModels ? "min-w-[640px]" : "min-w-[800px]"} text-sm`}>
-            <thead className="bg-warmbg/60 text-left text-[11px] uppercase tracking-wider text-navy/55">
+            <thead className="sticky top-0 z-10 bg-[#F4F0E8] text-left text-[11px] uppercase tracking-wider text-navy/55 shadow-[0_1px_0_rgba(0,0,0,0.06)]">
               <tr>
                 <th className="px-4 py-2 font-semibold">Name</th>
                 {!hideModels && <th className="px-3 py-2 font-semibold">Models</th>}
@@ -221,9 +224,9 @@ function Recent({ rows }: { rows: UsageReport["recent"] }) {
   return (
     <section className="card overflow-hidden">
       <h2 className="border-b border-stone/70 px-4 py-3 font-display text-lg font-semibold text-ink">Most recent calls</h2>
-      <div className="overflow-x-auto">
+      <div className="scroll-slim max-h-[26rem] overflow-auto overscroll-contain">
         <table className="w-full min-w-[760px] text-sm">
-          <thead className="bg-warmbg/60 text-left text-[11px] uppercase tracking-wider text-navy/55">
+          <thead className="sticky top-0 z-10 bg-[#F4F0E8] text-left text-[11px] uppercase tracking-wider text-navy/55 shadow-[0_1px_0_rgba(0,0,0,0.06)]">
             <tr>
               <th className="px-4 py-2 font-semibold">When</th>
               <th className="px-3 py-2 font-semibold">User</th>
