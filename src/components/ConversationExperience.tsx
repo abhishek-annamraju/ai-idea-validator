@@ -1,5 +1,7 @@
 "use client";
 
+import { AttachButton, AttachmentChips, DocChips, readingNote } from "@/components/Attach";
+import { useDocAttach } from "@/lib/useDocAttach";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BackLink } from "@/components/atoms";
@@ -80,6 +82,8 @@ function Conversation({ idea, persona }: { idea: Idea; persona: PersonaDefinitio
   }, [arrived, idea.id, persona.id, markThreadRead]);
   const [notices, setNotices] = useState<string[]>([]);
   const [input, setInput] = useState("");
+  // Documents shared with the next message (3 at most): they go onto the idea, so every chat has them.
+  const docs = useDocAttach({ ideaId: idea.id, via: persona.id, perMessage: true, ideaText: `${idea.structure.headline}. ${idea.structure.problem}` });
   // "Investigate →" from the Structured tab: the question is waiting in your box, ready to send.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("q")?.trim();
@@ -253,13 +257,17 @@ function Conversation({ idea, persona }: { idea: Idea; persona: PersonaDefinitio
   }
 
   async function send(said?: string) {
-    const text = (said ?? input).trim();
-    if (!text || awaiting) return;
+    const typed = (said ?? input).trim();
+    // Nothing goes out until every attached document has been read.
+    if (awaiting || docs.reading) return;
+    const attachments = docs.take();
+    const text = typed || (attachments.length ? `I've shared ${attachments.length === 1 ? "a document" : "some documents"}: have a look.` : "");
+    if (!text) return;
     speech.cancel();
     setSuggestion(null);
     // Cutting in mid-reply is fine: finish showing what was already said, then you speak.
     const history = [...messages];
-    const userMsg: ChatMessage = { id: uid("m"), role: "user", content: text, createdAt: now() };
+    const userMsg: ChatMessage = { id: uid("m"), role: "user", content: text, ...(attachments.length ? { attachments } : {}), createdAt: now() };
     setShown(history.length + 1);
     beat.current = { at: 0, wait: 0 };
     commit([userMsg]);
@@ -414,9 +422,20 @@ function Conversation({ idea, persona }: { idea: Idea; persona: PersonaDefinitio
         }`}
         aria-label={`Message to ${persona.name}`}
       />
+      {docs.pending.length > 0 && (
+        <div className="px-2 pb-1">
+          <DocChips docs={docs.pending} onRemove={docs.remove} dark={dark} />
+        </div>
+      )}
+      {(docs.error || docs.reading) && (
+        <p role={docs.error ? "alert" : undefined} className={`px-2 pb-1 text-xs ${docs.error ? "text-coral" : dark ? "text-paper/60" : "text-navy/55"}`}>
+          {docs.error ?? `${readingNote(docs.pending)} Sending once they're read.`}
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <div className="flex items-center gap-2">
           <VoiceButton voice={speech} compact dark={dark} stopLabel={group ? "done, say it" : "done, send"} disabled={leaving !== "no"} />
+          <AttachButton onPick={docs.pick} compact dark={dark} disabled={leaving !== "no" || docs.full || docs.pending.length >= 3} />
           {farewell && canWrapUp && leaving === "no" && (
             <button
               onClick={() => void sayGoodbye()}
@@ -435,8 +454,8 @@ function Conversation({ idea, persona }: { idea: Idea; persona: PersonaDefinitio
             <span className="hidden sm:inline">Wrap up &amp; see what changed</span>
           </button>
         </div>
-        <button onClick={() => void send()} disabled={!input.trim() || awaiting || leaving !== "no"} className="btn-primary !py-2">
-          {group ? "Say it" : "Send"}
+        <button onClick={() => void send()} disabled={(!input.trim() && !docs.pending.length) || awaiting || docs.reading || leaving !== "no"} className="btn-primary !py-2">
+          {docs.reading ? "Reading…" : group ? "Say it" : "Send"}
         </button>
       </div>
       <VoiceNote voice={speech} dark={dark} />
@@ -1011,6 +1030,7 @@ function MessageBubble({
       <div className="flex animate-risein justify-end">
         <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-indigo px-4 py-2.5 text-paper">
           {message.content}
+          <AttachmentChips attachments={message.attachments} dark />
         </div>
       </div>
     );

@@ -1,5 +1,8 @@
 "use client";
 
+import { AttachButton, DocChips, readingNote } from "@/components/Attach";
+import { useDocAttach } from "@/lib/useDocAttach";
+import type { Attachment } from "@/lib/docs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BackLink } from "@/components/atoms";
@@ -72,6 +75,8 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
   });
   const [inputs, setInputs] = useState<Record<CustomerId, string>>({ mira: "", asha: "", rohan: "" });
   const [allText, setAllText] = useState("");
+  // Documents go with your next question (to one call, or all three); they're on the idea for everyone.
+  const docs = useDocAttach({ ideaId: idea.id, via: persona.id, perMessage: true, ideaText: `${idea.structure.headline}. ${idea.structure.problem}` });
   // "Investigate →" from the Structured tab: the question is ready to put to all three.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("q")?.trim();
@@ -155,17 +160,21 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function say(id: CustomerId, text: string) {
-    commit([{ id: uid("m"), role: "user", content: text, thread: id, createdAt: now() }]);
+  function say(id: CustomerId, text: string, attachments: Attachment[] = []) {
+    commit([{ id: uid("m"), role: "user", content: text, thread: id, ...(attachments.length ? { attachments } : {}), createdAt: now() }]);
     return request(id, "reply");
   }
+  const shared = (typed: string, attachments: Attachment[]) =>
+    typed || (attachments.length ? `I've shared ${attachments.length === 1 ? "a document" : "some documents"}: have a look.` : "");
 
   function send(id: CustomerId) {
-    const text = inputs[id].trim();
-    if (!text || state[id] !== "idle" || leaving !== "no") return;
+    if (state[id] !== "idle" || leaving !== "no" || docs.reading) return;
+    if (!inputs[id].trim() && !docs.pending.length) return;
+    const attachments = docs.take();
+    const text = shared(inputs[id].trim(), attachments);
     speech.cancel();
     setInputs((p) => ({ ...p, [id]: "" }));
-    void say(id, text);
+    void say(id, text, attachments);
   }
 
   // Speak, to whoever's call is in front: written down first (gpt-transcribe when configured),
@@ -190,12 +199,13 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
 
   /** The same question, asked three times in three private calls. */
   function askAll() {
-    const text = allText.trim();
-    if (!text || leaving !== "no") return;
+    if ((!allText.trim() && !docs.pending.length) || leaving !== "no" || docs.reading) return;
     const ready = CUSTOMER_IDS.filter((id) => state[id] === "idle");
     if (!ready.length) return;
+    const attachments = docs.take();
+    const text = shared(allText.trim(), attachments);
     setAllText("");
-    void Promise.all(ready.map((id) => say(id, text)));
+    void Promise.all(ready.map((id) => say(id, text, attachments)));
   }
 
   const talked = (id: CustomerId) => messages.some((m) => m.thread === id && m.role === "user");
@@ -373,10 +383,21 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
                 placeholder="e.g. What do you use for this today?"
                 className="min-w-0 flex-1 resize-none rounded-xl bg-white/5 p-2.5 text-paper outline-none placeholder:text-paper/35 focus:ring-2 focus:ring-indigo"
               />
-              <button onClick={askAll} disabled={!allText.trim() || CUSTOMER_IDS.every((id) => state[id] !== "idle")} className="btn-primary !py-2">
-                Ask each privately
-              </button>
+              <div className="flex items-center gap-2">
+                <AttachButton onPick={docs.pick} compact dark disabled={leaving !== "no" || docs.full || docs.pending.length >= 3} />
+                <button onClick={askAll} disabled={(!allText.trim() && !docs.pending.length) || docs.reading || CUSTOMER_IDS.every((id) => state[id] !== "idle")} className="btn-primary flex-1 !py-2">
+                  {docs.reading ? "Reading…" : "Ask each privately"}
+                </button>
+              </div>
             </div>
+            {(docs.pending.length > 0 || docs.error) && (
+              <div className="mt-2 space-y-1">
+                <DocChips docs={docs.pending} onRemove={docs.remove} dark />
+                <p role={docs.error ? "alert" : undefined} className={`text-xs ${docs.error ? "text-coral" : "text-paper/50"}`}>
+                  {docs.error ?? (docs.reading ? `${readingNote(docs.pending)} They'll go with your next question.` : "They'll go with your next question, to one call or all three.")}
+                </p>
+              </div>
+            )}
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
               {farewell && (
                 <button onClick={() => void endCalls()} disabled={!anyTalked || anyBusy} className="btn !py-2 border border-coral/50 bg-coral/20 text-paper hover:bg-coral/30">
@@ -620,7 +641,7 @@ function CallCard({
           <div className="mx-auto mt-auto flex w-full max-w-3xl flex-col items-center gap-2 pb-3">
             {lastUser && focused && (
               <div className="flex w-full justify-end">
-                <YouBubble text={lastUser.content} dim={exchange.length > 0} />
+                <YouBubble text={lastUser.content} dim={exchange.length > 0} attachments={lastUser.attachments} />
               </div>
             )}
             {note && <p className="rounded-xl bg-paper/85 px-3 py-1.5 text-xs text-navy/70">{note.content}</p>}

@@ -21,6 +21,8 @@ export interface ResearchContext {
     users: string;
     domain: string;
   };
+  /** Digests of the documents the founder shared (kept current as documents are added). */
+  documents?: string;
   /** The Observatory / What I know so far: each part and how solid it is. */
   whatIKnow: { dimension: DimensionKey; label: string; state: string; note?: string }[];
   /** Earlier conversations and what they changed. */
@@ -240,6 +242,8 @@ export interface TeamLine {
   text: string;
   /** Her face while she says it. */
   emotion?: string;
+  /** Documents you shared with this line. */
+  attachments?: import("../docs").Attachment[];
   createdAt: number;
 }
 

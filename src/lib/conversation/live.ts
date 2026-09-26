@@ -1,3 +1,4 @@
+import { DOCS_RULE } from "../docs";
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod/v4";
 import { getPersona, UNIVERSAL_RULES, type PersonaDefinition } from "../personas";
@@ -48,6 +49,7 @@ function ideaContext(idea: IdeaSnapshot): string {
     idea.domain && `DOMAIN: ${idea.domain}`,
     idea.openAssumptions.length && `OPEN ASSUMPTIONS: ${idea.openAssumptions.join("; ")}`,
     idea.openUnknowns.length && `OPEN UNKNOWNS: ${idea.openUnknowns.join("; ")}`,
+    idea.documents && `\n${DOCS_RULE}\n${idea.documents}`,
     idea.knowledge &&
       `\nWHAT'S KNOWN SO FAR (the user's Observatory, past conversations and the research team's report). Use it: build on it, question it, don't repeat it back. Sourced findings cite real sources; everything else is inference, and you never add facts of your own:\n${idea.knowledge}`,
   ]

@@ -1,5 +1,8 @@
 "use client";
 
+import { AttachButton, AttachmentChips, DocChips, readingNote } from "@/components/Attach";
+import { useDocAttach } from "@/lib/useDocAttach";
+import { withAttachments, type Attachment } from "@/lib/docs";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -334,7 +337,7 @@ function WrapUpButton({ session, tone = "light", className = "" }: { session: Re
 
 /** A triplet line as the stage speaks it. */
 function toStage(l: TeamLine): ChatMessage {
-  if (l.speaker === "user") return { id: l.id, role: "user", content: l.text, createdAt: l.createdAt };
+  if (l.speaker === "user") return { id: l.id, role: "user", content: l.text, attachments: l.attachments, createdAt: l.createdAt };
   return { id: l.id, role: "persona", speaker: RESEARCHER_BY_ID[l.speaker].castId, emotion: l.emotion, content: l.text, createdAt: l.createdAt };
 }
 
@@ -357,8 +360,13 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const plan = useMemo(() => planResearch(session), [session.id]);
 
-  const add = (field: "meeting" | "chat", drafts: { speaker: TeamLine["speaker"]; text: string; emotion?: string }[]) =>
-    set((s) => ({ ...s, [field]: [...s[field], ...drafts.map((d) => ({ id: uid("tl"), speaker: d.speaker, text: d.text, emotion: d.emotion, createdAt: now() }))] }));
+  const add = (field: "meeting" | "chat", drafts: { speaker: TeamLine["speaker"]; text: string; emotion?: string; attachments?: Attachment[] }[]) =>
+    set((s) => ({
+      ...s,
+      [field]: [...s[field], ...drafts.map((d) => ({ id: uid("tl"), speaker: d.speaker, text: d.text, emotion: d.emotion, ...(d.attachments?.length ? { attachments: d.attachments } : {}), createdAt: now() }))],
+    }));
+  // Documents for the team go with your next message (and onto the idea, for everyone).
+  const docs = useDocAttach({ ideaId: idea.id, via: "researcher", perMessage: true, ideaText: `${idea.structure.headline}. ${idea.structure.problem}` });
 
   // They open the meeting (once), as you sit down.
   useEffect(() => {
@@ -411,14 +419,17 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
   const visible = welcome && shown >= welcome.at ? [...said.slice(0, welcome.at), welcome.line, ...said.slice(welcome.at)] : said;
 
   async function brief(text: string) {
-    if (awaiting || briefed) return;
+    if (awaiting || briefed || docs.reading) return;
     startedHere.current = true;
-    add("meeting", [{ speaker: "user", text: text.trim() || "Nothing specific. Go ahead." }]);
+    const attachments = docs.take();
+    const said = text.trim() || (attachments.length ? "I've shared some documents: take them into account." : "Nothing specific. Go ahead.");
+    add("meeting", [{ speaker: "user", text: said, attachments }]);
     setShown((n) => Math.max(n, lines.length));
     setInput("");
     setAwaiting(true);
     try {
-      const reply = await replyInMeeting(session, text.trim(), plan);
+      const fresh = useIdeaStore.getState().ideas[idea.id];
+      const reply = await replyInMeeting(fresh?.research?.find((r) => r.id === session.id) ?? session, withAttachments(said, attachments, fresh?.documents), plan);
       add("meeting", reply.lines);
       // The plan is settled and they start straight away, in the background.
       set((s) => startResearch(s, reply.priorities, reply.skip));
@@ -428,8 +439,10 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
   }
 
   async function ask(text: string) {
-    const said = text.trim();
-    if (!said || awaiting) return;
+    if (awaiting || docs.reading) return;
+    const attachments = docs.take();
+    const said = text.trim() || (attachments.length ? `I've shared ${attachments.length === 1 ? "a document" : "some documents"}: have a look.` : "");
+    if (!said) return;
     // At the signal scan checkpoint, "keep going" is the go-ahead, not a question.
     if (session.pauseReason === "signal_scan" && !prioritiesFrom(said).length) {
       setInput("");
@@ -441,13 +454,14 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
       setShown((n) => Math.max(n, lines.length));
       return;
     }
-    add("chat", [{ speaker: "user", text: said }]);
+    add("chat", [{ speaker: "user", text: said, attachments }]);
     setShown((n) => Math.max(n, lines.length));
     setInput("");
     setAwaiting(true);
     try {
-      const latest = useIdeaStore.getState().ideas[idea.id]?.research?.find((r) => r.id === session.id) ?? session;
-      const answer = await askTeam(latest, said);
+      const fresh = useIdeaStore.getState().ideas[idea.id];
+      const latest = fresh?.research?.find((r) => r.id === session.id) ?? session;
+      const answer = await askTeam(latest, withAttachments(said, attachments, fresh?.documents));
       set((s) => {
         let next: ResearchSession = {
           ...s,
@@ -521,6 +535,7 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <VoiceButton voice={voice} compact stopLabel="done" disabled={inMeeting && !waitingForBrief && !briefed} />
+              <AttachButton onPick={docs.pick} compact disabled={(inMeeting && !waitingForBrief && !briefed) || docs.full || docs.pending.length >= 3} />
               {waitingForBrief ? (
                 <button onClick={() => void brief("Looks good. Go ahead.")} className="btn-quiet !py-2 text-sm">
                   👍 Looks good, start
@@ -531,12 +546,22 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
             </div>
             <button
               onClick={() => void submit(input)}
-              disabled={!input.trim() || awaiting || (inMeeting && !waitingForBrief && !briefed)}
+              disabled={(!input.trim() && !docs.pending.length) || awaiting || docs.reading || (inMeeting && !waitingForBrief && !briefed)}
               className="btn-primary !py-2"
             >
-              {inMeeting && !briefed ? "Suggest changes" : "Ask"}
+              {docs.reading ? "Reading…" : inMeeting && !briefed ? "Suggest changes" : "Ask"}
             </button>
           </div>
+          {(docs.pending.length > 0 || docs.error) && (
+            <div className="space-y-1 px-2 pt-2">
+              <DocChips docs={docs.pending} onRemove={docs.remove} />
+              {(docs.error || docs.reading) && (
+                <p role={docs.error ? "alert" : undefined} className={`text-xs ${docs.error ? "text-coral" : "text-navy/55"}`}>
+                  {docs.error ?? `${readingNote(docs.pending)} Sending once they're read.`}
+                </p>
+              )}
+            </div>
+          )}
           <VoiceNote voice={voice} />
           {caps && !caps.web && (
             <p className="px-2 pt-2 text-xs text-navy/55">
@@ -725,7 +750,10 @@ function MeetingLine({ line }: { line: TeamLine }) {
   if (line.speaker === "user") {
     return (
       <div className="flex justify-end">
-        <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-indigo px-4 py-2.5 text-paper">{line.text}</p>
+        <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-indigo px-4 py-2.5 text-paper">
+          {line.text}
+          <AttachmentChips attachments={line.attachments} dark />
+        </div>
       </div>
     );
   }

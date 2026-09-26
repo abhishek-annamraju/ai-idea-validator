@@ -44,6 +44,7 @@ export async function pickCustomerTrio(idea: IdeaSnapshot): Promise<CustomerTrio
     idea.users && `WHO IT'S FOR: ${idea.users}`,
     idea.domain && `DOMAIN: ${idea.domain}`,
     idea.knowledge && `WHAT THE INVESTIGATION HAS ESTABLISHED:\n${idea.knowledge}`,
+    idea.documents && `DOCUMENTS THE FOUNDER SHARED (digests):\n${idea.documents}`,
   ]
     .filter(Boolean)
     .join("\n");

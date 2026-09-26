@@ -1,3 +1,4 @@
+import { docsContext } from "../docs";
 import type { InvestigatorSpec } from "../investigators";
 import { DIMENSIONS, EVIDENCE_STATE_META, PROVENANCE_LABELS, type ChatMessage, type CustomerTrio, type Idea, type InvestigationResult, type FounderThesis, type FounderUnknown, type PitchChange, type SmePerspective, type TableNote } from "../types";
 import { getPersona } from "../personas";
@@ -53,6 +54,8 @@ export interface IdeaSnapshot {
    * conversation you choose to have, not everywhere.
    */
   knowledge?: string;
+  /** Digests of the documents the founder shared (every one was read in full). */
+  documents?: string;
   /** The research team has reported (so a persona can start from their report). */
   hasResearch?: boolean;
   /** For the SME: whose lived experience she brings to this idea. */
@@ -92,6 +95,7 @@ export function ideaToSnapshot(idea: Idea, opts: { withKnowledge?: boolean } = {
   const knowledge = opts.withKnowledge ? ideaKnowledge(idea) : "";
   return {
     ...(knowledge ? { knowledge, hasResearch: Boolean(latestResearch(idea)) } : {}),
+    ...(docsContext(idea.documents) ? { documents: docsContext(idea.documents) } : {}),
     mode: idea.mode,
     pitch: idea.rawInput,
     headline: idea.structure.headline,

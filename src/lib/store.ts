@@ -1,5 +1,6 @@
 "use client";
 
+import { docsContext, MAX_DOCS_PER_IDEA, type IdeaDocument } from "./docs";
 import { create } from "zustand";
 import { persist, createJSONStorage, type PersistStorage } from "zustand/middleware";
 import { signedInUsername, userScopedStorage } from "./auth/browserStorage";
@@ -49,8 +50,12 @@ interface IdeaState {
   createIdea: (
     mode: Mode,
     rawInput: string,
-    seed?: { structure?: IdeaStructure; assumptions?: string[]; unknowns?: string[] },
+    seed?: { structure?: IdeaStructure; assumptions?: string[]; unknowns?: string[]; documents?: IdeaDocument[] },
   ) => string;
+  /** Documents: added as they're picked (reading), updated once read, removable. */
+  addDocument: (ideaId: string, doc: IdeaDocument) => void;
+  updateDocument: (ideaId: string, docId: string, patch: Partial<IdeaDocument>) => void;
+  removeDocument: (ideaId: string, docId: string) => void;
   updateStructure: (id: string, structure: IdeaStructure) => void;
   deleteIdea: (id: string) => void;
 
@@ -94,6 +99,12 @@ interface IdeaState {
 function pushJourney(idea: Idea, kind: JourneyKind, title: string, detail?: string, personaId?: string) {
   const ev: JourneyEvent = { id: uid("j"), kind, title, detail, personaId, createdAt: now() };
   idea.journey.push(ev);
+}
+
+/** New documents reach the research team too (their context is otherwise set when a session starts). */
+function withDocuments(idea: Idea, documents: IdeaDocument[]): Idea {
+  const text = docsContext(documents) || undefined;
+  return { ...idea, documents, research: idea.research?.map((r) => (r.context.documents === text ? r : { ...r, context: { ...r.context, documents: text } })), updatedAt: now() };
 }
 
 function newIdea(
@@ -155,12 +166,34 @@ export const useIdeaStore = create<IdeaState>()(
       createIdea: (mode, rawInput, seed) => {
         const struct = seed?.structure ?? structureIdea(rawInput);
         const idea = newIdea(mode, rawInput, struct, seed?.assumptions, seed?.unknowns);
+        if (seed?.documents?.length) idea.documents = seed.documents.slice(0, MAX_DOCS_PER_IDEA);
         set((s) => ({
           ideas: { ...s.ideas, [idea.id]: idea },
           order: [idea.id, ...s.order],
         }));
         return idea.id;
       },
+
+      addDocument: (ideaId, doc) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea || (idea.documents ?? []).length >= MAX_DOCS_PER_IDEA) return s;
+          return { ideas: { ...s.ideas, [ideaId]: withDocuments(idea, [...(idea.documents ?? []), doc]) } };
+        }),
+
+      updateDocument: (ideaId, docId, patch) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea?.documents?.some((d) => d.id === docId)) return s;
+          return { ideas: { ...s.ideas, [ideaId]: withDocuments(idea, idea.documents.map((d) => (d.id === docId ? { ...d, ...patch } : d))) } };
+        }),
+
+      removeDocument: (ideaId, docId) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea?.documents) return s;
+          return { ideas: { ...s.ideas, [ideaId]: withDocuments(idea, idea.documents.filter((d) => d.id !== docId)) } };
+        }),
 
       updateStructure: (id, structure) =>
         set((s) => {

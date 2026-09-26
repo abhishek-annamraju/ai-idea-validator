@@ -234,6 +234,8 @@ export interface ChatMessage {
   /** Optional provenance tags for individual claims within a persona message. */
   tags?: Provenance[];
   sources?: Source[];
+  /** Documents you shared with this message (they're on the idea; this is the chip). */
+  attachments?: import("./docs").Attachment[];
   createdAt: number;
 }
 
@@ -544,6 +546,8 @@ export interface Idea {
   nextAction?: string;
   /** Nex's latest nudge, cached for the situation (key) it was written for. */
   nexNote?: { key: string; text: string; emotion?: string };
+  /** Documents shared about this idea (on the idea page or in any chat): 10 at most, read by everyone. */
+  documents?: import("./docs").IdeaDocument[];
   /** The Structured tab's model of the idea, and what it was built from (see lib/ideaModel.ts). */
   model?: { key: string; model: import("./ideaModel").IdeaModel; live: boolean; at: number; parts?: import("./ideaModel").Part[] };
   /** Texts from the people in your investigation, shown on the Observatory phone. */

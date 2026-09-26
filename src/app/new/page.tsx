@@ -15,6 +15,9 @@ import { useIdeaStore } from "@/lib/store";
 import { structureIdeaRemote, type StructureResponse } from "@/lib/client";
 import { detectPii, summarizePii } from "@/lib/pii";
 import type { Mode } from "@/lib/types";
+import { AttachButton, DocChips, readingNote } from "@/components/Attach";
+import { useDocAttach } from "@/lib/useDocAttach";
+import { docsContext } from "@/lib/docs";
 
 const MODES: {
   mode: Mode;
@@ -174,7 +177,10 @@ function NewIdeaInner() {
 
   const composed = (text + (interim ? ` ${interim}` : "")).trim();
   const pii = useMemo(() => summarizePii(detectPii(composed)), [composed]);
-  const ready = composed.length >= 20 && !speech.busy;
+  // Documents: read in full as soon as they're picked; Start waits until every one has been.
+  const docs = useDocAttach({ via: "idea", ideaText: composed });
+  const readDocs = docs.all.filter((d) => d.status === "ready");
+  const ready = (composed.length >= 20 || (readDocs.length > 0 && composed.length >= 3)) && !speech.busy && !docs.reading;
 
   async function start() {
     if (!mode || !ready) return;
@@ -182,7 +188,7 @@ function NewIdeaInner() {
     setError(null);
     setPhase("structuring");
     try {
-      const res = await structureIdeaRemote(composed, mode);
+      const res = await structureIdeaRemote(composed, mode, docsContext(readDocs));
       setResult(res);
       setPhase("review");
     } catch {
@@ -197,6 +203,7 @@ function NewIdeaInner() {
       structure: result.structure,
       assumptions: result.assumptions,
       unknowns: result.unknowns,
+      documents: readDocs,
     });
     saveDraft(null); // it's a real idea now
     router.push(`/idea/${id}`);
@@ -295,8 +302,14 @@ function NewIdeaInner() {
                 {interim && (
                   <p className="px-2 pb-2 text-sm italic text-indigo">{interim}…</p>
                 )}
+                {docs.all.length > 0 && (
+                  <div className="px-2 pb-2">
+                    <DocChips docs={docs.all} onRemove={phase === "write" ? docs.remove : undefined} />
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone/70 px-2 pt-3">
                   <div className="flex items-center gap-2">
+                    {phase === "write" && <AttachButton onPick={docs.pick} disabled={docs.full} />}
                     {phase === "write" && speech.supported ? (
                       <VoiceButton voice={speech} />
                     ) : phase === "write" && speech.checked ? (
@@ -311,7 +324,9 @@ function NewIdeaInner() {
                       </button>
                     )}
                   </div>
-                  <span className="text-xs text-navy/45">{composed.length} chars</span>
+                  <span className="text-xs text-navy/45">
+                    {composed.length} chars{docs.all.length ? ` · ${docs.all.length}/10 docs` : ""}
+                  </span>
                 </div>
                 {phase === "write" && <VoiceNote voice={speech} />}
               </div>
@@ -356,7 +371,7 @@ function NewIdeaInner() {
                 {phase === "write" && (
                   <>
                     <button onClick={start} disabled={!ready} className="btn-primary">
-                      Start →
+                      {docs.reading ? "Reading your documents…" : "Start →"}
                     </button>
                     <button onClick={() => setMode(null)} className="btn-quiet">
                       Change idea type
@@ -404,7 +419,13 @@ function NewIdeaInner() {
               </div>
               {phase === "review" && result && <ReviewSidekick />}
 
-              {phase === "write" && speech.busy ? (
+              {phase === "write" && docs.error ? (
+                <p role="alert" className="mt-2 text-xs text-coral">
+                  {docs.error}
+                </p>
+              ) : phase === "write" && docs.reading ? (
+                <p className="mt-2 text-xs text-navy/50">{readingNote(docs.all)} I&apos;ll start once I&apos;ve read every one.</p>
+              ) : phase === "write" && speech.busy ? (
                 <p className="mt-2 text-xs text-navy/50">
                   {speech.transcribing ? "Writing down what you said…" : "Tap the mic when you're done, then hit Start."}
                 </p>

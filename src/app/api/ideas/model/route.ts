@@ -14,7 +14,7 @@ export const maxDuration = 60;
  * calls, small outputs; offline or on failure the client keeps the model it
  * derives from what's recorded.
  */
-const RULES = `You are one of four analysts building the current model of a startup idea (its "Idea DNA"), from everything investigated so far: the idea, numbered evidence e1…eN, assumptions, open questions, research synthesis, customer and business-case notes.
+const RULES = `You are one of four analysts building the current model of a startup idea (its "Idea DNA"), from everything investigated so far: the idea, numbered evidence e1…eN, assumptions, open questions, research synthesis, customer and business-case notes, and digests of documents the founder shared (their claims are the founder's material, not independent evidence; only e1…eN can be cited as refs).
 
 SYNTHESISE, DON'T SUMMARISE: turn many findings into patterns and conclusions. Never restate findings one by one, never paste quotes.
 PRIORITISE: only what a founder actually needs to know. Respect the item limits; fewer is better.

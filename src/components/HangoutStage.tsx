@@ -1,5 +1,7 @@
 "use client";
 
+import { AttachmentChips } from "@/components/Attach";
+import type { Attachment } from "@/lib/docs";
 import { useEffect, useMemo, useState } from "react";
 import { Nex } from "@/components/Companion";
 import { Inline, prefersReducedMotion, parseInline } from "@/components/ChatBits";
@@ -70,7 +72,7 @@ export function HangoutStage({
       <div className="flex min-h-[132px] flex-col justify-end gap-2 pt-12 sm:hidden" aria-hidden>
         {stage.lastUser && (
           <div className="flex justify-end">
-            <YouBubble text={stage.lastUser.content} dim={latestLines.length > 0} />
+            <YouBubble text={stage.lastUser.content} dim={latestLines.length > 0} attachments={stage.lastUser.attachments} />
           </div>
         )}
         {latestLines.map((m) => (
@@ -96,7 +98,7 @@ export function HangoutStage({
       {trio && stage.lastUser && (
         <div className="hidden justify-end pt-12 sm:flex">
           <div className="w-[34%]">
-            <YouBubble text={stage.lastUser.content} dim={latestLines.length > 0} />
+            <YouBubble text={stage.lastUser.content} dim={latestLines.length > 0} attachments={stage.lastUser.attachments} />
           </div>
         </div>
       )}
@@ -141,14 +143,14 @@ export function HangoutStage({
             solo ? "bottom-24 right-0 w-[30%]" : "bottom-16 left-1/2 w-[30%] -translate-x-1/2"
           }`}
         >
-          <YouBubble text={stage.lastUser.content} dim={latestLines.length > 0} />
+          <YouBubble text={stage.lastUser.content} dim={latestLines.length > 0} attachments={stage.lastUser.attachments} />
         </div>
       )}
     </section>
   );
 }
 
-export function YouBubble({ text, dim }: { text: string; dim: boolean }) {
+export function YouBubble({ text, dim, attachments }: { text: string; dim: boolean; attachments?: Attachment[] }) {
   return (
     <div
       className={`relative max-w-[85%] animate-pop whitespace-pre-wrap rounded-2xl bg-indigo px-4 py-2.5 text-paper shadow-lift transition-opacity sm:max-w-full ${
@@ -157,6 +159,7 @@ export function YouBubble({ text, dim }: { text: string; dim: boolean }) {
     >
       <span className="mb-0.5 block text-[11px] font-semibold uppercase tracking-wide text-paper/70">You</span>
       <span className="line-clamp-4">{text}</span>
+      <AttachmentChips attachments={attachments} dark />
     </div>
   );
 }

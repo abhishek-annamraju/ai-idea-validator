@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
  * before any external boundary.
  */
 async function handle(req: NextRequest) {
-  let body: { rawInput?: string; mode?: Mode };
+  let body: { rawInput?: string; mode?: Mode; documents?: string };
   try {
     body = await req.json();
   } catch {
@@ -29,7 +29,8 @@ async function handle(req: NextRequest) {
   }
   const raw = (body.rawInput || "").trim();
   const mode: Mode = body.mode === "hobby" || body.mode === "growth" ? body.mode : "venture";
-  if (raw.length < 8) {
+  const docs = typeof body.documents === "string" ? sanitizeForExternal(body.documents.slice(0, 14000)).safe : "";
+  if (raw.length < 8 && !docs) {
     return NextResponse.json({ error: "Not enough to work with yet" }, { status: 400 });
   }
 
@@ -52,7 +53,7 @@ async function handle(req: NextRequest) {
   }
 
   try {
-    const live = await structureLive(safe, mode, heuristicStructure);
+    const live = await structureLive(safe, mode, heuristicStructure, docs);
     if (!live) return NextResponse.json(heuristic);
     return NextResponse.json({ ...live, live: true, notices: heuristic.notices });
   } catch {
@@ -104,10 +105,11 @@ async function structureLive(
   raw: string,
   mode: Mode,
   fallback: IdeaStructure,
+  docs = "",
 ): Promise<{ structure: IdeaStructure; assumptions: string[]; unknowns: string[] } | null> {
   const r = await completeJSON({
     system: `${SYSTEM}\n\nMode: ${mode}.`,
-    messages: [{ role: "user", content: `Raw idea:\n${raw}` }],
+    messages: [{ role: "user", content: `Raw idea:\n${raw}${docs ? `\n\nDocuments they attached (digests; each was read in full). Read the idea through them: they may say far more than the description:\n${docs}` : ""}` }],
     schema: StructureSchema,
     maxTokens: 3000,
     effort: "low",

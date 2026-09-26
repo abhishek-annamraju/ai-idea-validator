@@ -1,3 +1,4 @@
+import { withAttachments } from "@/lib/docs";
 import { NextRequest, NextResponse } from "next/server";
 import type { ConverseRequest, ConverseResponse } from "@/lib/conversation/contract";
 import { runFallback } from "@/lib/conversation/fallback";
@@ -50,6 +51,7 @@ async function handle(req: NextRequest) {
     openUnknowns: (body.idea.openUnknowns || []).map(scrub),
     openAssumptions: (body.idea.openAssumptions || []).map(scrub),
     knowledge: typeof body.idea.knowledge === "string" ? scrub(body.idea.knowledge.slice(0, 8000)) : undefined,
+    documents: typeof body.idea.documents === "string" ? scrub(body.idea.documents.slice(0, 14000)) : undefined,
     hasResearch: body.idea.hasResearch === true,
     sme:
       body.idea.sme && typeof body.idea.sme.role === "string"
@@ -66,7 +68,8 @@ async function handle(req: NextRequest) {
   const thread = body.thread === "mira" || body.thread === "asha" || body.thread === "rohan" ? body.thread : undefined;
   const safeMessages = (body.messages || []).map((m) => ({
     ...m,
-    content: m.role === "user" ? scrub(m.content) : m.content,
+    // Documents shared with a message: the persona is told what just arrived (the digests are in the idea context).
+    content: m.role === "user" ? scrub(withAttachments(m.content, m.attachments?.slice(0, 3), undefined)) : m.content,
   }));
 
   // The Investor Team's napkin: scrubbed, clamped, and only real note kinds.

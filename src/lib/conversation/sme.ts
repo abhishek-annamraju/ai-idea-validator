@@ -59,6 +59,7 @@ export async function pickSmePerspective(idea: IdeaSnapshot): Promise<SmePerspec
     idea.domain && `DOMAIN: ${idea.domain}`,
     idea.openUnknowns.length && `OPEN QUESTIONS: ${idea.openUnknowns.slice(0, 8).join("; ")}`,
     idea.knowledge && `WHAT'S KNOWN SO FAR:\n${idea.knowledge}`,
+    idea.documents && `DOCUMENTS THE FOUNDER SHARED (digests):\n${idea.documents}`,
   ]
     .filter(Boolean)
     .join("\n");

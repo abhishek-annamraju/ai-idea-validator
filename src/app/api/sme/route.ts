@@ -32,6 +32,7 @@ async function handle(req: NextRequest) {
     openUnknowns: (i.openUnknowns ?? []).map(s),
     openAssumptions: (i.openAssumptions ?? []).map(s),
     knowledge: typeof i.knowledge === "string" ? s(i.knowledge.slice(0, 8000)) : undefined,
+    documents: typeof i.documents === "string" ? s(i.documents.slice(0, 14000)) : undefined,
   };
   const sme = claudeAvailable() ? await pickSmePerspective(idea) : offlineSme(idea);
   return NextResponse.json({ sme, live: claudeAvailable() });

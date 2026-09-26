@@ -11,6 +11,7 @@ import { BackLink, ModeBadge } from "@/components/atoms";
 import { ObservatoryGraph } from "@/components/ObservatoryGraph";
 import { ConfidenceMap } from "@/components/ConfidenceMap";
 import { StructuredTab } from "@/components/StructuredTab";
+import { DocumentsPanel } from "@/components/Attach";
 import { PersonaChooser } from "@/components/PersonaChooser";
 import { JourneyTrail } from "@/components/JourneyTrail";
 import { EvidenceLedger, OpenQuestions, PitchCard } from "@/components/KnowledgePanels";
@@ -158,6 +159,7 @@ export default function ObservatoryPage() {
             <StructuredHost idea={idea} show={tab === "structured"} onOpenDetailed={() => setTab("knowledge")} />
             {tab === "knowledge" && (
               <div className="space-y-6">
+                <DocumentsPanel idea={idea} />
                 <PitchCard idea={idea} />
                 <ConfidenceMap idea={idea} onPick={pickDimension} />
                 <EvidenceLedger idea={idea} dimension={dim} onDimension={setDim} />

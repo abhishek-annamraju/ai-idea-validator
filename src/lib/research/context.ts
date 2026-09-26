@@ -1,3 +1,4 @@
+import { docsContext } from "../docs";
 import { getPersona, callName } from "../personas";
 import { DIMENSIONS, type Idea } from "../types";
 import type { ResearchContext } from "./types";
@@ -60,6 +61,7 @@ export function buildResearchContext(idea: Idea, userPriorities: string[] = []):
       (r) => `Research on ${new Date(r.createdAt).toDateString()}: ${r.findings.length} findings, ${r.missions.filter((m) => m.status === "done").length} missions`,
     ),
     userPriorities,
+    documents: docsContext(idea.documents) || undefined,
   };
 }
 
@@ -74,6 +76,7 @@ export function contextText(c: ResearchContext): string {
     c.idea.solution && `Solution in mind: ${c.idea.solution}`,
     c.idea.users && `Who it might help: ${c.idea.users}`,
     c.idea.domain && `Domain: ${c.idea.domain}`,
+    c.documents && `DOCUMENTS THE FOUNDER SHARED (digests; each read in full). Use them, name them when they matter, and treat their claims as the founder's material to check, not as evidence:\n${c.documents}`,
     `WHAT WE KNOW SO FAR (Observatory):\n${c.whatIKnow.map((w) => `- ${w.label}: ${w.state}${w.note ? ` (${w.note})` : ""}`).join("\n")}`,
     `EARLIER CONVERSATIONS:\n${list(c.conversations.map((x) => `with ${x.with}: ${x.after}${x.changes.length ? ` [${x.changes.join("; ")}]` : ""}`))}`,
     `EARLIER RESEARCH (don't repeat it):\n${list(c.previousResearch.map((x) => `[${x.researcher}, ${x.provenance}] ${x.statement}`))}`,

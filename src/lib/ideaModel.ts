@@ -9,6 +9,7 @@
  */
 import { z } from "zod/v4";
 import { CAST_BY_ID } from "./buddies";
+import { docsContext } from "./docs";
 import type { EvidenceItem, Idea, Provenance } from "./types";
 import type { ProblemBrief, ResearchSession } from "./research/types";
 
@@ -144,7 +145,8 @@ export function modelKey(idea: Idea): string {
   const applied = (idea.research ?? []).reduce((n, s) => n + s.appliedFindingIds.length + (s.concluded ? 1 : 0) + (s.problemBrief ? 1 : 0), 0);
   const tested = idea.assumptions.filter((a) => a.tested).length;
   const resolved = idea.unknowns.filter((u) => u.resolved).length;
-  return ["v2", idea.evidence.length, ended, applied, idea.assumptions.length, tested, idea.unknowns.length, resolved, idea.structure.headline.length, idea.structure.solution.length].join(".");
+  const docs = (idea.documents ?? []).filter((d) => d.status === "ready").map((d) => d.id.slice(-4)).join("");
+  return ["v2", docs, idea.evidence.length, ended, applied, idea.assumptions.length, tested, idea.unknowns.length, resolved, idea.structure.headline.length, idea.structure.solution.length].join(".");
 }
 
 function latestBrief(idea: Idea): { brief?: ProblemBrief; session?: ResearchSession } {
@@ -475,6 +477,7 @@ export function modelInput(idea: Idea) {
         : undefined,
       founder: fs ? { building: fs.building, forWhom: fs.forWhom, smallestVersion: fs.smallestVersion, believe: fs.believe, dontKnow: fs.dontKnow, couldBreak: fs.couldBreak } : undefined,
       perspectivesHeard: idea.personasVisited,
+      documents: docsContext(idea.documents) || undefined,
     },
   };
 }

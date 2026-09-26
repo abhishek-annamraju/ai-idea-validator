@@ -63,12 +63,13 @@ export interface StructureResponse {
 export async function structureIdeaRemote(
   rawInput: string,
   mode: Mode,
+  documents?: string,
 ): Promise<StructureResponse> {
   const safe = redactPii(rawInput).redacted;
   const res = await fetch("/api/structure", {
     method: "POST",
     headers: { "content-type": "application/json", ...usageHeaders() },
-    body: JSON.stringify({ rawInput: safe, mode }),
+    body: JSON.stringify({ rawInput: safe, mode, documents: documents || undefined }),
   });
   if (!res.ok) throw new Error(`structure failed: ${res.status}`);
   return (await res.json()) as StructureResponse;
