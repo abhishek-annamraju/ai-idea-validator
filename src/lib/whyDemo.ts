@@ -53,25 +53,17 @@ export const LEFT = {
 
 // ——— Right: the investigation ——————————————————————————————————————————
 
-export interface Person {
-  id: string;
-  /** A stream or quote under this person (the research team's lanes, the customers' questions). */
-  label?: string;
-  quote?: string;
-}
-
 export interface Stage {
   key: string;
-  people: Person[];
+  /** Cast ids (existing sprites). */
+  people: string[];
   name: string;
+  /** Who they are, in one word. */
   role: string;
-  /** How they pick up from what's already been found (the chain of reasoning). */
-  bridge?: string;
-  statement: string;
-  focus: string[];
-  /** The question or discovery this perspective leaves behind. */
-  result: string;
-  resultLabel: string;
+  /** One short line. */
+  line: string;
+  /** Two tags: what they look at. */
+  tags: [string, string];
   /** The idea, as it reads after this perspective. */
   evolution: string;
   /** A line on the plan checklist, ticked when this stage finishes. */
@@ -93,112 +85,72 @@ export const RIGHT = {
 
 export const STAGES: Stage[] = [
   {
-    key: "kai",
-    people: [{ id: "kai" }],
-    name: "Kai",
-    role: "Your reality-check buddy",
-    statement: "Let's start with the person who'd actually use this. Is the problem real, painful and worth solving?",
-    focus: ["Real problem", "Current workarounds", "Everyday behaviour", "What parents actually want"],
-    result: "What are parents actually struggling with today?",
-    resultLabel: "First question becomes clearer",
+    key: "besties",
+    people: ["kai", "maya"],
+    name: "Kai & Maya",
+    role: "Besties",
+    line: "Is this a real problem for real parents, and can it actually work?",
+    tags: ["Real problem", "Feasibility"],
     evolution: "Parents need help with specific, recurring challenges.",
     plan: "Real problem named",
     lens: { icon: "💛", label: "Real problem" },
-    trail: "Kai",
-  },
-  {
-    key: "maya",
-    people: [{ id: "maya" }],
-    name: "Maya",
-    role: "Your tech + logic reality check",
-    bridge: "Kai found something: parents aren't short of information, they're short of help in the moment.",
-    statement: "So let me challenge the solution. Do we actually need AI? Can this work with real data and workflows?",
-    focus: ["Technical feasibility", "Data", "AI necessity", "Integrations", "Product complexity"],
-    result: "What would actually need to be built?",
-    resultLabel: "New question",
-    evolution: "Help with one recurring challenge; heavy AI may not be needed at first.",
-    plan: "Solution challenged",
-    lens: { icon: "🛠️", label: "Technical approach" },
-    trail: "Maya",
+    trail: "Besties",
   },
   {
     key: "remy",
-    people: [{ id: "remy" }],
+    people: ["remy"],
     name: "Remy",
-    role: "Your experienced mentor",
-    bridge: "Kai and Maya have narrowed it down. Before anyone builds anything…",
-    statement: "Let's step back and make sure we're solving the right problem.",
-    focus: ["Problem vs solution", "Hidden assumptions", "Second-order effects", "What would have to be true"],
-    result: "What are we actually trying to change for parents?",
-    resultLabel: "New question",
-    evolution: "The goal: parents feeling less alone and more capable in the hard moments.",
+    role: "Mentor",
+    line: "What are we really trying to change for parents?",
+    tags: ["Assumptions", "What must be true"],
+    evolution: "The goal: parents feeling less alone in the hard moments.",
     plan: "Right problem framed",
     lens: { icon: "🧭", label: "Hidden assumptions" },
     trail: "Remy",
   },
   {
     key: "research",
-    people: [
-      { id: "naya", label: "People + problem" },
-      { id: "aarini", label: "Business + competition" },
-      { id: "vera", label: "Technology + operations" },
-    ],
-    name: "Research Team",
-    role: "Naya (people) · Aarini (business) · Vera (tech)",
-    bridge: "Kai, Maya and Remy narrowed the question. Now: does it show up in the real world?",
-    statement: "Let's find out what the world actually says.",
-    focus: ["Real user signals", "Customer segments", "Competitors", "Alternatives", "Market signals", "Technical constraints", "Operational reality"],
-    result: "New evidence changes the questions.",
-    resultLabel: "Discovery",
-    evolution: "Different parent segments experience very different problems.",
+    people: ["naya", "aarini", "vera"],
+    name: "Naya, Aarini & Vera",
+    role: "Researchers",
+    line: "Let's check what the world actually says.",
+    tags: ["User signals", "Competitors"],
+    evolution: "Different parent segments have very different problems.",
     plan: "Evidence gathered",
     lens: { icon: "🔬", label: "Market insights" },
     trail: "Research",
   },
   {
     key: "sme",
-    people: [{ id: "iyer" }],
+    people: ["iyer"],
     name: "Dr Iyer",
-    role: "Child & family mental health SME",
-    bridge: "The research found the problem. Let me tell you where the real world makes it harder.",
-    statement: "What does this actually look like inside the real world?",
-    focus: ["Real workflow", "Clinical constraints", "What outsiders miss", "Safety", "Where it fits", "Where it doesn't"],
-    result: "Where can technology genuinely help, and where should it not?",
-    resultLabel: "New question",
-    evolution: "Some needs are emotional support; others need a professional.",
+    role: "Expert",
+    line: "Some of this needs a professional, not an app.",
+    tags: ["Safety", "Real workflow"],
+    evolution: "Some needs are support; others need a professional.",
     plan: "Real-world constraints",
     lens: { icon: "🩺", label: "Clinical expertise" },
-    trail: "SME",
+    trail: "Expert",
   },
   {
     key: "customers",
-    people: [
-      { id: "mira", label: "Already using something else", quote: "Why would I switch?" },
-      { id: "asha", label: "Excited to try something new", quote: "Would I actually try this?" },
-      { id: "rohan", label: "Could buy or approve it", quote: "Why would an organisation pay?" },
-    ],
-    name: "Customer Trio",
-    role: "Mira, Asha & Rohan",
-    bridge: "That sounds different from what I'd actually use…",
-    statement: "Three people, three private calls, three very different reactions.",
-    focus: ["Current alternatives", "Switching friction", "Early adoption", "Buyer", "Budget", "Implementation"],
-    result: "The idea looks different depending on who you ask.",
-    resultLabel: "Discovery",
-    evolution: "The strongest first use case may be a narrower, recurring problem.",
+    people: ["mira", "asha", "rohan"],
+    name: "Mira, Asha & Rohan",
+    role: "Customers",
+    line: "Three of us, three very different reactions.",
+    tags: ["Switching", "Who pays"],
+    evolution: "The strongest first use case is a narrower, recurring problem.",
     plan: "Customer reactions heard",
     lens: { icon: "👪", label: "Parent perspective" },
     trail: "Customers",
   },
   {
     key: "investors",
-    people: [{ id: "arjun" }, { id: "leela" }, { id: "daniel" }, { id: "clara" }],
-    name: "Investor Team",
-    role: "Arjun, Leela, Daniel & Clara",
-    bridge: "Interesting. A narrower use case changes the business model.",
-    statement: "Let's see whether the business case actually hangs together.",
-    focus: ["Segment", "Business model", "Go-to-market", "Unit economics", "Legal / regulatory", "Commercial risks"],
-    result: "What would have to be true for this to become a real business?",
-    resultLabel: "New question",
+    people: ["arjun", "leela", "daniel", "clara"],
+    name: "Arjun, Leela, Daniel & Clara",
+    role: "Investors",
+    line: "A narrower use case changes the business model.",
+    tags: ["Business model", "Go-to-market"],
     evolution: "The model and distribution depend on which segment we choose.",
     plan: "Business case tested",
     lens: { icon: "📈", label: "Business viability" },
@@ -206,14 +158,11 @@ export const STAGES: Stage[] = [
   },
   {
     key: "cofounders",
-    people: [{ id: "arin" }, { id: "nia" }],
-    name: "Potential Cofounders",
-    role: "Arin (tech) & Nia (operations)",
-    bridge: "Then maybe our MVP is much smaller than where we started.",
-    statement: "If we were actually going to build this together, what would we need to figure out?",
-    focus: ["MVP", "Build plan", "Operating model", "Company setup", "Founder roles", "Remaining risks"],
-    result: "What do we still need to prove before committing?",
-    resultLabel: "Final founder question",
+    people: ["arin", "nia"],
+    name: "Arin & Nia",
+    role: "Cofounders",
+    line: "Then our MVP is much smaller than where we started.",
+    tags: ["MVP", "Next experiment"],
     evolution: "A specific MVP, and a few things still to prove.",
     plan: "MVP & next experiment",
     lens: { icon: "🚀", label: "Next experiments" },
@@ -274,14 +223,18 @@ export const QUESTION_TIMES: number[] = (() => {
 
 /** Then the right, once the left is done, and slower: one perspective at a time. */
 const START = LEFT_T.end + 2;
-export const RIGHT_T = { start: START, user: START + 0.5, opener: START + 2, stages: START + 5, stage: 13, final: 0, done: 0 };
-RIGHT_T.final = RIGHT_T.stages + 8 * RIGHT_T.stage;
+export const RIGHT_T = { start: START, user: START + 0.5, opener: START + 2, stages: START + 5, stage: 11, final: 0, done: 0 };
+RIGHT_T.final = RIGHT_T.stages + STAGES.length * RIGHT_T.stage;
 RIGHT_T.done = RIGHT_T.final + 8;
 export const DURATION = RIGHT_T.done + 3;
 
 /** Inside a stage (seconds from its start). */
-export const STAGE_T = { people: 0, name: 0.8, bridge: 1.8, statement: 3.2, focus: 4.8, focusEvery: 0.8 };
-export const resultAt = (s: Stage) => STAGE_T.focus + s.focus.length * STAGE_T.focusEvery + 0.6;
+export const STAGE_T = { people: 0, name: 0.8, line: 2, tags: 4, tagEvery: 1 };
+/** When a perspective has landed (both tags up): the idea moves on. */
+export const LANDED = STAGE_T.tags + STAGE_T.tagEvery + 0.5;
+
+/** The pace the page opens at. */
+export const DEFAULT_SPEED = 1.5;
 
 export interface LeftFrame {
   user: boolean;
@@ -332,10 +285,10 @@ export interface RightFrame {
   /** Seconds into the current stage. */
   local: number;
   name: boolean;
-  bridge: boolean;
-  statement: boolean;
-  focus: number;
-  result: boolean;
+  line: boolean;
+  tags: number;
+  /** Both tags are up: this perspective has landed. */
+  landed: boolean;
   /** Stages that have finished (in the trail, ticked on the plan). */
   done: number;
   /** Lenses lit so far. */
@@ -351,8 +304,7 @@ export function rightAt(t: number): RightFrame {
   const stage = t < RIGHT_T.stages ? -1 : Math.min(STAGES.length, raw);
   const inStage = stage >= 0 && stage < STAGES.length;
   const local = inStage ? t - RIGHT_T.stages - stage * RIGHT_T.stage : 0;
-  const s = inStage ? STAGES[stage] : undefined;
-  const result = Boolean(s && local >= resultAt(s));
+  const landed = inStage && local >= LANDED;
   const done = stage < 0 ? 0 : inStage ? stage : STAGES.length;
   return {
     waiting: t < RIGHT_T.start,
@@ -361,13 +313,12 @@ export function rightAt(t: number): RightFrame {
     stage,
     local,
     name: inStage && local >= STAGE_T.name,
-    bridge: Boolean(s?.bridge) && local >= STAGE_T.bridge,
-    statement: inStage && local >= STAGE_T.statement,
-    focus: s ? Math.max(0, Math.min(s.focus.length, Math.floor((local - STAGE_T.focus) / STAGE_T.focusEvery) + 1)) : 0,
-    result,
+    line: inStage && local >= STAGE_T.line,
+    tags: inStage ? Math.max(0, Math.min(2, Math.floor((local - STAGE_T.tags) / STAGE_T.tagEvery) + 1)) : 0,
+    landed,
     done,
     lenses: stage < 0 ? 0 : Math.min(STAGES.length, stage + 1),
-    evolution: result ? stage : done - 1,
+    evolution: landed ? stage : done - 1,
     final: t >= RIGHT_T.final,
     finished: t >= RIGHT_T.done,
   };

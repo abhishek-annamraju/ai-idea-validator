@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { buddySprite } from "./buddies";
-import { DURATION, FINAL, ILLUSTRATIVE, LEFT, LEFT_T, QUESTION_TIMES, RIGHT_T, STAGES, THINGS_LINES, leftAt, rightAt } from "./whyDemo";
+import { DEFAULT_SPEED, DURATION, FINAL, ILLUSTRATIVE, LEFT, LEFT_T, QUESTION_TIMES, RIGHT_T, STAGES, THINGS_LINES, leftAt, rightAt } from "./whyDemo";
 
 const sample = (from: number, to: number, step = 0.25) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
 
@@ -45,7 +45,7 @@ describe("one after the other", () => {
   });
 
   it("the investigation is the slower of the two: every perspective gets time to land", () => {
-    expect(RIGHT_T.stage).toBeGreaterThanOrEqual(12);
+    expect(RIGHT_T.stage).toBeGreaterThanOrEqual(10);
     expect(RIGHT_T.stage * STAGES.length).toBeGreaterThan(LEFT_T.end * 2);
   });
 });
@@ -69,8 +69,8 @@ describe("the right: one perspective at a time", () => {
       const end = RIGHT_T.stages + (i + 1) * RIGHT_T.stage - 0.05;
       const f = rightAt(end);
       expect(f.stage).toBe(i);
-      expect(f.result).toBe(true);
-      expect(f.focus).toBe(s.focus.length);
+      expect(f.landed).toBe(true);
+      expect(f.tags).toBe(s.tags.length);
     });
   });
 
@@ -87,20 +87,27 @@ describe("the right: one perspective at a time", () => {
 });
 
 describe("the script", () => {
-  it("is a chain of reasoning: everyone after Kai picks up from what came before", () => {
-    for (const s of STAGES.slice(1)) expect(s.bridge).toBeTruthy();
-    expect(STAGES.map((s) => s.key)).toEqual(["kai", "maya", "remy", "research", "sme", "customers", "investors", "cofounders"]);
+  it("keeps each perspective short: a one-word persona, one line, two tags; Kai and Maya together", () => {
+    expect(STAGES.map((s) => s.key)).toEqual(["besties", "remy", "research", "sme", "customers", "investors", "cofounders"]);
+    expect(STAGES[0].people).toEqual(["kai", "maya"]);
+    for (const s of STAGES) {
+      expect(s.role.split(/\s+/)).toHaveLength(1);
+      expect(s.line.length).toBeLessThanOrEqual(80);
+      expect(s.tags).toHaveLength(2);
+    }
   });
 
   it("every face is on disk", () => {
     for (const s of STAGES)
-      for (const p of s.people) expect(existsSync(join(process.cwd(), "public", buddySprite(p.id, undefined)))).toBe(true);
+      for (const id of s.people) expect(existsSync(join(process.cwd(), "public", buddySprite(id, undefined)))).toBe(true);
     for (const f of ["explain", "think", "whoa", "unconvinced", "dreamy", "idea"]) expect(existsSync(join(process.cwd(), "public", buddySprite("nox", f)))).toBe(true);
   });
 
   it("is short, labelled as a demo, and never claims validation", () => {
     expect(DURATION).toBeGreaterThanOrEqual(60);
     expect(DURATION).toBeLessThanOrEqual(170);
+    // At the default pace, about a minute and a half.
+    expect(DURATION / DEFAULT_SPEED).toBeLessThanOrEqual(100);
     expect(ILLUSTRATIVE).toMatch(/Illustrative/);
     const all = JSON.stringify({ STAGES, FINAL });
     expect(all).not.toMatch(/\bvalidated\b/i);

@@ -13,6 +13,7 @@ import {
   RIGHT,
   STAGES,
   THINGS_LINES,
+  DEFAULT_SPEED,
   leftAt,
   rightAt,
   type LeftFrame,
@@ -20,11 +21,13 @@ import {
   type Stage,
 } from "@/lib/whyDemo";
 
+const SPEEDS = [1, 1.5, 2];
+
 /** One clock for both sides, ticking about ten times a second. */
 function useClock() {
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(1);
+  const [speed, setSpeed] = useState(DEFAULT_SPEED);
   const now = useRef(0);
   useEffect(() => {
     // Reduced motion: open on the end state (you can still press play).
@@ -92,8 +95,12 @@ export function WhyDemo() {
             {playing ? "⏸" : "▶"}
             <span className="hidden sm:inline"> {playing ? "Pause" : ended ? "Play again" : t === 0 ? "Play anyway" : "Play"}</span>
           </button>
-          <button onClick={() => setSpeed(speed === 1 ? 2 : 1)} className={`rounded-full px-3 py-1.5 text-sm ${speed === 2 ? "bg-amber text-ink" : "bg-white/10 hover:bg-white/20"}`} aria-pressed={speed === 2}>
-            ⏩ 2×
+          <button
+            onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])}
+            className={`rounded-full px-3 py-1.5 text-sm tabular-nums ${speed > 1 ? "bg-amber text-ink" : "bg-white/10 hover:bg-white/20"}`}
+            aria-label={`Speed ${speed}×`}
+          >
+            ⏩ {speed}×
           </button>
           <button
             onClick={() => {
@@ -350,8 +357,8 @@ function RightSide({ f }: { f: RightFrame }) {
   return (
     <section aria-label={RIGHT.title} className="relative flex flex-col overflow-hidden">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/scenes/sunset-terrace.webp" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
-      <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#2a1a2e]/30 via-transparent to-[#2a1a2e]/50" />
+      <img src="/scenes/sunset-terrace.webp" alt="" aria-hidden className="absolute inset-0 h-full w-full scale-105 object-cover [filter:blur(3px)_brightness(0.55)_saturate(0.9)]" />
+      <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#1b1320]/55 via-[#1b1320]/30 to-[#1b1320]/70" />
 
       <Title icon="👥" title={RIGHT.title} subtitle={RIGHT.subtitle} tone="warm" />
 
@@ -367,7 +374,7 @@ function RightSide({ f }: { f: RightFrame }) {
               </span>
             )}
             <span className="flex animate-pop flex-col items-center">
-              <Avatar id={s.people[0].id} size="xs" />
+              <Avatar id={s.people[0]} size="xs" />
               <span className="hidden text-[9px] font-semibold text-paper drop-shadow sm:block">{s.trail}</span>
             </span>
           </span>
@@ -406,7 +413,7 @@ function RightSide({ f }: { f: RightFrame }) {
         ) : (
           <>
             <p className="hidden text-center text-[11px] font-semibold text-navy/70 sm:block [@media(max-height:820px)]:!hidden">{RIGHT.lensesTitle}</p>
-            <div className="mt-0.5 grid grid-cols-8 gap-0.5 text-center">
+            <div className="mt-0.5 grid grid-cols-7 gap-0.5 text-center">
               {STAGES.map((s, i) => (
                 <span key={s.key} className={`flex flex-col items-center transition-all duration-700 ${i < f.lenses ? "opacity-100" : "opacity-25 grayscale"}`}>
                   <span className="text-xs sm:text-xl" aria-hidden>
@@ -432,7 +439,7 @@ function UpNext() {
         <p className="mt-0.5 text-[9px] text-paper/70 sm:text-sm">Up next, once the chat on the left is done…</p>
         <div className="mt-2 flex flex-wrap justify-center gap-0.5 opacity-60 grayscale sm:mt-3 sm:gap-1">
           {STAGES.map((s) => (
-            <Avatar key={s.key} id={s.people[0].id} size="xs" />
+            <Avatar key={s.key} id={s.people[0]} size="xs" />
           ))}
         </div>
       </div>
@@ -442,56 +449,34 @@ function UpNext() {
 
 function StageCard({ s, f }: { s: Stage; f: RightFrame }) {
   const n = s.people.length;
-  const quotes = s.people.filter((p) => p.quote);
   return (
-    <div className="w-full max-w-xl animate-risein">
-      <div className="flex items-start gap-1.5 sm:gap-3">
-        {/* Who's here: one big face, or a small group */}
-        <div className={`shrink-0 ${n === 1 ? "" : `grid gap-1 ${n > 2 ? "grid-cols-2" : "grid-cols-1"}`}`}>
-          {s.people.map((p, i) => (
-            <div key={p.id} className="flex animate-pop flex-col items-center" style={{ animationDelay: `${i * 0.25}s` }} title={p.label}>
-              <Avatar id={p.id} size={n === 1 ? "lg" : "sm"} />
-              {p.label && !p.quote && <span className="mt-0.5 hidden max-w-[5.5rem] text-center text-[9px] font-semibold leading-tight text-paper drop-shadow lg:block">{p.label}</span>}
-            </div>
+    <div className="flex w-full max-w-lg animate-risein flex-col items-center text-center">
+      {/* Who's here: one face, or a small group side by side */}
+      <div className={`flex justify-center ${n > 1 ? "-space-x-2 sm:-space-x-3" : ""}`}>
+        {s.people.map((id, i) => (
+          <span key={id} className="animate-pop" style={{ animationDelay: `${i * 0.2}s`, zIndex: n - i }}>
+            <Avatar id={id} size={n === 1 ? "lg" : n === 2 ? "md" : "sm"} />
+          </span>
+        ))}
+      </div>
+      {f.name && (
+        <p className="mt-1.5 inline-flex animate-fadein flex-wrap items-baseline justify-center gap-x-1.5 rounded-lg bg-ink/85 px-2 py-0.5 text-paper shadow sm:mt-2 sm:px-3 sm:py-1">
+          <span className="font-display text-xs font-semibold sm:text-lg">{s.name}</span>
+          <span className="text-[9px] font-semibold uppercase tracking-wider text-amber sm:text-xs">{s.role}</span>
+        </p>
+      )}
+      {f.line && (
+        <p className="mt-1.5 animate-bubblein rounded-xl bg-paper px-2 py-1 text-[10px] leading-snug text-ink shadow-lift sm:mt-2 sm:rounded-2xl sm:px-4 sm:py-2 sm:text-base">&ldquo;{s.line}&rdquo;</p>
+      )}
+      {f.tags > 0 && (
+        <div className="mt-1.5 flex flex-wrap justify-center gap-1 sm:mt-2 sm:gap-1.5">
+          {s.tags.slice(0, f.tags).map((x) => (
+            <span key={x} className="animate-pop rounded-full bg-teal-soft px-2 py-0.5 text-[8.5px] font-semibold uppercase tracking-wide text-[#276B68] shadow sm:px-3 sm:py-1 sm:text-xs">
+              {x}
+            </span>
           ))}
         </div>
-        <div className="min-w-0 flex-1">
-          {f.name && (
-            <p className="inline-flex animate-fadein flex-wrap items-baseline gap-x-1.5 rounded-lg bg-ink/85 px-2 py-0.5 text-paper shadow sm:px-3 sm:py-1">
-              <span className="font-display text-xs font-semibold sm:text-lg">{s.name}</span>
-              <span className="text-[8px] text-paper/75 sm:text-xs">{s.role}</span>
-            </p>
-          )}
-          {f.bridge && s.bridge && <p className="mt-1 animate-fadein text-[8.5px] italic leading-snug text-paper drop-shadow sm:text-[13px]">↳ {s.bridge}</p>}
-          {f.statement && (
-            <p className="mt-1 animate-bubblein rounded-xl rounded-tl-sm bg-paper px-2 py-1 text-[9.5px] leading-snug text-ink shadow-lift sm:rounded-2xl sm:px-3 sm:py-2 sm:text-[15px] [@media(max-height:820px)]:sm:py-1.5 [@media(max-height:820px)]:sm:text-sm">{s.statement}</p>
-          )}
-          {f.statement && quotes.length > 0 && (
-            <ul className="mt-1 space-y-0.5">
-              {quotes.map((p, i) => (
-                <li key={p.id} className="animate-bubblein text-[8.5px] leading-snug text-paper drop-shadow sm:text-[13px]" style={{ animationDelay: `${0.3 + i * 0.4}s` }}>
-                  <span className="font-semibold">{CAST_BY_ID[p.id]?.name}:</span> &ldquo;{p.quote}&rdquo;
-                </li>
-              ))}
-            </ul>
-          )}
-          {f.focus > 0 && (
-            <div className="mt-1 flex flex-wrap gap-0.5 sm:mt-2 sm:gap-1">
-              {s.focus.slice(0, f.focus).map((x) => (
-                <span key={x} className="animate-pop rounded-full bg-teal-soft px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide text-[#276B68] shadow sm:px-2.5 sm:text-[11px]">
-                  {x}
-                </span>
-              ))}
-            </div>
-          )}
-          {f.result && (
-            <div className="mt-1 animate-risein rounded-xl border border-amber/60 bg-amber-soft/95 px-2 py-1 shadow-lift sm:mt-2 sm:rounded-2xl sm:px-3 sm:py-2">
-              <p className="text-[8px] font-bold uppercase tracking-wide text-[#7A5418] sm:text-[11px]">{s.resultLabel}</p>
-              <p className="font-display text-[10px] font-semibold leading-snug text-ink sm:text-base">{s.result}</p>
-            </div>
-          )}
-        </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -596,7 +581,12 @@ function Title({ icon, title, subtitle, tone }: { icon: string; title: string; s
   );
 }
 
-const AVATAR = { xs: "h-6 w-6 sm:h-9 sm:w-9", sm: "h-9 w-9 sm:h-12 sm:w-12 lg:h-14 lg:w-14", lg: "h-14 w-14 sm:h-24 sm:w-24" } as const;
+const AVATAR = {
+  xs: "h-6 w-6 sm:h-9 sm:w-9",
+  sm: "h-10 w-10 sm:h-16 sm:w-16 lg:h-20 lg:w-20",
+  md: "h-12 w-12 sm:h-20 sm:w-20 lg:h-24 lg:w-24",
+  lg: "h-14 w-14 sm:h-24 sm:w-24 lg:h-28 lg:w-28",
+} as const;
 
 function Avatar({ id, size }: { id: string; size: keyof typeof AVATAR }) {
   const c = CAST_BY_ID[id];

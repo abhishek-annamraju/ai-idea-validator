@@ -94,11 +94,15 @@ function LoginForm() {
           </button>
         </form>
         <p className="mt-4 text-center text-xs text-navy/55">No account? Ask whoever runs this app to add you.</p>
-        <p className="mt-2 text-center text-sm">
-          <Link href="/why" className="font-medium text-indigo hover:underline">
-            ▶ Why this investigator?
-          </Link>
-        </p>
+        <Link href="/why" className="inline-flex items-center gap-3 rounded-full bg-gradient-to-r from-amber via-[#E8905A] to-coral px-5 py-3 text-base font-semibold text-ink shadow-[0_8px_30px_-6px_rgba(217,108,95,0.65)] ring-2 ring-amber/40 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_36px_-6px_rgba(217,108,95,0.8)] mt-4 w-full justify-center">
+          <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-ink/85 text-sm text-amber">
+            ▶
+          </span>
+          <span className="text-left leading-tight">
+            Why this investigator?
+            <span className="block text-xs font-medium text-ink/70">See the difference in 90 seconds</span>
+          </span>
+        </Link>
       </div>
     </main>
   );
