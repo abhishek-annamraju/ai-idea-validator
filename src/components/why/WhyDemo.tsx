@@ -12,6 +12,7 @@ import {
   LEFT,
   RIGHT,
   STAGES,
+  THINGS_LINES,
   leftAt,
   rightAt,
   type LeftFrame,
@@ -67,26 +68,19 @@ export function WhyDemo() {
   const { t, playing, setPlaying, speed, setSpeed, seek } = useClock();
   const left = leftAt(t);
   const right = rightAt(t);
-  const compare = useRef<HTMLElement | null>(null);
-  const shown = useRef(false);
-  useEffect(() => {
-    if (right.finished && !shown.current) {
-      shown.current = true;
-      if (typeof window !== "undefined" && window.scrollY < 80 && playing !== undefined) compare.current?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
-    }
-    if (!right.finished) shown.current = false;
-  }, [right.finished, playing]);
   const ended = t >= DURATION;
 
   return (
-    <main className="min-h-dvh bg-[#10161f] text-paper">
+    <main className="flex h-dvh flex-col overflow-hidden bg-[#10161f] text-paper">
       {/* Controls */}
-      <div className="sticky top-0 z-40 border-b border-white/10 bg-[#10161f]/90 backdrop-blur">
+      <div className="z-40 shrink-0 border-b border-white/10 bg-[#10161f]/90 backdrop-blur">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-2 px-3 py-2 sm:px-5">
           <Link href="/" aria-label="Home" className="rounded-full px-2 py-1.5 text-sm text-paper/75 hover:bg-white/10 hover:text-paper sm:px-3">
             ←<span className="hidden sm:inline"> Home</span>
           </Link>
-          <p className="mr-auto truncate font-display text-sm font-semibold sm:text-lg">Why this investigator?</p>
+          <p className="mr-auto min-w-0 truncate font-display text-sm font-semibold sm:text-lg">
+            Why this investigator? <span className="hidden font-sans text-[11px] font-normal text-paper/45 lg:inline">· {ILLUSTRATIVE}</span>
+          </p>
           <button
             onClick={() => {
               if (ended) seek(0);
@@ -125,39 +119,52 @@ export function WhyDemo() {
         </div>
       </div>
 
-      {/* The two sides */}
-      <div className="mx-auto max-w-[1400px] px-1.5 py-2 sm:px-4 sm:py-4">
-        <div className="relative grid min-h-[calc(100dvh-4.5rem)] grid-cols-2 overflow-hidden rounded-2xl shadow-lift sm:h-[calc(100dvh-4.5rem)] sm:min-h-[620px] sm:rounded-3xl lg:min-h-[640px]">
+      {/* The two sides, in one screen: first the regular chat, then the investigation */}
+      <div className="mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 px-1.5 py-1.5 sm:px-4 sm:py-3">
+        <div className="relative grid h-full w-full grid-cols-2 overflow-hidden rounded-2xl shadow-lift sm:rounded-3xl">
           <LeftSide f={left} />
           <RightSide f={right} />
           {/* The seam, and VS */}
           <div aria-hidden className="pointer-events-none absolute inset-y-0 left-1/2 w-[3px] -translate-x-1/2 rotate-[1.5deg] bg-gradient-to-b from-white/0 via-amber/80 to-white/0 shadow-[0_0_18px_4px_rgba(229,168,75,0.5)]" />
-          <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 grid h-10 w-10 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-amber bg-[#1a1f2b] font-display text-sm font-bold text-amber shadow-[0_0_24px_6px_rgba(229,168,75,0.45)] sm:h-16 sm:w-16 sm:text-2xl">
+          <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-30 grid h-10 w-10 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-amber bg-[#1a1f2b] font-display text-sm font-bold text-amber shadow-[0_0_24px_6px_rgba(229,168,75,0.45)] sm:h-16 sm:w-16 sm:text-2xl">
             VS
           </div>
+          {right.finished && (
+            <Compare
+              onReplay={() => {
+                seek(0);
+                setPlaying(true);
+              }}
+            />
+          )}
         </div>
-        <p className="mt-2 text-center text-[11px] text-paper/45">{ILLUSTRATIVE}</p>
       </div>
+    </main>
+  );
+}
 
-      {/* The difference */}
-      <section ref={compare} aria-label="The difference" className={`mx-auto max-w-5xl scroll-mt-16 px-4 pb-16 pt-6 transition-opacity duration-700 ${right.finished ? "opacity-100" : "opacity-40"}`}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-coral">Regular AI chat</p>
-            <ul className="mt-2 space-y-1.5 text-paper/80">
-              {FINAL.compare.left.map((x) => (
-                <li key={x} className="flex gap-2">
+/** The difference, over both sides once they've played. */
+function Compare({ onReplay }: { onReplay: () => void }) {
+  return (
+    <section aria-label="The difference" className="absolute inset-0 z-50 grid animate-fadein place-items-center bg-[#10161f]/75 p-2 backdrop-blur-sm sm:p-6">
+      <div className="scroll-slim max-h-full w-full max-w-4xl overflow-y-auto rounded-2xl border border-white/15 bg-[#161d28]/95 p-3 shadow-lift sm:rounded-3xl sm:p-6">
+        <div className="grid grid-cols-2 gap-2 sm:gap-4">
+          <div className="rounded-xl border border-white/10 bg-white/5 p-2 sm:rounded-2xl sm:p-4">
+            <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-coral sm:text-[11px]">Regular AI chat</p>
+            <ul className="mt-1 space-y-0.5 text-[10px] text-paper/80 sm:mt-2 sm:space-y-1.5 sm:text-base">
+              {FINAL.compare.left.map((x, i) => (
+                <li key={x} className={`flex gap-1.5 ${i > 3 ? "hidden sm:flex" : ""}`}>
                   <span aria-hidden className="text-coral">✕</span>
                   {x}
                 </li>
               ))}
             </ul>
           </div>
-          <div className="rounded-3xl border border-teal/40 bg-teal/10 p-5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-teal">Entrepreneurial Investigator</p>
-            <ul className="mt-2 space-y-1.5 text-paper/90">
-              {FINAL.compare.right.map((x) => (
-                <li key={x} className="flex gap-2">
+          <div className="rounded-xl border border-teal/40 bg-teal/10 p-2 sm:rounded-2xl sm:p-4">
+            <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-teal sm:text-[11px]">Entrepreneurial Investigator</p>
+            <ul className="mt-1 space-y-0.5 text-[10px] text-paper/90 sm:mt-2 sm:space-y-1.5 sm:text-base">
+              {FINAL.compare.right.map((x, i) => (
+                <li key={x} className={`flex gap-1.5 ${i > 3 ? "hidden sm:flex" : ""}`}>
                   <span aria-hidden className="text-teal">✓</span>
                   {x}
                 </li>
@@ -165,29 +172,23 @@ export function WhyDemo() {
             </ul>
           </div>
         </div>
-        <p className="mt-8 text-center font-display text-2xl font-semibold leading-snug sm:text-3xl">
+        <p className="mt-3 text-center font-display text-sm font-semibold leading-snug sm:mt-6 sm:text-3xl">
           {FINAL.line[0]}
           <br />
           <span className="text-amber">{FINAL.line[1]}</span>
         </p>
-        <p className="mt-2 text-center text-paper/55">{FINAL.alt}</p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link href="/new" className="btn-primary">
+        <p className="mt-1 text-center text-[10px] text-paper/55 sm:text-base">{FINAL.alt}</p>
+        <div className="mt-3 flex flex-wrap justify-center gap-2 sm:mt-5 sm:gap-3">
+          <Link href="/new" className="btn-primary !px-3 !py-2 text-xs sm:!px-5 sm:!py-2.5 sm:text-sm">
             Start investigating your idea →
           </Link>
-          <button
-            onClick={() => {
-              seek(0);
-              setPlaying(true);
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-            className="btn border border-white/20 text-paper hover:bg-white/10"
-          >
+          <button onClick={onReplay} className="btn border border-white/20 !px-3 !py-2 text-xs text-paper hover:bg-white/10 sm:!px-5 sm:!py-2.5 sm:text-sm">
             ↺ Watch again
           </button>
         </div>
-      </section>
-    </main>
+        <p className="mt-2 text-center text-[9px] text-paper/40 sm:text-[11px]">{ILLUSTRATIVE}</p>
+      </div>
+    </section>
   );
 }
 
@@ -294,22 +295,22 @@ function LeftSide({ f }: { f: LeftFrame }) {
       </div>
 
       {/* "Here are 100 things to consider" */}
-      {f.things > 0 && (
+      {f.things && (
         <div className="absolute bottom-[9%] right-[3%] z-20 w-[52%] animate-risein rounded-2xl bg-paper/95 px-2 py-1.5 text-ink shadow-lift sm:rounded-3xl sm:px-4 sm:py-3">
           <p className="text-[8.5px] font-semibold leading-tight sm:text-sm">
             <span aria-hidden className="mr-1 inline-grid h-3.5 w-3.5 place-items-center rounded-full bg-ink align-middle text-[6px] text-paper sm:h-5 sm:w-5 sm:text-[10px]">
               AI
             </span>
-            Here are <span className="tabular-nums text-coral">{f.things}</span> things to consider:
+            Here are <span className="text-coral">100</span> things to consider:
           </p>
           <ol className="mt-1 grid grid-cols-1 gap-x-3 text-[8px] leading-tight text-navy/80 sm:grid-cols-2 sm:text-[11px]">
-            {LEFT.things.slice(0, Math.min(10, Math.ceil(f.things / 3))).map((x, i) => (
+            {LEFT.things.slice(0, f.thingsShown).map((x, i) => (
               <li key={x} className={i >= 5 ? "hidden sm:list-item" : ""}>
                 {i + 1}. {x}
               </li>
             ))}
           </ol>
-          {f.things > 10 && <p className="mt-0.5 text-[8px] text-navy/55 sm:text-[11px]">… and {f.things - 10} more</p>}
+          {f.thingsShown >= THINGS_LINES && <p className="mt-0.5 animate-fadein text-[8px] text-navy/55 sm:text-[11px]">… and {100 - THINGS_LINES} more</p>}
         </div>
       )}
 
@@ -326,6 +327,9 @@ function LeftSide({ f }: { f: LeftFrame }) {
           </span>
         );
       })}
+
+      {/* Its turn is over: dimmed while the other side plays (the verdict stays readable) */}
+      <div aria-hidden className={`pointer-events-none absolute inset-0 z-[35] bg-[#0b1018] transition-opacity duration-1000 ${f.dim ? "opacity-50" : "opacity-0"}`} />
 
       {/* The end */}
       {f.end && (
@@ -351,8 +355,10 @@ function RightSide({ f }: { f: RightFrame }) {
 
       <Title icon="👥" title={RIGHT.title} subtitle={RIGHT.subtitle} tone="warm" />
 
+      {f.waiting && <UpNext />}
+
       {/* The perspectives so far */}
-      <div className="relative z-10 mx-auto mt-1 flex min-h-[40px] max-w-full flex-wrap items-center justify-center gap-0.5 px-2 sm:min-h-[56px] sm:gap-1">
+      <div className={`relative z-10 mx-auto ${f.waiting ? "invisible" : ""} mt-1 flex min-h-[40px] max-w-full flex-wrap items-center justify-center gap-0.5 px-2 sm:min-h-[56px] sm:gap-1`}>
         {STAGES.slice(0, f.done).map((s, i) => (
           <span key={s.key} className="flex items-center gap-0.5 sm:gap-1">
             {i > 0 && (
@@ -389,24 +395,24 @@ function RightSide({ f }: { f: RightFrame }) {
       </div>
 
       {/* From a broad idea → to a clearer concept → with a plan */}
-      <Band f={f} />
+      {!f.waiting && <Band f={f} />}
 
       {/* Lenses */}
-      <div className="relative z-10 mx-1.5 mb-1.5 rounded-2xl bg-paper/90 px-1.5 py-1 shadow-card backdrop-blur sm:mx-4 sm:mb-3 sm:px-3 sm:py-2">
+      <div className={`relative z-10 ${f.waiting ? "hidden" : ""} mx-1.5 mb-1.5 rounded-2xl bg-paper/90 px-1.5 py-1 shadow-card backdrop-blur sm:mx-4 sm:mb-3 sm:px-3 sm:py-2`}>
         {f.finished ? (
           <p className="animate-pop rounded-xl bg-indigo px-2 py-1 text-center font-display text-[10px] font-semibold leading-tight text-paper shadow-[0_0_24px_4px_rgba(98,87,217,0.45)] sm:py-2 sm:text-lg">
             {RIGHT.end[0]} {RIGHT.end[1]}
           </p>
         ) : (
           <>
-            <p className="hidden text-center text-[11px] font-semibold text-navy/70 sm:block">{RIGHT.lensesTitle}</p>
+            <p className="hidden text-center text-[11px] font-semibold text-navy/70 sm:block [@media(max-height:820px)]:!hidden">{RIGHT.lensesTitle}</p>
             <div className="mt-0.5 grid grid-cols-8 gap-0.5 text-center">
               {STAGES.map((s, i) => (
                 <span key={s.key} className={`flex flex-col items-center transition-all duration-700 ${i < f.lenses ? "opacity-100" : "opacity-25 grayscale"}`}>
                   <span className="text-xs sm:text-xl" aria-hidden>
                     {s.lens.icon}
                   </span>
-                  <span className="hidden text-[9px] leading-tight text-navy/75 lg:block">{s.lens.label}</span>
+                  <span className="hidden text-[9px] leading-tight text-navy/75 lg:block [@media(max-height:820px)]:!hidden">{s.lens.label}</span>
                 </span>
               ))}
             </div>
@@ -417,18 +423,35 @@ function RightSide({ f }: { f: RightFrame }) {
   );
 }
 
+/** While the regular chat plays: the investigation is waiting its turn. */
+function UpNext() {
+  return (
+    <div className="absolute inset-0 z-[5] grid place-items-center bg-[#1b1320]/55 px-3 backdrop-blur-[2px]">
+      <div className="max-w-sm rounded-2xl border border-white/20 bg-[#2b2130]/80 p-3 text-center shadow-lift sm:rounded-3xl sm:p-5">
+        <p className="font-display text-xs font-semibold text-paper sm:text-xl">Same idea. A different approach.</p>
+        <p className="mt-0.5 text-[9px] text-paper/70 sm:text-sm">Up next, once the chat on the left is done…</p>
+        <div className="mt-2 flex flex-wrap justify-center gap-0.5 opacity-60 grayscale sm:mt-3 sm:gap-1">
+          {STAGES.map((s) => (
+            <Avatar key={s.key} id={s.people[0].id} size="xs" />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function StageCard({ s, f }: { s: Stage; f: RightFrame }) {
-  const many = s.people.length > 1;
+  const n = s.people.length;
+  const quotes = s.people.filter((p) => p.quote);
   return (
     <div className="w-full max-w-xl animate-risein">
-      <div className={`flex ${many ? "flex-col items-center" : "items-start"} gap-1.5 sm:gap-3`}>
-        {/* Who's here */}
-        <div className={`flex shrink-0 ${many ? "gap-1 sm:gap-2" : ""}`}>
+      <div className="flex items-start gap-1.5 sm:gap-3">
+        {/* Who's here: one big face, or a small group */}
+        <div className={`shrink-0 ${n === 1 ? "" : `grid gap-1 ${n > 2 ? "grid-cols-2" : "grid-cols-1"}`}`}>
           {s.people.map((p, i) => (
-            <div key={p.id} className="flex animate-pop flex-col items-center" style={{ animationDelay: `${i * 0.25}s` }}>
-              <Avatar id={p.id} size={many ? "sm" : "lg"} />
-              {p.label && !p.quote && <span className="mt-0.5 hidden max-w-[7rem] text-center text-[9px] font-semibold leading-tight text-paper drop-shadow sm:block">{p.label}</span>}
-              {p.quote && f.statement && <span className="mt-0.5 max-w-[5.5rem] animate-bubblein rounded-lg bg-paper/95 px-1 py-0.5 text-center text-[8px] leading-tight text-ink shadow sm:max-w-[8rem] sm:px-2 sm:text-[11px]">&ldquo;{p.quote}&rdquo;</span>}
+            <div key={p.id} className="flex animate-pop flex-col items-center" style={{ animationDelay: `${i * 0.25}s` }} title={p.label}>
+              <Avatar id={p.id} size={n === 1 ? "lg" : "sm"} />
+              {p.label && !p.quote && <span className="mt-0.5 hidden max-w-[5.5rem] text-center text-[9px] font-semibold leading-tight text-paper drop-shadow lg:block">{p.label}</span>}
             </div>
           ))}
         </div>
@@ -439,9 +462,18 @@ function StageCard({ s, f }: { s: Stage; f: RightFrame }) {
               <span className="text-[8px] text-paper/75 sm:text-xs">{s.role}</span>
             </p>
           )}
-          {f.bridge && s.bridge && <p className="mt-1 animate-fadein text-[8.5px] italic leading-snug text-paper drop-shadow sm:text-sm">↳ {s.bridge}</p>}
+          {f.bridge && s.bridge && <p className="mt-1 animate-fadein text-[8.5px] italic leading-snug text-paper drop-shadow sm:text-[13px]">↳ {s.bridge}</p>}
           {f.statement && (
-            <p className="mt-1 animate-bubblein rounded-xl rounded-tl-sm bg-paper px-2 py-1 text-[9.5px] leading-snug text-ink shadow-lift sm:rounded-2xl sm:px-3 sm:py-2 sm:text-[15px]">{s.statement}</p>
+            <p className="mt-1 animate-bubblein rounded-xl rounded-tl-sm bg-paper px-2 py-1 text-[9.5px] leading-snug text-ink shadow-lift sm:rounded-2xl sm:px-3 sm:py-2 sm:text-[15px] [@media(max-height:820px)]:sm:py-1.5 [@media(max-height:820px)]:sm:text-sm">{s.statement}</p>
+          )}
+          {f.statement && quotes.length > 0 && (
+            <ul className="mt-1 space-y-0.5">
+              {quotes.map((p, i) => (
+                <li key={p.id} className="animate-bubblein text-[8.5px] leading-snug text-paper drop-shadow sm:text-[13px]" style={{ animationDelay: `${0.3 + i * 0.4}s` }}>
+                  <span className="font-semibold">{CAST_BY_ID[p.id]?.name}:</span> &ldquo;{p.quote}&rdquo;
+                </li>
+              ))}
+            </ul>
           )}
           {f.focus > 0 && (
             <div className="mt-1 flex flex-wrap gap-0.5 sm:mt-2 sm:gap-1">
@@ -508,7 +540,7 @@ function Band({ f }: { f: RightFrame }) {
       <div className="grid gap-1.5 sm:grid-cols-[0.9fr_auto_1.3fr_1.1fr] sm:items-stretch sm:gap-2">
         <div className="hidden rounded-xl bg-paper/95 p-2 text-ink sm:block">
           <p className="text-[10px] font-bold uppercase tracking-wide text-navy/55">From a broad idea…</p>
-          <p className="mt-0.5 text-xs leading-snug lg:text-sm">
+          <p className="mt-0.5 text-xs leading-snug">
             {RIGHT.original} <span aria-hidden>💡</span>
           </p>
         </div>

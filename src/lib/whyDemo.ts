@@ -144,7 +144,7 @@ export const STAGES: Stage[] = [
       { id: "vera", label: "Technology + operations" },
     ],
     name: "Research Team",
-    role: "Naya, Aarini & Vera",
+    role: "Naya (people) · Aarini (business) · Vera (tech)",
     bridge: "Kai, Maya and Remy narrowed the question. Now: does it show up in the real world?",
     statement: "Let's find out what the world actually says.",
     focus: ["Real user signals", "Customer segments", "Competitors", "Alternatives", "Market signals", "Technical constraints", "Operational reality"],
@@ -242,45 +242,55 @@ export const FINAL = {
 
 // ——— Timeline ——————————————————————————————————————————————————————————
 
+/** The left plays first, and fast. */
 export const LEFT_T = {
   user: 1,
-  reply: 2.5,
-  firstQuestion: 4,
-  things: 17,
-  thingsEnd: 42,
-  books: 20,
-  bookEvery: 3,
-  branches: 24,
+  reply: 2,
+  firstQuestion: 3,
+  things: 10,
+  thingsEnd: 26,
+  books: 12,
+  bookEvery: 2.5,
+  branches: 14,
   branchEvery: 1.1,
-  stickies: 28,
-  stickyEvery: 6,
-  end: 80,
+  stickies: 16,
+  stickyEvery: 3,
+  end: 38,
 };
 
-/** When each question appears: the gaps shrink (1.6 s → 0.25 s), so it speeds up. */
+/** How many of the "100 things" list lines there are to reveal. */
+export const THINGS_LINES = 10;
+
+/** When each question appears: the gaps shrink (1.2 s → 0.25 s), so it speeds up. */
 export const QUESTION_TIMES: number[] = (() => {
   const out: number[] = [];
   let t = LEFT_T.firstQuestion;
   for (let i = 0; i < LEFT.questions.length; i++) {
     out.push(t);
-    t += Math.max(0.25, 1.6 * 0.82 ** i);
+    t += Math.max(0.25, 1.2 * 0.8 ** i);
   }
   return out;
 })();
 
-export const RIGHT_T = { user: 1, opener: 4, stages: 7, stage: 10, final: 88, done: 98 };
-export const DURATION = RIGHT_T.done + 2;
+/** Then the right, once the left is done, and slower: one perspective at a time. */
+const START = LEFT_T.end + 2;
+export const RIGHT_T = { start: START, user: START + 0.5, opener: START + 2, stages: START + 5, stage: 13, final: 0, done: 0 };
+RIGHT_T.final = RIGHT_T.stages + 8 * RIGHT_T.stage;
+RIGHT_T.done = RIGHT_T.final + 8;
+export const DURATION = RIGHT_T.done + 3;
 
 /** Inside a stage (seconds from its start). */
-export const STAGE_T = { people: 0, name: 0.6, bridge: 1.2, statement: 2.2, focus: 3.4, focusEvery: 0.55 };
-export const resultAt = (s: Stage) => STAGE_T.focus + s.focus.length * STAGE_T.focusEvery + 0.5;
+export const STAGE_T = { people: 0, name: 0.8, bridge: 1.8, statement: 3.2, focus: 4.8, focusEvery: 0.8 };
+export const resultAt = (s: Stage) => STAGE_T.focus + s.focus.length * STAGE_T.focusEvery + 0.6;
 
 export interface LeftFrame {
   user: boolean;
   reply: boolean;
   questions: number;
-  /** How many of the "100 things" have been counted so far. */
-  things: number;
+  /** The "100 things" card is up. */
+  things: boolean;
+  /** How many of its lines are showing. */
+  thingsShown: number;
   books: number;
   branches: number;
   stickies: number;
@@ -288,27 +298,33 @@ export interface LeftFrame {
   scribbles: number;
   face: "explain" | "think" | "whoa" | "unconvinced";
   end: boolean;
+  /** The other side has the floor now. */
+  dim: boolean;
 }
 
 export function leftAt(t: number): LeftFrame {
   const count = (start: number, every: number, max: number) => (t < start ? 0 : Math.min(max, 1 + Math.floor((t - start) / every)));
-  const things = t < LEFT_T.things ? 0 : t >= LEFT_T.thingsEnd ? 100 : Math.round(100 * ((t - LEFT_T.things) / (LEFT_T.thingsEnd - LEFT_T.things)) ** 1.6);
+  const thingsShown = t < LEFT_T.things ? 0 : Math.min(THINGS_LINES, 1 + Math.floor(((t - LEFT_T.things) / (LEFT_T.thingsEnd - LEFT_T.things)) * THINGS_LINES));
   const stickies = count(LEFT_T.stickies, LEFT_T.stickyEvery, LEFT.stickies.length);
   return {
     user: t >= LEFT_T.user,
     reply: t >= LEFT_T.reply,
     questions: QUESTION_TIMES.filter((q) => q <= t).length,
-    things,
+    things: t >= LEFT_T.things,
+    thingsShown,
     books: count(LEFT_T.books, LEFT_T.bookEvery, LEFT.books.length),
     branches: count(LEFT_T.branches, LEFT_T.branchEvery, LEFT.branches.length),
     stickies,
-    scribbles: Math.min(9, Math.max(0, Math.floor((t - 6) / 5))),
-    face: t < 6 ? "explain" : t < 18 ? "think" : t < 45 ? "whoa" : "unconvinced",
+    scribbles: Math.min(9, Math.max(0, Math.floor((t - 5) / 3.5))),
+    face: t < 4 ? "explain" : t < 12 ? "think" : t < 26 ? "whoa" : "unconvinced",
     end: t >= LEFT_T.end,
+    dim: t >= RIGHT_T.start,
   };
 }
 
 export interface RightFrame {
+  /** Before the left has finished: waiting its turn. */
+  waiting: boolean;
   user: boolean;
   opener: boolean;
   /** The stage on stage (-1 before the first, STAGES.length once they've all been). */
@@ -339,6 +355,7 @@ export function rightAt(t: number): RightFrame {
   const result = Boolean(s && local >= resultAt(s));
   const done = stage < 0 ? 0 : inStage ? stage : STAGES.length;
   return {
+    waiting: t < RIGHT_T.start,
     user: t >= RIGHT_T.user,
     opener: t >= RIGHT_T.opener,
     stage,

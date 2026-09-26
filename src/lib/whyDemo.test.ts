@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { buddySprite } from "./buddies";
-import { DURATION, FINAL, ILLUSTRATIVE, LEFT, LEFT_T, QUESTION_TIMES, RIGHT_T, STAGES, leftAt, rightAt } from "./whyDemo";
+import { DURATION, FINAL, ILLUSTRATIVE, LEFT, LEFT_T, QUESTION_TIMES, RIGHT_T, STAGES, THINGS_LINES, leftAt, rightAt } from "./whyDemo";
 
 const sample = (from: number, to: number, step = 0.25) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
 
@@ -18,14 +18,35 @@ describe("the left: a regular AI chat", () => {
     let prev = leftAt(0);
     for (const t of sample(0, DURATION)) {
       const f = leftAt(t);
-      for (const k of ["questions", "things", "books", "branches", "stickies", "scribbles"] as const) expect(f[k]).toBeGreaterThanOrEqual(prev[k]);
+      for (const k of ["questions", "thingsShown", "books", "branches", "stickies", "scribbles"] as const) expect(f[k]).toBeGreaterThanOrEqual(prev[k]);
       prev = f;
     }
     expect(leftAt(LEFT_T.end - 0.1).end).toBe(false);
     const end = leftAt(LEFT_T.end);
     expect(end.end).toBe(true);
     expect(end.questions).toBe(LEFT.questions.length);
-    expect(end.things).toBe(100);
+    expect(end.things).toBe(true);
+    expect(end.thingsShown).toBe(THINGS_LINES);
+  });
+});
+
+describe("one after the other", () => {
+  it("the investigation waits for the regular chat to finish", () => {
+    for (const t of sample(0, LEFT_T.end)) {
+      const r = rightAt(t);
+      expect(r.waiting).toBe(true);
+      expect(r.stage).toBe(-1);
+      expect(r.user).toBe(false);
+      expect(leftAt(t).dim).toBe(false);
+    }
+    expect(RIGHT_T.start).toBeGreaterThan(LEFT_T.end);
+    expect(rightAt(RIGHT_T.start).waiting).toBe(false);
+    expect(leftAt(RIGHT_T.start).dim).toBe(true);
+  });
+
+  it("the investigation is the slower of the two: every perspective gets time to land", () => {
+    expect(RIGHT_T.stage).toBeGreaterThanOrEqual(12);
+    expect(RIGHT_T.stage * STAGES.length).toBeGreaterThan(LEFT_T.end * 2);
   });
 });
 
@@ -79,7 +100,7 @@ describe("the script", () => {
 
   it("is short, labelled as a demo, and never claims validation", () => {
     expect(DURATION).toBeGreaterThanOrEqual(60);
-    expect(DURATION).toBeLessThanOrEqual(120);
+    expect(DURATION).toBeLessThanOrEqual(170);
     expect(ILLUSTRATIVE).toMatch(/Illustrative/);
     const all = JSON.stringify({ STAGES, FINAL });
     expect(all).not.toMatch(/\bvalidated\b/i);
