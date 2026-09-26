@@ -130,11 +130,11 @@ function thesisFromUser(text: string): FounderThesis {
   // A question isn't a position: only statements fill in the thesis.
   const statement = !/\?\s*$/.test(text.trim());
   const geo = text.match(/\b(india|the us|usa|united states|uk|europe|singapore|uae|germany|canada|australia)\b/i)?.[0];
-  if (geo) out.geography = `${geo.replace(/^the /i, "")} (${statement ? "your suggestion" : "you raised it"}; what we're optimising for is still open)`;
-  if (statement && /\b(mvp|first version|smallest|prototype|pilot)\b/i.test(text)) out.mvp = `As you put it: "${clip(text.trim(), 140)}"`;
+  if (geo) out.geography = `${geo.replace(/^the /i, "")} (${statement ? "your suggestion" : "you raised it"}; why there is still open)`;
+  if (statement && /\b(mvp|first version|smallest|prototype|pilot)\b/i.test(text)) out.mvp = `As you put it: "${clip(text.trim(), 60)}"`;
   if (AUTOMATE.test(text)) out.howItWorks = "Automation-heavy, as you see it; which steps need judgment is still open.";
-  if (statement && /\b(hire|hiring|team|engineer|developer)\b/i.test(text)) out.team = `As you put it: "${clip(text.trim(), 140)}"`;
-  if (/\b(pvt|private limited|llp|llc|incorporat\w*|corporation|entity)\b/i.test(text)) out.company = `To investigate with Clara or a professional (you raised: "${clip(text.trim(), 80)}")`;
+  if (statement && /\b(hire|hiring|team|engineer|developer)\b/i.test(text)) out.team = `As you put it: "${clip(text.trim(), 60)}"`;
+  if (/\b(pvt|private limited|llp|llc|incorporat\w*|corporation|entity)\b/i.test(text)) out.company = `To investigate with Clara or a professional (you raised: "${clip(text.trim(), 50)}")`;
   return out;
 }
 

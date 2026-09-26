@@ -96,6 +96,15 @@ export function normalizeNotes(
   return out.slice(0, 5);
 }
 
+/** Clip to n characters at a word boundary, with an ellipsis: napkin text stays a line, not a paragraph. */
+export function brief(t: string, n: number): string {
+  const x = t.trim().replace(/\s+/g, " ");
+  if (x.length <= n) return x;
+  const cut = x.slice(0, n - 1);
+  const at = cut.lastIndexOf(" ");
+  return `${(at > n * 0.6 ? cut.slice(0, at) : cut).replace(/[\s,;:.—-]+$/, "")}…`;
+}
+
 const key = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 /** Turns since each of them last spoke (counting your turns). */
@@ -251,18 +260,18 @@ export function mergeUnknowns(
   const all = existing.map((u) => ({ ...u }));
   const changed: FounderUnknown[] = [];
   for (const r of raw) {
-    const question = r.question?.trim().replace(/\s+/g, " ").slice(0, 240);
+    const question = r.question?.trim() ? brief(r.question, 160) : "";
     if (!question || question.length < 8) continue;
     const c = r.confidence?.trim().toLowerCase();
     const confidence = (CONFIDENCE as readonly string[]).includes(c ?? "") ? (c as FounderUnknown["confidence"]) : undefined;
     const by = r.by?.trim().toLowerCase() ?? "";
     const patch = {
-      ...(r.why?.trim() ? { why: r.why.trim().slice(0, 240) } : {}),
-      ...(r.evidence?.trim() ? { evidence: r.evidence.trim().slice(0, 240) } : {}),
-      ...(r.belief?.trim() ? { belief: r.belief.trim().slice(0, 240) } : {}),
+      ...(r.why?.trim() ? { why: brief(r.why, 140) } : {}),
+      ...(r.evidence?.trim() ? { evidence: brief(r.evidence, 140) } : {}),
+      ...(r.belief?.trim() ? { belief: brief(r.belief, 140) } : {}),
       ...(confidence ? { confidence } : {}),
-      ...(r.changeMind?.trim() ? { changeMind: r.changeMind.trim().slice(0, 240) } : {}),
-      ...(r.nextTest?.trim() ? { nextTest: r.nextTest.trim().slice(0, 240) } : {}),
+      ...(r.changeMind?.trim() ? { changeMind: brief(r.changeMind, 140) } : {}),
+      ...(r.nextTest?.trim() ? { nextTest: brief(r.nextTest, 140) } : {}),
       ...(r.answered ? { status: "answered" as const } : {}),
     };
     const at = all.findIndex((u) => key(u.question) === key(question));
@@ -297,7 +306,7 @@ export function cleanThesis(raw: { field: string; value: string }[] | undefined)
   for (const r of raw ?? []) {
     const f = r.field?.trim() as keyof FounderThesis;
     const v = r.value?.trim();
-    if (v && (THESIS_KEYS as string[]).includes(f)) out[f] = v.slice(0, 400);
+    if (v && (THESIS_KEYS as string[]).includes(f)) out[f] = brief(v, 120);
   }
   return out;
 }

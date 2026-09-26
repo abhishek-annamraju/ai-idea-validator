@@ -19,8 +19,8 @@ import { CAST_BY_ID, DUO_FACES } from "./buddies";
 import { DUO_IDS, DUO_RULES, THESIS_FIELDS, duoLaneOf } from "./cofounders";
 import { getPersona } from "./personas";
 import { runFallback } from "./conversation/fallback";
-import { runLive } from "./conversation/live";
-import { cleanThesis, mergeUnknowns, normalizeFounderSnapshot, NOTHING_BACKED } from "./conversation/table";
+import { cleanPitch, runLive } from "./conversation/live";
+import { brief, cleanThesis, mergeUnknowns, normalizeFounderSnapshot, NOTHING_BACKED } from "./conversation/table";
 import { recommendNext } from "./recommend";
 import { createSession, markConcluded } from "./research/director";
 import { makeEmptyDimensions, type ChatMessage, type ConversationRecord, type FounderUnknown, type Idea, type InvestigationResult } from "./types";
@@ -289,6 +289,20 @@ describe("founder helpers", () => {
 
   it("only known thesis fields survive", () => {
     expect(cleanThesis([{ field: "tech", value: "Off-the-shelf" }, { field: "score", value: "9" }, { field: "team", value: " " }])).toEqual({ tech: "Off-the-shelf" });
+  });
+
+  it("keeps the napkin to short lines, not paragraphs", () => {
+    const long = "word ".repeat(100);
+    expect(cleanThesis([{ field: "mvp", value: long }]).mvp!.length).toBeLessThanOrEqual(120);
+    const { changed } = mergeUnknowns([], [{ question: `Can we ${long}?`, why: long, nextTest: long, by: "arin" }]);
+    expect(changed[0].question.length).toBeLessThanOrEqual(160);
+    expect(changed[0].why.length).toBeLessThanOrEqual(140);
+    expect(changed[0].nextTest.length).toBeLessThanOrEqual(140);
+    const p = cleanPitch({ text: "A thin routing layer.", changed: long, why: long, evidence: long, assumptions: [long] }, "")!;
+    for (const x of [p.changed!, p.why!, p.evidence!]) expect(x.length).toBeLessThanOrEqual(120);
+    expect(p.assumptions![0].length).toBeLessThanOrEqual(100);
+    expect(brief("A short line.", 120)).toBe("A short line.");
+    expect(brief("one two three four five six", 15)).toBe("one two three…");
   });
 
   it("with evidence, what we believe stays", () => {

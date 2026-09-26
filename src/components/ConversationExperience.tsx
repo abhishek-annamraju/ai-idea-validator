@@ -680,7 +680,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
         </div>
         {napkin && (
           <aside aria-label="The napkin" className="hidden lg:block">
-            <div className="sticky top-4 mt-12 max-h-[calc(100dvh-2rem)] overflow-hidden rounded-3xl border border-white/50 bg-paper/92 p-4 shadow-lift backdrop-blur">
+            <div className="sticky top-4 mt-12 max-h-[calc(100dvh-2rem)] overflow-hidden rounded-3xl border border-white/50 bg-paper/95 p-4 shadow-lift backdrop-blur">
               {napkin}
             </div>
           </aside>

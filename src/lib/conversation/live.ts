@@ -13,6 +13,7 @@ import { NOTE_GUIDE, TABLE_RULES, TEAM, TEAM_IDS, isTeamId, teamText } from "../
 import { NOTE_KINDS, type FounderThesis, type FounderUnknown, type PitchChange, type Source, type TableNote } from "../types";
 import {
   DUO_ROSTER,
+  brief,
   INVESTOR_ROSTER,
   cleanThesis,
   mergeUnknowns,
@@ -430,11 +431,11 @@ export const TableBurst = z.object({
     .describe("0–3 NEW things worth tracking from this turn (not repeats of the napkin)"),
   pitch: z
     .object({
-      text: z.string().describe('the current business thesis in one or two sentences, ONLY when this turn genuinely moved it; otherwise ""'),
-      changed: z.string().describe("what changed from the previous version, in a short phrase"),
-      why: z.string().describe("why it changed: the point made at the table"),
-      evidence: z.string().describe('what supports the change (a source, a customer call, the research), or "No evidence yet: based on what you believe"'),
-      assumptions: z.array(z.string()).describe("what the new version still assumes (0–3)"),
+      text: z.string().describe('the current business thesis in ONE sentence (at most ~25 words), ONLY when this turn genuinely moved it; otherwise ""'),
+      changed: z.string().describe("what changed from the previous version: a short phrase, at most 10 words"),
+      why: z.string().describe("why it changed: the point made at the table, at most 12 words"),
+      evidence: z.string().describe('what supports the change (a source, a customer call, the research) in at most 12 words, or "No evidence yet: based on what you believe"'),
+      assumptions: z.array(z.string()).describe("what the new version still assumes (0–3), each at most 10 words"),
     })
     .describe("the pitch's evolution: leave text empty unless it genuinely moved"),
   check: z
@@ -448,13 +449,13 @@ export const TableBurst = z.object({
 });
 
 const UnknownItem = z.object({
-  question: z.string().describe("the founder-level question, in plain words"),
-  why: z.string().describe("why it matters to building this company"),
-  evidence: z.string().describe("what we know so far (from the context or this conversation), labelled for what it is"),
-  belief: z.string().describe("what we currently believe"),
+  question: z.string().describe("the founder-level question, in plain words, at most 15 words"),
+  why: z.string().describe("why it matters to building this company, at most 12 words"),
+  evidence: z.string().describe("what we know so far (from the context or this conversation), labelled for what it is, at most 12 words"),
+  belief: z.string().describe("what we currently believe, at most 12 words"),
   confidence: z.string().describe('"low" | "some" | "fair" (words, never scores)'),
-  changeMind: z.string().describe("what would change our mind"),
-  nextTest: z.string().describe("the cheapest / fastest way to find out"),
+  changeMind: z.string().describe("what would change our mind, at most 12 words"),
+  nextTest: z.string().describe("the cheapest / fastest way to find out, at most 12 words"),
   by: z.string().describe('"arin", "nia" or "you"'),
   answered: z.boolean().describe("true only when this conversation genuinely answered it"),
 });
@@ -469,16 +470,16 @@ export const DuoBurst = TableBurst.extend({
   ),
   pitch: z
     .object({
-      text: z.string().describe('the founder thesis in one or two sentences (what we build, for whom, the smallest version), ONLY when this turn genuinely moved it; otherwise ""'),
-      changed: z.string().describe("what changed from the previous version, in a short phrase"),
-      why: z.string().describe("why it changed: the point made on the terrace"),
-      evidence: z.string().describe('what supports the change, or "No evidence yet: based on what you believe"'),
-      assumptions: z.array(z.string()).describe("what it still assumes (0–3)"),
+      text: z.string().describe('the founder thesis in ONE sentence of at most ~20 words (what we build, for whom, the smallest version), ONLY when this turn genuinely moved it; otherwise ""'),
+      changed: z.string().describe("what changed from the previous version: a short phrase, at most 10 words"),
+      why: z.string().describe("why it changed: the point made on the terrace, at most 12 words"),
+      evidence: z.string().describe('what supports the change in at most 12 words, or "No evidence yet: based on what you believe"'),
+      assumptions: z.array(z.string()).describe("what it still assumes (0–3), each at most 10 words"),
     })
     .describe("the founder thesis's one-liner: leave text empty unless it genuinely moved"),
   unknowns: z.array(UnknownItem).describe("founder unknowns: 0–2 NEW or UPDATED this turn (match an existing one by its question to update it); at the opening, 3–5 inherited from the investigation"),
   thesis: z
-    .array(z.object({ field: z.string().describe(THESIS_FIELDS.map(([k]) => k).join(" | ")), value: z.string() }))
+    .array(z.object({ field: z.string().describe(THESIS_FIELDS.map(([k]) => k).join(" | ")), value: z.string().describe("a short phrase, at most 12 words, never a paragraph") }))
     .describe("founder thesis fields this turn genuinely filled in or changed (0–4); never invent"),
 });
 
@@ -551,14 +552,14 @@ const TABLE_FAREWELL =
 
 /** A pitch change from the model, only when the thesis genuinely moved; a change nothing supports says so. */
 export function cleanPitch(p: { text: string; changed: string; why: string; evidence: string; assumptions: string[] } | undefined, current: string): PitchChange | undefined {
-  const text = p?.text?.trim().slice(0, 500);
+  const text = p?.text?.trim() ? brief(p.text, 280) : "";
   if (!text || text === current.trim()) return undefined;
   return {
     text,
-    changed: p!.changed?.trim().slice(0, 200) || undefined,
-    why: p!.why?.trim().slice(0, 240) || undefined,
-    evidence: p!.evidence?.trim().slice(0, 240) || "No evidence yet: based on what you believe",
-    assumptions: (p!.assumptions ?? []).map((a) => a.trim()).filter(Boolean).slice(0, 3),
+    changed: p!.changed?.trim() ? brief(p!.changed, 120) : undefined,
+    why: p!.why?.trim() ? brief(p!.why, 120) : undefined,
+    evidence: p!.evidence?.trim() ? brief(p!.evidence, 120) : "No evidence yet: based on what you believe",
+    assumptions: (p!.assumptions ?? []).map((a) => a.trim()).filter(Boolean).slice(0, 3).map((a) => brief(a, 100)),
   };
 }
 
