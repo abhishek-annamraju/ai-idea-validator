@@ -213,7 +213,7 @@ function NodeDetail({ s, idea }: { s: NodeSummary; idea: Idea }) {
               </li>
             ))}
           </ul>
-          {s.questions.length > 3 && <p className="mt-1 text-xs text-navy/50">+{s.questions.length - 3} more in What I know so far</p>}
+          {s.questions.length > 3 && <p className="mt-1 text-xs text-navy/50">+{s.questions.length - 3} more in Everything Detailed</p>}
         </div>
       )}
 

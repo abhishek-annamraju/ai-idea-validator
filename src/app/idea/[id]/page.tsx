@@ -33,7 +33,7 @@ export default function ObservatoryPage() {
   const hydrated = useHydrated();
   const idea = useIdea(params.id);
   const [tab, setTab] = useState<Tab>("map");
-  // "What I know so far": tapping a part opens the ledger on its evidence.
+  // "Everything Detailed": tapping a part opens the ledger on its evidence.
   const [dim, setDim] = useState<DimensionKey | null>(null);
   const pickDimension = (k: DimensionKey) => {
     setDim(k);
@@ -77,9 +77,9 @@ export default function ObservatoryPage() {
   const unlocked = observatoryUnlocked(idea);
   const tabs: { id: Tab; label: string; short?: string }[] = [
     { id: "map", label: "Observatory" },
-    { id: "structured", label: "Structured" },
     { id: "journey", label: "Journey" },
-    { id: "knowledge", label: "What I know so far", short: "What I know" },
+    { id: "structured", label: "Everything in 5 mins", short: "In 5 mins" },
+    { id: "knowledge", label: "Everything Detailed", short: "Detailed" },
   ];
 
   return (
@@ -155,7 +155,7 @@ export default function ObservatoryPage() {
               </div>
             )}
             {/* Kept current in the background (after each chat or research), whichever tab is open */}
-            <StructuredHost idea={idea} show={tab === "structured"} />
+            <StructuredHost idea={idea} show={tab === "structured"} onOpenDetailed={() => setTab("knowledge")} />
             {tab === "knowledge" && (
               <div className="space-y-6">
                 <PitchCard idea={idea} />
@@ -189,9 +189,9 @@ export default function ObservatoryPage() {
 }
 
 /** The Structured tab, and the model behind it, which refreshes itself as evidence arrives. */
-function StructuredHost({ idea, show }: { idea: Idea; show: boolean }) {
-  const { model, live, updating, refresh } = useIdeaModel(idea);
-  return show ? <StructuredTab idea={idea} model={model} live={live} updating={updating} onRefresh={refresh} /> : null;
+function StructuredHost({ idea, show, onOpenDetailed }: { idea: Idea; show: boolean; onOpenDetailed: () => void }) {
+  const { model, live, pending, refresh } = useIdeaModel(idea);
+  return show ? <StructuredTab idea={idea} model={model} live={live} pending={pending} onRefresh={refresh} onOpenDetailed={onOpenDetailed} /> : null;
 }
 
 /**

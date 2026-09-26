@@ -27,15 +27,22 @@ describe("/api/ideas/model", () => {
 
   it("offline: says so, so the derived model stands", async () => {
     available = false;
-    expect(await (await call({ input })).json()).toEqual({ live: false });
+    expect(await (await call({ input, part: "core" })).json()).toEqual({ live: false });
     expect(calls).toBe(0);
   });
 
   it("live: maps e1…eN citations back to evidence ids", async () => {
     available = true;
-    impl = async () => ({ problem: { core: { text: "t", kind: "fact", refs: ["e2", "e7"] } } });
-    const r = await (await call({ input })).json();
+    let asked: { system?: string; maxTokens?: number } = {};
+    impl = async (o) => {
+      asked = o as typeof asked;
+      return { problem: { core: { text: "t", kind: "fact", refs: ["e2", "e7"] } } };
+    };
+    const r = await (await call({ input, part: "core" })).json();
     expect(r.live).toBe(true);
+    expect(r.part).toBe("core");
+    expect(asked.system).toMatch(/YOUR PART: the idea at a glance/);
+    expect(asked.maxTokens).toBeLessThanOrEqual(2000);
     expect(r.model.problem.core.refs).toEqual(["ev-b"]);
   });
 
@@ -44,7 +51,8 @@ describe("/api/ideas/model", () => {
     impl = async () => {
       throw new Error("boom");
     };
-    expect(await (await call({ input })).json()).toEqual({ live: false });
+    expect(await (await call({ input, part: "core" })).json()).toEqual({ live: false });
     expect((await call({})).status).toBe(400);
+    expect((await call({ input, part: "everything" })).status).toBe(400);
   });
 });
