@@ -15,11 +15,11 @@ vi.mock("./research/webSearch", () => ({
   runResearch: async (query: string) => ({ available: research.enabled, query, summary: "The registrar says…", sources: research.sources }),
 }));
 
-import { CAST_BY_ID, DUO_FACES } from "./buddies";
+import { CAST_BY_ID, DUO_FACES, annotateNames, faceNames } from "./buddies";
 import { DUO_IDS, DUO_RULES, THESIS_FIELDS, duoLaneOf } from "./cofounders";
 import { getPersona } from "./personas";
 import { runFallback } from "./conversation/fallback";
-import { cleanPitch, runLive } from "./conversation/live";
+import { cleanPitch, normalizeBurst, runLive } from "./conversation/live";
 import { brief, cleanThesis, mergeUnknowns, normalizeFounderSnapshot, NOTHING_BACKED } from "./conversation/table";
 import { recommendNext } from "./recommend";
 import { createSession, markConcluded } from "./research/director";
@@ -330,5 +330,42 @@ describe("the journey", () => {
     const rec = recommendNext(done);
     expect(rec.primary.id).toBe("cofounder");
     expect(rec.reason).toMatch(/terrace/);
+  });
+});
+
+describe("faces and names", () => {
+  it("offline, Arin and Nia wear most of their faces over a conversation", () => {
+    let history: ChatMessage[] = [];
+    const said = ["We can automate the whole process with AI", "We'll incorporate as an LLP in India", "What's the smallest MVP we could build?", "How do we hire?", "What about support at 100 customers?", "Which feature first?", "What breaks first?"];
+    for (const t of said) history = [...history, user(t), ...runFallback(req([...history, user(t)])).messages!];
+    for (const id of DUO_IDS) {
+      const worn = new Set(history.filter((m) => m.speaker === id).map((m) => m.emotion));
+      expect(worn.size).toBeGreaterThanOrEqual(6);
+    }
+  });
+
+  it("live, nobody parks on one face: a face worn twice lately gets swapped for a fitting one", () => {
+    const past = (face: string): ChatMessage => ({ id: `h${++n}`, role: "persona", speaker: "arin", emotion: face, content: "…", createdAt: n });
+    const out = normalizeBurst([{ speaker: "arin", emotion: "explain", text: "Here's how I'd build it." }], ["arin", "nia"], 3, [past("explain"), past("think"), past("explain"), past("grin")]);
+    expect(out[0].emotion).not.toBe("explain");
+    expect(faceNames("arin")).toContain(out[0].emotion);
+  });
+
+  it("the brief asks for the whole range of faces", async () => {
+    completeJSON.mockReset();
+    completeJSON.mockResolvedValue(burst());
+    await runLive(req([user("Hi")]));
+    const { system } = completeJSON.mock.calls[0][0] as { system: string };
+    expect(system).toMatch(/each person should wear most of their faces/);
+    for (const f of Object.keys(DUO_FACES.nia)) expect(system).toContain(`- ${f}:`);
+    expect(system).toMatch(/Rohan \(B2B customer\)/);
+  });
+
+  it("says who someone is when they aren't in the scene", () => {
+    expect(annotateNames("That means Rohan would buy it.", ["arin", "nia"])).toBe("That means Rohan (B2B customer) would buy it.");
+    expect(annotateNames("Clara flagged it, and Nia agrees.", ["arin", "nia"])).toBe("Clara (Investor Team, legal & regulatory) flagged it, and Nia agrees.");
+    // Only the first mention, never twice, and never inside other words.
+    expect(annotateNames("Rohan (the buyer) said so; Rohan again.", [])).toBe("Rohan (the buyer) said so; Rohan again.");
+    expect(annotateNames("Mayank and Kaiser", [])).toBe("Mayank and Kaiser");
   });
 });

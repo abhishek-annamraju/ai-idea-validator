@@ -6,6 +6,8 @@ import { sanitizeForExternal } from "@/lib/pii";
 import { claudeAvailable } from "@/lib/ai/claude";
 import { tagUsage, withUsage } from "@/lib/usage/context";
 import { NOTE_KINDS } from "@/lib/types";
+import { annotateNames } from "@/lib/buddies";
+import { getPersona } from "@/lib/personas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -116,6 +118,11 @@ async function handle(req: NextRequest) {
   } catch {
     response = runFallback(safeReq);
   }
+
+  // Anyone mentioned who isn't in the scene gets a word on who they are: "Rohan (B2B customer)".
+  const present = getPersona(safeReq.personaId)?.cast ?? [];
+  if (response.messages?.length)
+    response.messages = response.messages.map((m) => (m.role === "persona" ? { ...m, content: annotateNames(m.content, m.speaker ? [...present, m.speaker] : present) } : m));
 
   if (removedKinds.size > 0) {
     response.notices = [

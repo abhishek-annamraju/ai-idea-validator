@@ -88,11 +88,14 @@ const REACTIONS: Partial<Record<`${DuoId}>${DuoId}`, Beat[]>> = {
     { face: "unsure", text: "Technically that's easy. Running it isn't. Who looks after it on a Monday morning?" },
     { face: "explain", text: "Then our first version needs to be designed around learning that workflow, not pretending it's automated from day one." },
     { face: "delighted", text: "Okay, if that's true, the business gets much simpler." },
+    { face: "amazed", text: "Oh. I hadn't thought about it that way. That moves the hard part to operations." },
+    { face: "laugh", text: "Ha! Every engineer says 'it's just a small script'. Who runs the script?" },
   ],
   "nia>arin": [
-    { face: "sincere", text: "Fair. And that changes some of our data and infrastructure assumptions too." },
+    { face: "surprised", text: "Wait, and that changes some of our data and infrastructure assumptions too." },
     { face: "wink", text: "Yeah. Actually, I think Nia's right here." },
-    { face: "think", text: "Hang on, if we do that, we're creating a completely different business." },
+    { face: "crossed", text: "Hang on, if we do that, we're creating a completely different business." },
+    { face: "laugh", text: "Ha, you just described my last startup. Okay, keep going." },
   ],
 };
 
@@ -203,7 +206,7 @@ export function duoOffline(req: ConverseRequest): DuoOfflineTurn {
   const crosses = duoLaneOf(userText).includes(other);
   if (automate && lead === "arin") {
     lines.push(say("nia", REACTIONS["arin>nia"]![0]));
-    lines.push(say("arin", { face: "sincere", text: "Fair. We could automate the review over time, once we know which calls need judgment." }));
+    lines.push(say("arin", { face: "sheepish", text: "Okay, okay. We could automate the review over time, once we know which calls need judgment." }));
   } else if (crosses || turn % 2 === 1) {
     const pool = REACTIONS[`${lead}>${other}`] ?? [];
     const r = pool.find((b) => !asked(b)) ?? pool[turn % Math.max(1, pool.length)];
@@ -211,7 +214,7 @@ export function duoOffline(req: ConverseRequest): DuoOfflineTurn {
   }
   // Memory: once the smallest version has come up, Nia changes her mind about the ops team.
   const narrowed = req.messages.some((m) => m.content === BEATS.arin[0].text) && lead === "nia";
-  const changedMind: Beat = { face: "sincere", text: "Earlier I assumed we'd need a big operations team. If the first version really is that small, I've changed my mind: it's the three of us for a while." };
+  const changedMind: Beat = { face: "giggle", text: "Okay, I'll admit it: earlier I assumed we'd need a big operations team. If the first version really is that small, I've changed my mind: it's the three of us for a while." };
   if (narrowed && !asked(changedMind) && lines.length < 3) lines.push(say("nia", changedMind));
 
   const notes = normalizeNotes([...notesFromUser(userText), ...(next.note ? [{ ...next.note, by: lead }] : [])], { existing, ids: DUO_ROSTER.ids });

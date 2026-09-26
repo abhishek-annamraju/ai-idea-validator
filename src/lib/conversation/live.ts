@@ -176,11 +176,13 @@ export function normalizeBurst(
   lines: z.infer<typeof GroupBurst>["lines"],
   ids: string[] = BUDDY_CAST.map((c) => c.id),
   max = 4,
-  /** The face each person wore last in the conversation so far. */
-  lastFaces: Record<string, string> = {},
+  /** The conversation so far (or just the face each person wore last in it). */
+  history: ChatMessage[] | Record<string, string> = {},
 ): ChatMessage[] {
   let previous = "";
-  const last = { ...lastFaces };
+  const last = Array.isArray(history) ? lastFacesOf(history) : { ...history };
+  // The last few faces each person wore: nobody parks on the same two or three.
+  const recent = Array.isArray(history) ? recentFacesOf(history) : {};
   const used: Record<string, number> = {};
   return lines
     // A face label echoed from the history ("[smug] …") isn't part of what they said.
@@ -195,8 +197,11 @@ export function normalizeBurst(
       let face = hasFace(speaker, asked) ? asked : inferFace(speaker, l.text);
       // Variety: not the face this person just wore, and no face more than twice in one turn.
       const overused = Object.keys(used).filter((f) => used[f] >= 2);
-      if (face === last[speaker] || overused.includes(face)) face = varyFace(speaker, face, [last[speaker], ...overused]);
+      const mine = recent[speaker] ?? [];
+      const worn = mine.filter((f) => f === face).length >= 2;
+      if (face === last[speaker] || overused.includes(face) || worn) face = varyFace(speaker, face, [last[speaker], ...overused, ...(worn ? mine : [])]);
       last[speaker] = face;
+      recent[speaker] = [...mine, face].slice(-RECENT_FACES);
       used[face] = (used[face] ?? 0) + 1;
       return {
         id: uid("m"),
@@ -207,6 +212,15 @@ export function normalizeBurst(
         createdAt: now(),
       };
     });
+}
+
+const RECENT_FACES = 5;
+
+/** The last few faces each person wore in a conversation, oldest first. */
+export function recentFacesOf(messages: ChatMessage[], n = RECENT_FACES): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const m of messages) if (m.role === "persona" && m.speaker && m.emotion) out[m.speaker] = [...(out[m.speaker] ?? []), m.emotion].slice(-n);
+  return out;
 }
 
 /** The face each person wore last in a conversation. */
@@ -268,7 +282,7 @@ async function groupTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ch
     // Banter doesn't need deliberation; thinking is billed as output.
     thinking: "off",
   });
-  const lines = applyTurnShape(normalizeBurst(burst?.lines ?? [], undefined, 3, lastFacesOf(req.messages)), shape);
+  const lines = applyTurnShape(normalizeBurst(burst?.lines ?? [], undefined, 3, req.messages), shape);
   return lines.length ? lines : null;
 }
 
@@ -403,7 +417,7 @@ async function soloStageTurn(
     (burst?.lines ?? []).map((l) => ({ ...l, speaker: castId })),
     [castId],
     st.maxLines,
-    lastFacesOf(req.messages),
+    req.messages,
   );
   if (!lines.length) return null;
   const suggestion = req.action === "reply" ? normalizeSuggestion(p, burst?.referTo ?? "", Boolean(burst?.stoppingPoint)) : undefined;
@@ -483,6 +497,9 @@ export const DuoBurst = TableBurst.extend({
     .describe("founder thesis fields this turn genuinely filled in or changed (0–4); never invent"),
 });
 
+/** How the table personas pick faces: the one that fits the line, across their whole range. */
+const FACES_RULE = `FACES: every line carries the ONE face (from that speaker's list below) that matches what the line is doing. For example, for Arin and Nia: an idea → idea; a joke or real fun → laugh; pushing back → crossed / unsure; surprised by something new → surprised / amazed; admitting a miss or changing your mind → sheepish / sincere / giggle; agreeing with the other → wink; working something out → think; walking through how → explain; excited by a good point → grin / delighted; picturing it working → dreamy (everyone else: the same idea with their own faces). Read the description of each face and choose by meaning, never by habit. Over a conversation each person should wear most of their faces, not the same two or three: don't default to explain or think, and never give a person the face they wore on their previous line unless nothing else fits. In the conversation so far, the word in [brackets] after a name is the face they wore then (never write it in your text).`;
+
 function faceList(ids: string[]): string {
   return ids
     .map((id) => {
@@ -506,7 +523,7 @@ function duoSystem(p: PersonaDefinition, idea: IdeaSnapshot, web: boolean): stri
       ? `LOOKING THINGS UP: web search is available. When a current fact would materially help (incorporation structures, Pvt Ltd vs LLP, LLC / corporation, jurisdiction-specific requirements, founder equity norms, employment requirements, tax / registration, technology availability, infrastructure or vendor pricing, expansion requirements), set "check" with who wants it and a focused query (prefer government / regulator and reputable professional sources for company, legal and tax questions); that person says they're checking. They'll report what the source says next, keeping confirmed apart from assumed, and naming what still needs professional advice.`
       : `LOOKING THINGS UP: live web search isn't available today. When something needs checking, say so and track it (legal_question / unknown / financial_assumption, or a founder unknown with its next test). Leave "check" with an empty query. Never pretend research happened.`,
     `NATURAL STOPPING POINTS: no timer, no fixed length. Stop naturally when the current question is understood, you've reached a useful conclusion, the remaining uncertainty is clearly identified, the next question belongs to another perspective, or you're repeating yourselves. Then one of them says so ("Okay, I think we know what we'd need to prove first.") and you set stoppingPoint to true. If the next question belongs to someone else (the business case → "investors", real customers → "end_user", lived experience of the domain → "domain_expert", outside evidence → "researcher"), say so and set referTo to that id.`,
-    `For every line, pick the speaker's face that fits its beat. Vary them; in the conversation so far, the word in [brackets] after a name is the face they wore then (never write it in your text):\n\n${faceList(DUO_IDS)}`,
+    `${FACES_RULE}\n\n${faceList(DUO_IDS)}`,
     UNIVERSAL_RULES,
     "Where the universal rules and the terrace differ on style, follow the terrace: talking out loud late at night, an emoji only rarely, and a whole turn is 1–4 short lines.",
     "Everything the investigation has established so far (the Observatory, the research, the SME, the customer calls, the Investor Team's business case). Build on it; don't rediscover it:\n" + ideaContext(idea),
@@ -536,7 +553,7 @@ function tableSystem(p: PersonaDefinition, idea: IdeaSnapshot, web: boolean): st
       ? `LOOKING THINGS UP: web search is available. When a current fact would MATERIALLY improve the discussion (a current regulation or legal requirement, a financial benchmark, real competitors or pricing, how companies like this acquire customers), set "check" with who wants it and a focused query; that person says in their line that they're checking ("Let me look that up."). They'll report what the source says next. Clara should be proactive about current regulation whenever the jurisdiction matters. Don't check what's already in the context, and don't check every turn.`
       : `LOOKING THINGS UP: live web search isn't available today. When something needs checking (a current regulation, a benchmark, a competitor), say it needs verifying and track it (legal_question / unknown / financial_assumption). Leave "check" with an empty query.`,
     `NATURAL STOPPING POINTS: there's no timer and no fixed number of messages. Stop naturally when the current business question has been explored, the team is repeating itself, a meaningful contradiction has emerged, the major assumptions have surfaced, the user has materially clarified the pitch, or the next question belongs to another perspective. Then Arjun (or whoever) says so naturally ("Okay. I think we've actually moved this forward.") and you set stoppingPoint to true. If the next open question belongs to someone else (real customers → "end_user", outside evidence → "researcher", lived experience of the domain → "domain_expert", what to build first → "cofounder"), say so in your own words and set referTo to that id. The user can always keep talking.`,
-    `For every line, pick the speaker's face that fits its beat. Vary them; in the conversation so far, the word in [brackets] after a name is the face they wore then (never write it in your text):\n\n${faces}`,
+    `${FACES_RULE}\n\n${faces}`,
     UNIVERSAL_RULES,
     "Where the universal rules and the table differ on style, follow the table: you're talking out loud over dinner, so an emoji only rarely, and a whole turn is 1–5 short lines.",
     "The idea under discussion, and everything learned about it so far (the Observatory, the research, the SME, the customer calls):\n" + ideaContext(idea),
@@ -637,8 +654,7 @@ async function tableTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ta
     thinking: "off",
   })) as z.infer<typeof DuoBurst> | null;
   if (!burst) return null;
-  const faces = lastFacesOf(req.messages);
-  let lines = trimSpeakers(normalizeBurst(burst.lines, roster.ids, roster.maxLines, faces), lastUser, roster);
+  let lines = trimSpeakers(normalizeBurst(burst.lines, roster.ids, roster.maxLines, req.messages), lastUser, roster);
   if (!lines.length) return null;
   let newNotes = req.action === "farewell" ? [] : normalizeNotes(burst.notes ?? [], { existing: notes, ids: roster.ids });
   let researched = false;
@@ -666,7 +682,7 @@ async function tableTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ta
         thinking: "off",
       }).catch(() => null)) as z.infer<typeof DuoBurst> | null;
       if (follow) {
-        const more = normalizeBurst(follow.lines, roster.ids, 3, lastFacesOf([...req.messages, ...lines])).map((m) =>
+        const more = normalizeBurst(follow.lines, roster.ids, 3, [...req.messages, ...lines]).map((m) =>
           m.speaker === checker && sources.length ? { ...m, sources: sources.slice(0, 3) } : m,
         );
         lines = [...lines, ...more].slice(0, 7);
@@ -761,7 +777,7 @@ async function customerTurn(p: PersonaDefinition, req: ConverseRequest, id: Cust
     (burst?.lines ?? []).map((l) => ({ ...l, speaker: id })),
     [id],
     2,
-    lastFacesOf(own),
+    own,
   ).map((m) => ({ ...m, thread: id }));
   return lines.length ? lines : null;
 }

@@ -677,7 +677,9 @@ export function inferFace(speaker: string, text: string): string {
     return pickBy(text, ["explain", "listen", "smile", "explain"]);
   }
   if (speaker === "arin") {
-    if (/(haha|😂|ha!)/i.test(text)) return "laugh";
+    if (/(haha|😂|ha!|ha,)/i.test(text)) return "laugh";
+    if (/\b(guilty|my bad|i over-?\w*|okay, okay|i admit|fair enough)\b/i.test(text)) return "sheepish";
+    if (/\b(wait|really\?|huh|whoa|hold on)\b/i.test(text)) return "surprised";
     if (/\b(smallest|mvp|first version|in weeks|strip (everything|it) )/i.test(text)) return "idea";
     if (/\b(don'?t (think we )?need|not convinced|i don'?t buy)\b/i.test(text)) return "crossed";
     if (/\b(wait|that changes)\b/i.test(text)) return "surprised";
@@ -685,17 +687,19 @@ export function inferFace(speaker: string, text: string): string {
     if (/\b(nia'?s right|nia is right|fair point)\b/i.test(text)) return "wink";
     if (/\b(actually interesting|love that|makes sense)\b/i.test(text)) return "grin";
     if (/\?\s*$/.test(text.trim())) return "think";
-    return pickBy(text, ["explain", "grin", "think", "explain"]);
+    return pickBy(text, ["explain", "grin", "think", "idea", "sincere"]);
   }
   if (speaker === "nia") {
-    if (/(haha|😂|ha!)/i.test(text)) return pickBy(text, ["laugh", "giggle"]);
+    if (/(haha|😂|ha!|ha,)/i.test(text)) return pickBy(text, ["laugh", "giggle"]);
+    if (/\b(guilty|my bad|i know, i know|okay, okay|i admit|changed my mind)\b/i.test(text)) return "giggle";
+    if (/\b(wait|really\?|whoa|hold on)\b/i.test(text)) return "amazed";
     if (/\b(ten customers|10 customers|100|1,?000|what happens when)\b/i.test(text)) return "idea";
     if (/\b(catch|not sure|i doubt|quietly built|careful)\b/i.test(text)) return "unsure";
     if (/\b(hadn'?t thought|oh!|wow)\b/i.test(text)) return "amazed";
     if (/\b(simpler|love that|that'?s great|good news)\b/i.test(text)) return "delighted";
     if (/\b(arin'?s right|arin is right)\b/i.test(text)) return "wink";
     if (/\?\s*$/.test(text.trim())) return pickBy(text, ["think", "dreamy"]);
-    return pickBy(text, ["explain", "dreamy", "explain", "think"]);
+    return pickBy(text, ["explain", "dreamy", "think", "delighted", "idea"]);
   }
   if (speaker === "arjun") {
     if (/(haha|😂|ha!)/i.test(text)) return "laugh";
@@ -963,6 +967,50 @@ export function similarFaces(speaker: string, face: string): string[] {
  * same face doesn't come back line after line. Keeps `face` if nothing fits.
  */
 export function varyFace(speaker: string, face: string, avoid: readonly string[]): string {
-  const options = [...(similarTable(speaker)[face] ?? []), ...Object.values(CAST_BY_ID[speaker]?.moods ?? {})];
+  // Close alternatives first, then their everyday moods, then anything they haven't worn lately.
+  const options = [...(similarTable(speaker)[face] ?? []), ...Object.values(CAST_BY_ID[speaker]?.moods ?? {}), ...faceNames(speaker)];
   return options.find((f) => f !== face && !avoid.includes(f) && hasFace(speaker, f)) ?? face;
+}
+
+/** Who someone is, in a couple of words, for when another persona mentions them: "Rohan (B2B customer)". */
+export const WHO: Record<string, string> = {
+  kai: "your chef friend",
+  maya: "your analyst friend",
+  remy: "your mentor",
+  naya: "research team, people & need",
+  aarini: "research team, market",
+  vera: "research team, tech & ops",
+  iyer: "domain expert",
+  mira: "customer, uses an existing solution",
+  asha: "customer, AI early adopter",
+  rohan: "B2B customer",
+  arjun: "investor",
+  leela: "Investor Team, go-to-market",
+  daniel: "Investor Team, finance",
+  clara: "Investor Team, legal & regulatory",
+  arin: "potential tech cofounder",
+  nia: "potential operations cofounder",
+};
+
+const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The first time a line mentions someone who isn't in the scene, say who they
+ * are in brackets ("that means Rohan (B2B customer) would buy it"). People in
+ * the scene, and mentions already followed by a bracket, are left alone.
+ */
+export function annotateNames(text: string, present: readonly string[] = []): string {
+  let out = text;
+  for (const c of CAST) {
+    const label = WHO[c.id];
+    if (!label || present.includes(c.id)) continue;
+    const names = c.id === "iyer" ? ["Dr\\.? Iyer", "Iyer"] : [escapeRe(c.name)];
+    const re = new RegExp(`(?<![\\w(])(${names.join("|")})((?:'|\u2019)s)?\\b`);
+    const m = re.exec(out);
+    const end = m ? m.index + m[0].length : -1;
+    // Only the first mention, and only if it doesn't already say who they are.
+    if (!m || /^\s*\(/.test(out.slice(end))) continue;
+    out = `${out.slice(0, end)} (${label})${out.slice(end)}`;
+  }
+  return out;
 }
