@@ -2,146 +2,215 @@ import { describe, it, expect } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { buddySprite } from "./buddies";
-import {
-  COMPARE_T,
-  DEFAULT_SPEED,
-  DIFFERENCES,
-  DURATION,
-  FINAL,
-  IDEA_WORDS,
-  LEFT,
-  LEFT_T,
-  RIGHT,
-  RIGHT_T,
-  ROW_T,
-  compareAt,
-  leftAt,
-  rightAt,
-} from "./whyDemo";
+import { DEFAULT_SPEED, DURATION, IDEA_WORDS, FINAL, ILLUSTRATIVE, LEFT, LEFT_T, QUESTION_TIMES, RIGHT_T, STAGES, STAGE_STARTS, THINGS_LINES, FULL_STAGES, QUICK_STAGE, TOTAL, TOTAL_LABEL, leftAt, rightAt, stageLength, timeLabel } from "./whyDemo";
 
-const sample = (from: number, to: number, step = 0.1) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
-const gaps = (xs: readonly number[]) => xs.slice(1).map((x, i) => x - xs[i]);
+const sample = (from: number, to: number, step = 0.25) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
 
-describe("the left: a general AI with personas you prompt yourself", () => {
-  it("the seven perspectives, in order, faster and faster", () => {
-    expect(LEFT.personas.map((p) => p.note)).toEqual(["Customer", "Founder", "Expert", "Competitor", "Investor", "Operator", "Researcher"]);
-    const g = gaps(LEFT_T.personas);
-    for (let i = 1; i < g.length; i++) expect(g[i]).toBeLessThanOrEqual(g[i - 1] + 1e-9);
-    expect(g[0]).toBeLessThanOrEqual(1.2);
-    expect(LEFT_T.personas[LEFT_T.personas.length - 1] - LEFT_T.personas[0]).toBeLessThan(5);
+describe("the left: a regular AI chat", () => {
+  it("speeds up: the gaps between questions shrink", () => {
+    const gaps = QUESTION_TIMES.slice(1).map((t, i) => t - QUESTION_TIMES[i]);
+    for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeLessThanOrEqual(gaps[i - 1] + 1e-9);
+    expect(gaps[0]).toBeGreaterThanOrEqual(0.9);
+    expect(gaps[gaps.length - 1]).toBeLessThanOrEqual(0.3);
   });
 
-  it("then the rest flood in, then '…and many more perspectives', then the loop you're in", () => {
-    expect(Math.max(...gaps(LEFT_T.more))).toBeLessThanOrEqual(0.2);
-    expect(LEFT_T.more[0]).toBeGreaterThan(LEFT_T.personas[LEFT_T.personas.length - 1]);
-    expect(leftAt(LEFT_T.manyMore - 0.05)).toMatchObject({ manyMore: false, more: LEFT.more.length });
-    expect(leftAt(LEFT_T.manyMore).manyMore).toBe(true);
-    expect(LEFT.loop[LEFT.loop.length - 1]).toBe("You synthesize");
-    expect(leftAt(LEFT_T.end).loop).toBe(LEFT.loop.length);
-    expect(LEFT_T.end).toBeLessThan(16);
-  });
-
-  it("only ever piles up", () => {
+  it("only ever piles up, and ends in overload", () => {
     let prev = leftAt(0);
-    for (const t of sample(0, DURATION, 0.25)) {
+    for (const t of sample(0, DURATION)) {
       const f = leftAt(t);
-      for (const k of ["userWords", "personas", "more", "loop"] as const) expect(f[k]).toBeGreaterThanOrEqual(prev[k]);
+      for (const k of ["questions", "thingsShown", "books", "branches", "stickies", "scribbles"] as const) expect(f[k]).toBeGreaterThanOrEqual(prev[k]);
       prev = f;
     }
+    expect(leftAt(LEFT_T.end - 0.1).end).toBe(false);
+    const end = leftAt(LEFT_T.end);
+    expect(end.end).toBe(true);
+    expect(end.questions).toBe(LEFT.questions.length);
+    expect(end.things).toBe(true);
+    expect(end.thingsShown).toBe(THINGS_LINES);
+  });
+
+  it("piles up fast: every sticky, tag and book is up before the end", () => {
+    const f = leftAt(LEFT_T.end - 1);
+    expect(f.stickies).toBe(LEFT.stickies.length);
+    expect(f.branches).toBe(LEFT.branches.length);
+    expect(f.books).toBe(LEFT.books.length);
+    expect(LEFT_T.stickyEvery).toBeLessThanOrEqual(1.5);
+    expect(LEFT_T.branchEvery).toBeLessThanOrEqual(0.5);
+  });
+
+  it("keeps rolling: the stickies slap on fast, and the verdict lands right after the pile-up ends", () => {
+    const lastSticky = LEFT_T.stickies + (LEFT.stickies.length - 1) * LEFT_T.stickyEvery;
+    expect(LEFT_T.stickyEvery).toBeLessThanOrEqual(0.6);
+    expect(lastSticky - LEFT_T.stickies).toBeLessThanOrEqual(4.5);
+    expect(leftAt(lastSticky - 0.01).stickies).toBe(LEFT.stickies.length - 1);
+    const lastPile = Math.max(lastSticky, LEFT_T.thingsEnd, LEFT_T.branches + (LEFT.branches.length - 1) * LEFT_T.branchEvery, LEFT_T.books + (LEFT.books.length - 1) * LEFT_T.bookEvery);
+    expect(LEFT_T.end - lastPile).toBeGreaterThan(0);
+    expect(LEFT_T.end - lastPile).toBeLessThanOrEqual(1.5);
+  });
+
+  it("the clock: ten minutes in, overwhelmed; then hours later", () => {
+    let prev = 0;
+    for (const t of sample(0, LEFT_T.end - 0.1)) {
+      const f = leftAt(t);
+      expect(f.minutes).toBeGreaterThanOrEqual(prev);
+      expect(f.hoursLater).toBe(false);
+      prev = f.minutes;
+    }
+    expect(leftAt(LEFT_T.end - 0.3).minutes).toBe(9);
+    expect(leftAt(LEFT_T.end).minutes).toBe(10);
+    expect(leftAt(LEFT_T.end).hoursLater).toBe(true);
   });
 });
 
-describe("the right: key perspectives, then many, then one understanding", () => {
-  it("waits for the left, then Customer → Expert → Competitor → Investor → Researcher", () => {
-    for (const t of sample(0, LEFT_T.end)) expect(rightAt(t).waiting).toBe(true);
+describe("one after the other", () => {
+  it("the investigation waits for the regular chat to finish", () => {
+    for (const t of sample(0, LEFT_T.end)) {
+      const r = rightAt(t);
+      expect(r.waiting).toBe(true);
+      expect(r.stage).toBe(-1);
+      expect(r.user).toBe(false);
+      expect(leftAt(t).dim).toBe(false);
+    }
     expect(RIGHT_T.start).toBeGreaterThan(LEFT_T.end);
-    expect(RIGHT.key.map((k) => k.role)).toEqual(["Customer", "Expert", "Competitor", "Investor", "Researcher"]);
-    expect(rightAt(RIGHT_T.key[0]).key).toBe(1);
-    expect(rightAt(RIGHT_T.key[4]).key).toBe(5);
+    expect(rightAt(RIGHT_T.start).waiting).toBe(false);
+    expect(leftAt(RIGHT_T.start).dim).toBe(true);
   });
 
-  it("accelerates into '…and many more', then structured understanding, then the loop", () => {
-    expect(Math.max(...gaps(RIGHT_T.more))).toBeLessThanOrEqual(0.2);
-    expect(rightAt(RIGHT_T.manyMore).manyMore).toBe(true);
-    expect(rightAt(RIGHT_T.understanding - 0.05).understanding).toBe(false);
-    expect(rightAt(RIGHT_T.understanding).understanding).toBe(true);
-    expect(rightAt(RIGHT_T.loop - 0.05).model).toBe(RIGHT.model.length);
-    expect(RIGHT.loop).toEqual(["Idea", "Investigate", "Accumulate", "Connect", "Challenge", "Structure", "Identify gaps", "Investigate again"]);
-    expect(rightAt(RIGHT_T.end).loop).toBe(RIGHT.loop.length);
-    // Quick: the concept lands almost immediately.
-    expect(RIGHT_T.end - RIGHT_T.start).toBeLessThan(20);
-  });
-
-  it("your idea types itself out on both sides", () => {
-    expect(leftAt(LEFT_T.user + 1).userWords).toBeGreaterThan(0);
-    expect(leftAt(LEFT_T.user + 1).userWords).toBeLessThan(IDEA_WORDS);
-    expect(leftAt(LEFT_T.personas[0]).userWords).toBe(IDEA_WORDS);
-    expect(rightAt(RIGHT_T.opener).userWords).toBe(IDEA_WORDS);
+  it("up to the researchers each perspective gets time to land; the rest flash by", () => {
+    expect(STAGES[FULL_STAGES - 1].key).toBe("research");
+    STAGES.forEach((s, i) => (i < FULL_STAGES ? expect(stageLength(s)).toBeGreaterThanOrEqual(8) : expect(stageLength(s)).toBe(QUICK_STAGE)));
+    expect(QUICK_STAGE).toBeLessThanOrEqual(1.5);
   });
 });
 
-describe("the difference", () => {
-  it("eight, in this exact order", () => {
-    expect(DIFFERENCES.map((d) => `${d.general} → ${d.investigator}`)).toEqual([
-      "Isolated conversations → Accumulated context",
-      "Answers your questions → Finds the questions to ask",
-      "You connect the dots → Perspectives get connected",
-      "A pile of conversations → Structured understanding",
-      "Random perspectives → Structured perspectives",
-      "You drive the AI → You focus on the idea",
-      "Easy confirmation → Useful challenge",
-      "Tries to please → Follows its role",
-    ]);
-  });
-
-  it("each is one short sentence a side, readable in a couple of seconds, and about workflow, not intelligence", () => {
-    for (const d of DIFFERENCES) {
-      for (const line of [d.generalLine, d.investigatorLine]) {
-        expect(line.length).toBeLessThanOrEqual(70);
-        expect(line.split(/[.!?](\s|$)/).filter((x) => x && x.trim()).length).toBeLessThanOrEqual(3);
-      }
-      expect(`${d.general} ${d.investigator} ${d.generalLine} ${d.investigatorLine}`).not.toMatch(/smarter|can't|cannot|dumb|better model|prompt engineer/i);
-    }
-  });
-
-  it("revealed one at a time after both sides, each with time to land", () => {
-    expect(COMPARE_T.start).toBeGreaterThan(RIGHT_T.end);
-    expect(compareAt(COMPARE_T.start - 0.05).show).toBe(false);
-    expect(COMPARE_T.each).toBeGreaterThanOrEqual(3);
-    DIFFERENCES.forEach((_, i) => {
-      const at = COMPARE_T.rows[i];
-      expect(compareAt(at).row).toBe(i);
-      expect(compareAt(at).investigator).toBe(false);
-      expect(compareAt(at + ROW_T.investigator).investigator).toBe(true);
-      expect(compareAt(at + ROW_T.lines).lines).toBe(true);
-    });
+describe("the right: one perspective at a time", () => {
+  it("stages come in order, one at a time, and finished ones join the trail", () => {
     let last = -1;
-    for (const t of sample(COMPARE_T.start, DURATION)) {
-      const r = compareAt(t).row;
-      expect(r - last).toBeLessThanOrEqual(1);
-      expect(r).toBeGreaterThanOrEqual(last);
-      last = r;
+    for (const t of sample(0, DURATION)) {
+      const f = rightAt(t);
+      expect(f.stage).toBeGreaterThanOrEqual(last);
+      expect(f.stage - last).toBeLessThanOrEqual(1);
+      last = f.stage;
+      if (f.stage >= 0 && f.stage < STAGES.length) expect(f.done).toBe(f.stage);
     }
+    expect(rightAt(RIGHT_T.stages - 0.1).stage).toBe(-1);
+    expect(rightAt(RIGHT_T.final).done).toBe(STAGES.length);
   });
 
-  it("ends on the point, then the call to action", () => {
-    expect(FINAL.line).toEqual(["General AI gives you perspectives.", "Investigator turns them into understanding."]);
-    expect(FINAL.sub).toEqual(["You don't need to become a prompt engineer.", "You just need to keep refining your idea."]);
-    expect(compareAt(COMPARE_T.final - 0.05).final).toBe(false);
-    const end = compareAt(DURATION);
-    expect(end).toMatchObject({ show: true, final: true, sub: true, cta: true, row: DIFFERENCES.length - 1 });
+  it("each stage has time to land: its result shows before the next arrives", () => {
+    STAGES.forEach((s, i) => {
+      const end = STAGE_STARTS[i] + stageLength(s) - 0.05;
+      const f = rightAt(end);
+      expect(f.stage).toBe(i);
+      expect(f.landed).toBe(true);
+      expect(f.quick).toBe(i >= FULL_STAGES);
+      // The quick ones are faces, name and persona only.
+      expect(f.tags).toBe(i < FULL_STAGES ? s.tags.length : 0);
+      if (i >= FULL_STAGES) expect(f.line).toBe(false);
+    });
+    for (let i = 1; i < STAGE_STARTS.length; i++) expect(STAGE_STARTS[i]).toBeGreaterThan(STAGE_STARTS[i - 1]);
+  });
+
+  it("no dead air: once a perspective lands, their ideal time fills the pause, then the next one comes", () => {
+    STAGES.slice(0, FULL_STAGES).forEach((s, i) => {
+      const len = stageLength(s);
+      let on = -1;
+      for (let local = 0; local < len; local += 0.05) {
+        const f = rightAt(STAGE_STARTS[i] + local);
+        if (f.time && on < 0) on = local;
+        if (f.time) expect(f.landed).toBe(true);
+      }
+      expect(on).toBeGreaterThan(0);
+      expect(len - on).toBeGreaterThanOrEqual(2.5);
+      expect(len - on).toBeLessThanOrEqual(3.5);
+    });
+  });
+
+  it("the idea only moves forward, and the final state comes after the last stage", () => {
+    let evo = -2;
+    for (const t of sample(0, DURATION)) {
+      const f = rightAt(t);
+      expect(f.evolution).toBeGreaterThanOrEqual(evo);
+      evo = f.evolution;
+      if (f.final) expect(f.done).toBe(STAGES.length);
+    }
+    expect(evo).toBe(STAGES.length - 1);
   });
 });
 
-describe("the whole thing", () => {
-  it("is fast: about a minute at 1×", () => {
-    expect(DEFAULT_SPEED).toBe(1);
-    expect(DURATION).toBeGreaterThanOrEqual(50);
-    expect(DURATION).toBeLessThanOrEqual(80);
+describe("the script", () => {
+  it("keeps each perspective short: a one-word persona, one \"We'll / I'll…\" line, and three things to discuss", () => {
+    expect(STAGES.map((s) => s.key)).toEqual(["besties", "remy", "research", "sme", "customers", "investors", "cofounders"]);
+    expect(STAGES[0].people).toEqual(["kai", "maya"]);
+    for (const s of STAGES) {
+      expect(s.role.split(/\s+/)).toHaveLength(1);
+      expect(s.line).toMatch(/^(We'll|I'll) /);
+      expect(s.line.length).toBeLessThanOrEqual(90);
+      expect(s.tags).toHaveLength(3);
+      expect(["We", "I"]).toContain(s.voice);
+      expect(s.minutes[0]).toBeLessThan(s.minutes[1]);
+      expect(s.promise).toMatch(s.voice === "I" ? /^I'll / : /^we'll /);
+      expect(s.promise.length).toBeLessThanOrEqual(40);
+    }
+    expect(timeLabel(STAGES[4])).toBe("15–20 min each");
+    expect(timeLabel(STAGES[2])).toBe("45–60 min");
+    expect(TOTAL).toEqual([250, 335]);
+    expect(TOTAL_LABEL).toBe("About 4–6 hours");
   });
+
+  it("each line streams in, word by word, before the tags", () => {
+    STAGES.slice(0, FULL_STAGES).forEach((s, i) => {
+      const start = STAGE_STARTS[i];
+      let prev = 0;
+      let full = -1;
+      for (let local = 0; local < stageLength(s); local += 0.1) {
+        const f = rightAt(start + local);
+        expect(f.words).toBeGreaterThanOrEqual(prev);
+        prev = f.words;
+        if (f.tags > 0 && full < 0) full = f.words;
+      }
+      expect(full).toBe(s.line.split(/\s+/).length);
+      const mid = rightAt(start + 2.3);
+      expect(mid.words).toBeGreaterThan(0);
+      expect(mid.words).toBeLessThan(s.line.split(/\s+/).length);
+    });
+  });
+
+  it("the three cards at the bottom and the subtitle are saved for the end", () => {
+    expect(rightAt(STAGE_STARTS[3]).band).toBe(false);
+    expect(rightAt(RIGHT_T.final - 0.1).band).toBe(false);
+    expect(rightAt(RIGHT_T.final).band).toBe(true);
+    expect(rightAt(RIGHT_T.final - 0.1).subtitle).toBe(false);
+    expect(rightAt(RIGHT_T.final).subtitle).toBe(true);
+  });
+
+  it("your idea types itself out on both sides before anyone answers", () => {
+    const mid = leftAt(LEFT_T.user + 1);
+    expect(mid.userWords).toBeGreaterThan(0);
+    expect(mid.userWords).toBeLessThan(IDEA_WORDS);
+    expect(leftAt(LEFT_T.reply).userWords).toBe(IDEA_WORDS);
+    expect(leftAt(QUESTION_TIMES[0]).questions).toBe(1);
+    expect(QUESTION_TIMES[0]).toBeGreaterThan(LEFT_T.reply);
+    expect(rightAt(RIGHT_T.opener).userWords).toBe(IDEA_WORDS);
+    expect(rightAt(RIGHT_T.user + 1).userWords).toBeLessThan(IDEA_WORDS);
+  });
+
 
   it("every face is on disk", () => {
-    for (const id of [...RIGHT.key.map((k) => k.id), ...RIGHT.more]) expect(existsSync(join(process.cwd(), "public", buddySprite(id, undefined)))).toBe(true);
-    for (const f of ["explain", "think", "whoa", "unconvinced", "dreamy"]) expect(existsSync(join(process.cwd(), "public", buddySprite("nox", f)))).toBe(true);
+    for (const s of STAGES)
+      for (const id of s.people) expect(existsSync(join(process.cwd(), "public", buddySprite(id, undefined)))).toBe(true);
+    for (const f of ["explain", "think", "whoa", "unconvinced", "dreamy", "idea"]) expect(existsSync(join(process.cwd(), "public", buddySprite("nox", f)))).toBe(true);
+  });
+
+  it("is short, labelled as a demo, and never claims validation", () => {
+    // At the default pace (1x), a little over a minute.
+    expect(DEFAULT_SPEED).toBe(1);
+    expect(DURATION).toBeGreaterThanOrEqual(55);
+    expect(DURATION).toBeLessThanOrEqual(90);
+    expect(ILLUSTRATIVE).toMatch(/Illustrative/);
+    const all = JSON.stringify({ STAGES, FINAL });
+    expect(all).not.toMatch(/\bvalidated\b/i);
+    expect(FINAL.unknowns.length).toBeGreaterThanOrEqual(2);
+    expect(FINAL.understand.length).toBeGreaterThanOrEqual(3);
   });
 });

@@ -1,224 +1,366 @@
 /**
- * "Why this investigator?": why use this instead of a general AI with personas
- * you make up yourself. Not "our AI is smarter": the difference is the
- * investigation system (accumulated context, structured perspectives,
- * synthesis, challenge, and the loop that ties them together).
+ * "Why this investigator?": a scripted, side-by-side story. The same idea goes
+ * to a regular AI chat (fast: more and more questions, until it's too much)
+ * and to the investigation (slow: one perspective at a time, each changing
+ * the question). Everything here is illustrative demo content, not research.
  *
- * The timeline is pure: `leftAt(t)`, `rightAt(t)` and `compareAt(t)` say what's
- * on screen at second `t` (at 1×), so the page only has to run a clock.
+ * The timeline is pure: `leftAt(t)` and `rightAt(t)` say what's on screen at
+ * second `t`, so the page only has to run a clock.
  */
 
 export const IDEA = "I have an idea. I am looking to create a parental assistance and therapy app.";
-export const ILLUSTRATIVE = "Illustrative demo · scripted for this comparison";
+export const ILLUSTRATIVE = "Illustrative demo · scripted for this comparison, not real research";
 
-// ——— Left: a general AI, with personas you make up yourself ——————————————
+// ——— Left: a regular AI chat ————————————————————————————————————————————
 
 export const LEFT = {
-  title: "General AI + Personas",
-  subtitle: "You prompt every perspective yourself.",
-  /** The seven you think of: each is a prompt, a new chat and a sticky note. */
-  personas: [
-    { note: "Customer", prompt: "Act as a customer." },
-    { note: "Founder", prompt: "Now be a founder." },
-    { note: "Expert", prompt: "Act as a domain expert." },
-    { note: "Competitor", prompt: "Pretend you're a competitor." },
-    { note: "Investor", prompt: "Now an investor." },
-    { note: "Operator", prompt: "Act as an operator." },
-    { note: "Researcher", prompt: "Be a researcher." },
+  title: "Regular AI Chat",
+  subtitle: "One conversation. Endless directions.",
+  reply: "That's an interesting idea! Let's explore it. Here are some questions to consider:",
+  questions: [
+    "Who is the target audience?",
+    "What age are the children?",
+    "Is this for parents or children?",
+    "What specific problem are you solving?",
+    "Is this therapy or wellness?",
+    "Will it use AI?",
+    "Will you have therapists?",
+    "How will you validate the idea?",
+    "Who are your competitors?",
+    "What's your business model?",
+    "Will it be B2C or B2B?",
+    "How will you acquire customers?",
+    "How will you handle privacy?",
+    "What about child safety?",
+    "What regulations apply?",
+    "What features will you build?",
+    "How will you personalise recommendations?",
+    "What will your pricing be?",
+    "What countries will you launch in?",
+    "How will you measure outcomes?",
   ],
-  /** …and the ones you'd never get round to. */
-  more: ["Regulator", "Supplier", "Partner", "End user", "Buyer", "Analyst", "Designer", "Lawyer", "Sales lead", "Critic", "Engineer", "Mentor"],
-  manyMore: "…and many more perspectives",
-  loop: ["Prompt", "Conversation", "Prompt", "Conversation", "You synthesize"],
-  end: ["Many perspectives.", "You connect the dots."],
+  /** The "100 things to consider" list (the first few of each column are shown; the rest is implied). */
+  things: [
+    "Market size", "Target segments", "User personas", "Core features", "Nice-to-have features", "Monetisation model", "Competitor analysis", "Differentiation strategy", "Technology stack", "AI/ML opportunities",
+    "Content strategy", "Therapist network", "Onboarding flow", "Retention loops", "Community features", "Notifications", "Referral program", "Brand identity", "App store optimisation", "Localisation",
+    "Data privacy", "Clinical validation", "Content moderation", "Partnership opportunities", "Customer acquisition", "Pricing strategy", "Trial vs subscription", "User retention", "Risks and challenges", "Scaling plan",
+  ],
+  branches: ["MARKET", "CUSTOMERS", "FEATURES", "AI", "THERAPY", "COMPETITORS", "PRICING", "BUSINESS MODEL", "GTM", "REGULATION", "PRIVACY", "SAFETY", "TECHNOLOGY", "CONTENT", "RETENTION", "PARTNERSHIPS", "EXPANSION", "HIRING"],
+  books: ["Features", "Competitors", "Technology", "Regulations", "Go to Market", "Business Model", "User Research"],
+  stickies: ["SO MANY QUESTIONS!", "WHERE DO I START?", "THIS IS OVERWHELMING…", "TOO MANY IDEAS…", "WHICH ONE MATTERS?", "CONFLICTING ADVICE…", "ARE THESE EVEN THE RIGHT QUESTIONS?", "I'M EVEN MORE CONFUSED…"],
+  end: ["Overwhelmed in 10 minutes.", "Or hours later, still confused."],
 } as const;
 
 // ——— Right: the investigation ——————————————————————————————————————————
 
-export const RIGHT = {
-  title: "Entrepreneurial Investigator",
-  subtitle: "Structured perspectives, one evolving understanding.",
-  opener: "Let's investigate it.",
-  /** The key perspectives, in order (cast ids with existing sprites). */
-  key: [
-    { id: "mira", role: "Customer" },
-    { id: "iyer", role: "Expert" },
-    { id: "aarini", role: "Competitor" },
-    { id: "arjun", role: "Investor" },
-    { id: "naya", role: "Researcher" },
-  ],
-  /** Then everyone else, fast. */
-  more: ["kai", "maya", "remy", "vera", "asha", "rohan", "leela", "daniel", "clara", "arin", "nia"],
-  manyMore: "…and many more perspectives",
-  understanding: "Structured understanding",
-  model: ["Idea", "Customer", "Problem", "Needs", "Current reality", "Solution", "Evidence", "Assumptions", "Unknowns"],
-  loop: ["Idea", "Investigate", "Accumulate", "Connect", "Challenge", "Structure", "Identify gaps", "Investigate again"],
-  end: "Many perspectives → one evolving understanding.",
-} as const;
-
-// ——— The difference ——————————————————————————————————————————————————
-
-export interface Difference {
-  general: string;
-  investigator: string;
-  /** One short sentence each: readable in 2–3 seconds. */
-  generalLine: string;
-  investigatorLine: string;
+export interface Stage {
+  key: string;
+  /** Cast ids (existing sprites). */
+  people: string[];
+  name: string;
+  /** Who they are, in one word. */
+  role: string;
+  /** One short line: what they'll help you figure out, or question you on. */
+  line: string;
+  /** "We'll discuss…" or "I'll discuss…" */
+  voice: "We" | "I";
+  /** What they'll discuss with you. */
+  tags: [string, string, string];
+  /** The idea, as it reads after this perspective. */
+  evolution: string;
+  /** A line on the plan checklist, ticked when this stage finishes. */
+  plan: string;
+  /** Their lens, lit in the strip when they arrive. */
+  lens: { icon: string; label: string };
+  /** Short label for the trail. */
+  trail: string;
+  /** The ideal time to spend with them, in minutes. */
+  minutes: [number, number];
+  /** That time is per person (the customers). */
+  each?: boolean;
+  /** What you'll do in that time ("In 45–60 min, …"). */
+  promise: string;
 }
 
-/** In priority order: the first is the most fundamental. */
-export const DIFFERENCES: Difference[] = [
+export const RIGHT = {
+  title: "Entrepreneurial Investigator",
+  subtitle: "One idea. Multiple perspectives. A clearer direction.",
+  opener: "Let's investigate it.",
+  original: "Parental assistance + therapy app",
+  lensesTitle: "Different lenses. A stronger idea.",
+  end: ["A focused direction.", "With real perspectives."],
+};
+
+export const STAGES: Stage[] = [
   {
-    general: "Isolated conversations",
-    investigator: "Accumulated context",
-    generalLine: "Each chat starts over; you re-explain the idea.",
-    investigatorLine: "Every investigation builds on everything learned before.",
+    key: "besties",
+    people: ["kai", "maya"],
+    name: "Kai & Maya",
+    role: "Besties",
+    line: "We'll help you figure out if this is a real problem, and if it can actually work.",
+    voice: "We",
+    tags: ["Real problem", "Everyday habits", "Feasibility"],
+    evolution: "Parents need help with specific, recurring challenges.",
+    plan: "Real problem named",
+    lens: { icon: "💛", label: "Real problem" },
+    trail: "Besties",
+    minutes: [15, 20],
+    promise: "we'll reality-check it with you",
   },
   {
-    general: "Answers your questions",
-    investigator: "Finds the questions to ask",
-    generalLine: "You decide what to ask next.",
-    investigatorLine: "It spots gaps and weak assumptions, then points to what's next.",
+    key: "remy",
+    people: ["remy"],
+    name: "Remy",
+    role: "Mentor",
+    line: "I'll question you on what you're really trying to change.",
+    voice: "I",
+    tags: ["Assumptions", "What must be true", "Second-order effects"],
+    evolution: "The goal: parents feeling less alone in the hard moments.",
+    plan: "Right problem framed",
+    lens: { icon: "🧭", label: "Hidden assumptions" },
+    trail: "Remy",
+    minutes: [25, 30],
+    promise: "I'll reframe it with you",
   },
   {
-    general: "You connect the dots",
-    investigator: "Perspectives get connected",
-    generalLine: "You work out what all the answers mean together.",
-    investigatorLine: "Patterns, contradictions and shared needs surface across them.",
+    key: "research",
+    people: ["naya", "aarini", "vera"],
+    name: "Naya, Aarini & Vera",
+    role: "Researchers",
+    line: "We'll help you find out what the world actually says.",
+    voice: "We",
+    tags: ["User signals", "Competitors", "Market reality"],
+    evolution: "Different parent segments have very different problems.",
+    plan: "Evidence gathered",
+    lens: { icon: "🔬", label: "Market insights" },
+    trail: "Research",
+    minutes: [45, 60],
+    promise: "we'll research it with you",
   },
   {
-    general: "A pile of conversations",
-    investigator: "Structured understanding",
-    generalLine: "You're left with transcripts to synthesise.",
-    investigatorLine: "Conversations become one evolving model of the idea.",
+    key: "sme",
+    people: ["iyer"],
+    name: "Dr Iyer",
+    role: "Expert",
+    line: "I'll question you on how this really works in the real world.",
+    voice: "I",
+    tags: ["Real workflow", "Safety", "Where tech fits"],
+    evolution: "Some needs are support; others need a professional.",
+    plan: "Real-world constraints",
+    lens: { icon: "🩺", label: "Clinical expertise" },
+    trail: "Expert",
+    minutes: [30, 45],
+    promise: "I'll ground it in the real world",
   },
   {
-    general: "Random perspectives",
-    investigator: "Structured perspectives",
-    generalLine: "“Act as a customer.” “Now an investor.” Improvised each time.",
-    investigatorLine: "Each perspective has a defined purpose in the investigation.",
+    key: "customers",
+    people: ["mira", "asha", "rohan"],
+    name: "Mira, Asha & Rohan",
+    role: "Customers",
+    line: "We'll tell you honestly whether we'd use, try or buy it.",
+    voice: "We",
+    tags: ["Switching", "Early adoption", "Who pays"],
+    evolution: "The strongest first use case is a narrower, recurring problem.",
+    plan: "Customer reactions heard",
+    lens: { icon: "👪", label: "Parent perspective" },
+    trail: "Customers",
+    minutes: [15, 20],
+    each: true,
+    promise: "we'll tell you if we'd buy it",
   },
   {
-    general: "You drive the AI",
-    investigator: "You focus on the idea",
-    generalLine: "You manage roles, prompts, tone and context.",
-    investigatorLine: "The framework handles the AI; you refine the idea.",
+    key: "investors",
+    people: ["arjun", "leela", "daniel", "clara"],
+    name: "Arjun, Leela, Daniel & Clara",
+    role: "Investors",
+    line: "We'll question you on whether the business case holds together.",
+    voice: "We",
+    tags: ["Business model", "Go-to-market", "Unit economics"],
+    evolution: "The model and distribution depend on which segment we choose.",
+    plan: "Business case tested",
+    lens: { icon: "📈", label: "Business viability" },
+    trail: "Investors",
+    minutes: [45, 60],
+    promise: "we'll stress-test the business with you",
   },
   {
-    general: "Easy confirmation",
-    investigator: "Useful challenge",
-    generalLine: "Frame it positively and it tends to agree.",
-    investigatorLine: "Built to surface counter-evidence and weak assumptions.",
-  },
-  {
-    general: "Tries to please",
-    investigator: "Follows its role",
-    generalLine: "It adapts to whatever direction you give it.",
-    investigatorLine: "Each investigator stays in role, even when you won't like it.",
+    key: "cofounders",
+    people: ["arin", "nia"],
+    name: "Arin & Nia",
+    role: "Cofounders",
+    line: "We'll help you figure out what it would take to build it.",
+    voice: "We",
+    tags: ["MVP", "Build plan", "Next experiment"],
+    evolution: "A specific MVP, and a few things still to prove.",
+    plan: "MVP & next experiment",
+    lens: { icon: "🚀", label: "Next experiments" },
+    trail: "Cofounders",
+    minutes: [45, 60],
+    promise: "we'll plan the build with you",
   },
 ];
 
 export const FINAL = {
-  line: ["General AI gives you perspectives.", "Investigator turns them into understanding."],
-  sub: ["You don't need to become a prompt engineer.", "You just need to keep refining your idea."],
-  positioning: "You could recreate pieces of this with a general AI. Investigator makes the whole process one purpose-built system.",
+  from: RIGHT.original,
+  thesis: "Expert-reviewed guidance for parents of toddlers through one recurring challenge (bedtime battles), with a clear route to a professional when it's more than a rough patch.",
+  understand: [
+    "The pain is in specific, recurring moments, not a lack of information.",
+    "Parent segments have very different problems: start with one.",
+    "Some needs are support; some need a professional. The product must know the difference.",
+    "Who pays (parents, employers, clinics) changes the whole model.",
+  ],
+  unknowns: ["Will parents come back after the first hard week?", "Will a clinician-reviewed service scale economically?", "Which channel reaches parents of toddlers cheaply?"],
+  next: "A two-week concierge pilot: 15 parents of toddlers get bedtime guidance by chat, reviewed by a child psychologist. Do they come back?",
+  compare: {
+    left: ["100+ questions", "Overwhelmed in 10 min, or hours of confusion", "Many directions", "No prioritisation", "Lots of information", "You still have to figure out what matters"],
+    right: ["Multiple perspectives", "4–6 focused hours, well spent", "Evidence", "Refined questions", "Contradictions", "An evolving thesis", "Clear unknowns", "A concrete next experiment"],
+  },
+  line: ["Regular AI gives you more answers.", "Entrepreneurial Investigator helps you figure out which questions actually matter."],
+  /** The structured result, as "Everything in 5 mins" shows it. */
+  structured: {
+    idea: "Guided bedtime support for parents of toddlers",
+    forWhom: "Working parents of 2–4 year olds",
+    problem: "Bedtime battles that take over an hour, most nights",
+    solution: "Chat guidance reviewed by a child psychologist",
+    learned: ["The pain is the nightly hour, not missing information", "Start with one segment: toddlers' bedtime", "Know when it's support and when it needs a professional"],
+  },
+  alt: "From information overload → to investigation.",
 };
 
-// ——— Timeline (seconds at 1×) ————————————————————————————————————————————
+/** "45–60 min", or "15–20 min each". */
+export const timeLabel = (s: Stage) => `${s.minutes[0]}–${s.minutes[1]} min${s.each ? " each" : ""}`;
+/** All of it, end to end (the customers count once per person). */
+export const TOTAL = STAGES.reduce(
+  (acc, s) => {
+    const k = s.each ? s.people.length : 1;
+    return [acc[0] + s.minutes[0] * k, acc[1] + s.minutes[1] * k] as [number, number];
+  },
+  [0, 0] as [number, number],
+);
+export const TOTAL_LABEL = `About ${Math.floor(TOTAL[0] / 60)}–${Math.ceil(TOTAL[1] / 60)} hours`;
 
+// ——— Timeline ——————————————————————————————————————————————————————————
+
+/** The left plays first, and fast. */
+/** Streaming speeds (words per second at 1x): readable, not rushed. */
+export const TYPING = { user: 4, persona: 3.5 };
 const wordsOf = (line: string) => line.split(/\s+/).length;
 export const IDEA_WORDS = wordsOf(IDEA);
-/** Your idea types itself out, briskly. */
-const TYPE_WPS = 6;
-const streamed = (t: number, from: number, total: number) => Math.max(0, Math.min(total, Math.ceil((t - from) * TYPE_WPS)));
-const IDEA_TYPE = IDEA_WORDS / TYPE_WPS;
+/** How many words of a line are showing, `from` seconds on. */
+const streamed = (t: number, from: number, total: number, wps: number) => Math.max(0, Math.min(total, Math.ceil((t - from) * wps)));
+/** How long your idea takes to type out. */
+const IDEA_TYPE = IDEA_WORDS / TYPING.user;
 
-/** Gaps that shrink, so it speeds up. */
-function accelerating(start: number, n: number, first: number, ratio: number, floor: number): number[] {
+/** The left plays first, and fast (once you've typed your idea). */
+export const LEFT_T = {
+  user: 1,
+  reply: 1 + IDEA_TYPE + 0.6,
+  firstQuestion: 2 + IDEA_TYPE + 0.6,
+  things: 8 + IDEA_TYPE,
+  thingsEnd: 14 + IDEA_TYPE,
+  books: 7 + IDEA_TYPE,
+  bookEvery: 0.8,
+  branches: 8 + IDEA_TYPE,
+  branchEvery: 0.35,
+  stickies: 8 + IDEA_TYPE,
+  stickyEvery: 0.55,
+  end: 0,
+};
+/** The verdict lands just after the pile-up finishes: no pause, it keeps rolling. */
+LEFT_T.end =
+  Math.max(
+    LEFT_T.stickies + (LEFT.stickies.length - 1) * LEFT_T.stickyEvery,
+    LEFT_T.thingsEnd,
+    LEFT_T.branches + (LEFT.branches.length - 1) * LEFT_T.branchEvery,
+    LEFT_T.books + (LEFT.books.length - 1) * LEFT_T.bookEvery,
+  ) + 1.2;
+
+/** How many of the "100 things" list lines there are to reveal. */
+export const THINGS_LINES = 10;
+
+/** When each question appears: the gaps shrink (1 s → 0.22 s), so it speeds up. */
+export const QUESTION_TIMES: number[] = (() => {
   const out: number[] = [];
-  let t = start;
-  for (let i = 0; i < n; i++) {
+  let t = LEFT_T.firstQuestion;
+  for (let i = 0; i < LEFT.questions.length; i++) {
     out.push(t);
-    t += Math.max(floor, first * ratio ** i);
+    t += Math.max(0.22, 1 * 0.75 ** i);
   }
   return out;
-}
-
-export const LEFT_T = (() => {
-  const user = 0.4;
-  const personas = accelerating(user + IDEA_TYPE + 0.4, LEFT.personas.length, 1.1, 0.8, 0.3);
-  const lastPersona = personas[personas.length - 1];
-  const more = accelerating(lastPersona + 0.45, LEFT.more.length, 0.14, 1, 0.14);
-  const manyMore = more[more.length - 1] + 0.35;
-  const loop = manyMore + 1.1;
-  const loopEvery = 0.35;
-  const end = loop + LEFT.loop.length * loopEvery + 0.3;
-  return { user, personas, more, manyMore, loop, loopEvery, end };
 })();
 
-export const RIGHT_T = (() => {
-  const start = LEFT_T.end + 1.2;
-  const user = start + 0.3;
-  const opener = user + IDEA_TYPE + 0.3;
-  const key = accelerating(opener + 0.7, RIGHT.key.length, 1.05, 0.9, 0.5);
-  const more = accelerating(key[key.length - 1] + 0.8, RIGHT.more.length, 0.13, 1, 0.13);
-  const manyMore = more[more.length - 1] + 0.35;
-  const understanding = manyMore + 1.1;
-  const modelEvery = 0.25;
-  const loop = understanding + 0.4 + RIGHT.model.length * modelEvery + 0.3;
-  const loopEvery = 0.3;
-  const end = loop + RIGHT.loop.length * loopEvery + 0.3;
-  return { start, user, opener, key, more, manyMore, understanding, modelEvery, loop, loopEvery, end };
-})();
+/** Then the right, once the left is done, and slower: one perspective at a time. */
+const START = LEFT_T.end + 1.5;
+/** Inside a stage (seconds from its start). */
+export const STAGE_T = { people: 0, name: 0.8, line: 1.8, wordsPerSecond: TYPING.persona, tagEvery: 0.6, time: 0.3, hold: 2.8 };
+/** When the line has finished streaming (and "We'll discuss" appears). */
+export const lineDoneAt = (s: Stage) => STAGE_T.line + wordsOf(s.line) / STAGE_T.wordsPerSecond;
+/** When a perspective has landed (all its tags up): the idea moves on. */
+export const landedAt = (s: Stage) => lineDoneAt(s) + 0.4 + s.tags.length * STAGE_T.tagEvery;
+/** When their ideal time shows (filling the pause before the next one). */
+export const timeAt = (s: Stage) => landedAt(s) + STAGE_T.time;
+/** The first few play in full (up to the researchers); the rest flash by: "…and many more perspectives". */
+export const FULL_STAGES = 3;
+/** Seconds each of the rest is on screen. */
+export const QUICK_STAGE = 1.1;
+export const isQuick = (s: Stage) => STAGES.indexOf(s) >= FULL_STAGES;
+/** How long a stage lasts: until you've had a moment with their time (or a flash, for the rest). */
+export const stageLength = (s: Stage) => (isQuick(s) ? QUICK_STAGE : timeAt(s) + STAGE_T.hold);
 
-/** The comparison takes over once both sides have played. */
-export const COMPARE_T = (() => {
-  const start = RIGHT_T.end + 1.4;
-  const first = start + 1;
-  const each = 3.6;
-  const rows = DIFFERENCES.map((_, i) => first + i * each);
-  const final = rows[rows.length - 1] + each + 0.3;
-  return { start, rows, each, final, sub: final + 1.2, cta: final + 2.2 };
-})();
-/** Inside a row (seconds from its start): the general side, the arrow, the investigator side, the two lines. */
-export const ROW_T = { arrow: 0.45, investigator: 0.85, lines: 1.25 };
+export const RIGHT_T = { start: START, user: START + 0.5, opener: START + 1 + IDEA_TYPE, stages: START + 3.5 + IDEA_TYPE, final: 0, done: 0 };
+/** When each stage starts. */
+export const STAGE_STARTS: number[] = STAGES.reduce<number[]>((out, s, i) => [...out, i ? out[i - 1] + stageLength(STAGES[i - 1]) : RIGHT_T.stages], []);
+RIGHT_T.final = STAGE_STARTS[STAGES.length - 1] + stageLength(STAGES[STAGES.length - 1]);
+RIGHT_T.done = RIGHT_T.final + 6;
+export const DURATION = RIGHT_T.done + 2;
 
-export const DURATION = COMPARE_T.cta + 1.5;
 /** The pace the page opens at. */
 export const DEFAULT_SPEED = 1;
 
-// ——— Frames —————————————————————————————————————————————————————————————
-
-const count = (t: number, times: readonly number[]) => times.filter((x) => x <= t).length;
-
 export interface LeftFrame {
   user: boolean;
+  /** Your idea, typing itself out. */
   userWords: number;
-  /** How many of the seven prompts (tabs, notes) have landed. */
-  personas: number;
-  /** How many of the "and the rest" notes have landed. */
-  more: number;
-  manyMore: boolean;
-  /** How much of "Prompt → Conversation → … → You synthesize" is showing. */
-  loop: number;
+  reply: boolean;
+  questions: number;
+  /** The "100 things" card is up. */
+  things: boolean;
+  /** How many of its lines are showing. */
+  thingsShown: number;
+  books: number;
+  branches: number;
+  stickies: number;
+  /** The overwhelmed "?" scribbles around your head. */
+  scribbles: number;
   face: "explain" | "think" | "whoa" | "unconvinced";
+  /** The clock: minutes into the chat (0 → 10 while it piles up). */
+  minutes: number;
+  /** …and then, hours later. */
+  hoursLater: boolean;
   end: boolean;
   /** The other side has the floor now. */
   dim: boolean;
 }
 
 export function leftAt(t: number): LeftFrame {
-  const L = LEFT_T;
-  const personas = count(t, L.personas);
+  const count = (start: number, every: number, max: number) => (t < start ? 0 : Math.min(max, 1 + Math.floor((t - start) / every)));
+  const thingsShown = t < LEFT_T.things ? 0 : Math.min(THINGS_LINES, 1 + Math.floor(((t - LEFT_T.things) / (LEFT_T.thingsEnd - LEFT_T.things)) * THINGS_LINES));
+  const stickies = count(LEFT_T.stickies, LEFT_T.stickyEvery, LEFT.stickies.length);
   return {
-    user: t >= L.user,
-    userWords: streamed(t, L.user, IDEA_WORDS),
-    personas,
-    more: count(t, L.more),
-    manyMore: t >= L.manyMore,
-    loop: t < L.loop ? 0 : Math.min(LEFT.loop.length, 1 + Math.floor((t - L.loop) / L.loopEvery)),
-    face: personas < 2 ? "explain" : personas < 6 ? "think" : t < L.manyMore ? "whoa" : "unconvinced",
-    end: t >= L.end,
+    user: t >= LEFT_T.user,
+    userWords: streamed(t, LEFT_T.user, IDEA_WORDS, TYPING.user),
+    reply: t >= LEFT_T.reply,
+    questions: QUESTION_TIMES.filter((q) => q <= t).length,
+    things: t >= LEFT_T.things,
+    thingsShown,
+    books: count(LEFT_T.books, LEFT_T.bookEvery, LEFT.books.length),
+    branches: count(LEFT_T.branches, LEFT_T.branchEvery, LEFT.branches.length),
+    stickies,
+    scribbles: Math.min(9, Math.max(0, Math.floor((t - 5) / 3.5))),
+    face: t < 4 ? "explain" : t < 10 ? "think" : t < 20 ? "whoa" : "unconvinced",
+    minutes: Math.max(0, Math.min(10, Math.floor(((t - LEFT_T.user) / (LEFT_T.end - LEFT_T.user)) * 10))),
+    hoursLater: t >= LEFT_T.end,
+    end: t >= LEFT_T.end,
     dim: t >= RIGHT_T.start,
   };
 }
@@ -229,67 +371,69 @@ export interface RightFrame {
   user: boolean;
   userWords: number;
   opener: boolean;
-  /** Key perspectives in the chain so far. */
-  key: number;
-  /** Everyone else, arriving fast. */
-  more: number;
-  manyMore: boolean;
-  /** The perspectives have become one structured understanding. */
-  understanding: boolean;
-  /** How many parts of the model are lit. */
-  model: number;
-  loop: number;
-  end: boolean;
-  /** The comparison has taken over. */
-  dim: boolean;
+  /** The stage on stage (-1 before the first, STAGES.length once they've all been). */
+  stage: number;
+  /** Seconds into the current stage. */
+  local: number;
+  name: boolean;
+  line: boolean;
+  /** How many words of the line are showing (it streams in). */
+  words: number;
+  /** "We'll discuss" is up. */
+  discuss: boolean;
+  tags: number;
+  /** All the tags are up: this perspective has landed. */
+  landed: boolean;
+  /** Their ideal time is showing. */
+  time: boolean;
+  /** Past the researchers: the rest flash by, "…and many more perspectives". */
+  quick: boolean;
+  /** Stages that have finished (in the trail, ticked on the plan). */
+  done: number;
+  /** Lenses lit so far. */
+  lenses: number;
+  /** The idea as it reads now (-1 = the original). */
+  evolution: number;
+  /** The "from a broad idea → clearer concept → plan" band, saved for the end. */
+  band: boolean;
+  /** The subtitle, saved for the end. */
+  subtitle: boolean;
+  final: boolean;
+  finished: boolean;
 }
 
 export function rightAt(t: number): RightFrame {
-  const R = RIGHT_T;
+  const stage = t < RIGHT_T.stages ? -1 : t >= RIGHT_T.final ? STAGES.length : STAGE_STARTS.filter((x) => x <= t).length - 1;
+  const inStage = stage >= 0 && stage < STAGES.length;
+  const local = inStage ? t - STAGE_STARTS[stage] : 0;
+  const s0 = inStage ? STAGES[stage] : undefined;
+  const quick = Boolean(s0 && isQuick(s0));
+  // A quick one is just faces, name and persona: no line to stream, no tags.
+  const s = quick ? undefined : s0;
+  const landed = quick ? local >= 0.5 : Boolean(s && local >= landedAt(s));
+  const tagsFrom = s ? lineDoneAt(s) + 0.4 : 0;
+  const done = stage < 0 ? 0 : inStage ? stage : STAGES.length;
   return {
-    waiting: t < R.start,
-    user: t >= R.user,
-    userWords: streamed(t, R.user, IDEA_WORDS),
-    opener: t >= R.opener,
-    key: count(t, R.key),
-    more: count(t, R.more),
-    manyMore: t >= R.manyMore,
-    understanding: t >= R.understanding,
-    model: t < R.understanding + 0.4 ? 0 : Math.min(RIGHT.model.length, 1 + Math.floor((t - R.understanding - 0.4) / R.modelEvery)),
-    loop: t < R.loop ? 0 : Math.min(RIGHT.loop.length, 1 + Math.floor((t - R.loop) / R.loopEvery)),
-    end: t >= R.end,
-    dim: t >= COMPARE_T.start,
-  };
-}
-
-export interface CompareFrame {
-  show: boolean;
-  /** The difference being revealed (-1 before the first, then 0…7; stays on the last). */
-  row: number;
-  /** Seconds into it. */
-  local: number;
-  arrow: boolean;
-  investigator: boolean;
-  lines: boolean;
-  final: boolean;
-  sub: boolean;
-  cta: boolean;
-}
-
-export function compareAt(t: number): CompareFrame {
-  const C = COMPARE_T;
-  const row = count(t, C.rows) - 1;
-  const local = row >= 0 ? t - C.rows[row] : 0;
-  const final = t >= C.final;
-  return {
-    show: t >= C.start,
-    row,
+    waiting: t < RIGHT_T.start,
+    user: t >= RIGHT_T.user,
+    userWords: streamed(t, RIGHT_T.user, IDEA_WORDS, TYPING.user),
+    opener: t >= RIGHT_T.opener,
+    stage,
     local,
-    arrow: final || (row >= 0 && local >= ROW_T.arrow),
-    investigator: final || (row >= 0 && local >= ROW_T.investigator),
-    lines: !final && row >= 0 && local >= ROW_T.lines,
-    final,
-    sub: t >= C.sub,
-    cta: t >= C.cta,
+    name: inStage && local >= (quick ? 0.1 : STAGE_T.name),
+    line: Boolean(s) && local >= STAGE_T.line,
+    words: s ? streamed(local, STAGE_T.line, wordsOf(s.line), STAGE_T.wordsPerSecond) : 0,
+    discuss: Boolean(s) && local >= (s ? lineDoneAt(s) : 0),
+    tags: s ? Math.max(0, Math.min(s.tags.length, Math.floor((local - tagsFrom) / STAGE_T.tagEvery) + 1)) : 0,
+    landed,
+    time: Boolean(s && local >= timeAt(s)),
+    quick,
+    done,
+    lenses: stage < 0 ? 0 : Math.min(STAGES.length, stage + 1),
+    evolution: landed ? stage : done - 1,
+    band: t >= RIGHT_T.final,
+    subtitle: t >= RIGHT_T.final,
+    final: t >= RIGHT_T.final,
+    finished: t >= RIGHT_T.done,
   };
 }

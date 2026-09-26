@@ -3,7 +3,7 @@ import { WhyDemo } from "@/components/why/WhyDemo";
 
 export const metadata: Metadata = {
   title: "Why this investigator?",
-  description: "General AI gives you perspectives. Investigator turns them into understanding: the same idea, a general AI with personas vs. an investigation.",
+  description: "The same idea, side by side: a regular AI chat versus an investigation, one perspective at a time.",
 };
 
 export default function WhyPage() {
