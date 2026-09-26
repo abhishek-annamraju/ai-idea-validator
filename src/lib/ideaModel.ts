@@ -89,17 +89,21 @@ export const PART_NAMES = Object.keys(PARTS) as Part[];
 
 // ——— Helpers ————————————————————————————————————————————————————————————
 
-/** Plain, short text: no markdown bold, no leading emoji, one line. */
-export function plain(s: unknown, max = 160): string {
+/** Plain text: no markdown bold, no leading emoji, one line; cut only at `max` (used to keep the agents' brief small). */
+export function cut(s: unknown, max: number): string {
   const t = String(s ?? "")
     .replace(/\*\*/g, "")
-    .replace(/^[\s\p{Extended_Pictographic}️‍❓]+/u, "")
+    .replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D❓]+/u, "")
     .replace(/\s+/g, " ")
     .trim();
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
-/** @deprecated kept for callers of the first version */
-export const clip = plain;
+
+/**
+ * Plain text for the page. Never truncated here (the page clamps long lines
+ * and shows the rest on hover or tap); the cap only guards against runaway text.
+ */
+export const plain = (s: unknown, _max?: number): string => cut(s, 600);
 
 const known = (t?: string) => Boolean(t && t.trim() && !/^(unknown|not known|n\/a|none yet|insufficient)/i.test(t.trim()));
 const uniq = (xs: string[]) => {
@@ -444,27 +448,27 @@ export function modelInput(idea: Idea) {
   return {
     evidenceIds: evidence.map((e) => e.id),
     brief: {
-      idea: { headline: plain(idea.structure.headline), problem: plain(idea.structure.problem, 300), solution: plain(idea.structure.solution, 300), users: plain(idea.structure.users, 200) },
+      idea: { headline: cut(idea.structure.headline, 160), problem: cut(idea.structure.problem, 300), solution: cut(idea.structure.solution, 300), users: cut(idea.structure.users, 200) },
       evidence: evidence.map((e, i) => ({
         ref: `e${i + 1}`,
-        statement: plain(e.statement, 220),
+        statement: cut(e.statement, 220),
         how: e.provenance,
         polarity: e.polarity,
         dimension: e.dimension,
         who: e.personaId,
-        source: e.source?.title ? plain(e.source.title, 80) : undefined,
+        source: e.source?.title ? cut(e.source.title, 80) : undefined,
       })),
-      assumptions: idea.assumptions.map((a) => ({ statement: plain(a.statement), tested: a.tested, verdict: a.verdict })),
-      openQuestions: idea.unknowns.filter((u) => !u.resolved).map((u) => plain(u.question)),
-      risks: idea.risks.map((r) => plain(r.statement)),
+      assumptions: idea.assumptions.map((a) => ({ statement: cut(a.statement, 160), tested: a.tested, verdict: a.verdict })),
+      openQuestions: idea.unknowns.filter((u) => !u.resolved).map((u) => cut(u.question, 160)),
+      risks: idea.risks.map((r) => cut(r.statement, 160)),
       research: session
-        ? { whatChanged: session.synthesis?.whatChanged, contradictsIdea: session.synthesis?.contradictsIdea, stillUnknown: session.synthesis?.stillUnknown, contradictions: session.contradictions.map((c) => plain(c.summary, 200)) }
+        ? { whatChanged: session.synthesis?.whatChanged, contradictsIdea: session.synthesis?.contradictsIdea, stillUnknown: session.synthesis?.stillUnknown, contradictions: session.contradictions.map((c) => cut(c.summary, 200)) }
         : undefined,
       problemBrief: brief
-        ? { answers: Object.fromEntries(Object.entries(brief.answers).map(([k, v]) => [k, plain(v.text, 200)])), leaning: brief.leaning?.text, segments: brief.segments.slice(0, 5) }
+        ? { answers: Object.fromEntries(Object.entries(brief.answers).map(([k, v]) => [k, cut(v.text, 200)])), leaning: brief.leaning?.text, segments: brief.segments.slice(0, 5) }
         : undefined,
       customers: customers
-        ? Object.fromEntries(Object.entries(customers).map(([id, c]) => [CAST_BY_ID[id]?.name ?? id, { role: plain(c.role), situation: plain(c.situation, 200), detail: plain(c.detail, 200) }]))
+        ? Object.fromEntries(Object.entries(customers).map(([id, c]) => [CAST_BY_ID[id]?.name ?? id, { role: cut(c.role, 160), situation: cut(c.situation, 200), detail: cut(c.detail, 200) }]))
         : undefined,
       businessCase: bc
         ? { targetCustomer: bc.targetCustomer, valueProposition: bc.valueProposition, businessModel: bc.businessModel, gtm: bc.gtm, competition: bc.competition, market: bc.market, keyAssumptions: bc.keyAssumptions, believe: bc.believe, dontKnow: bc.dontKnow, biggestRisks: bc.biggestRisks }

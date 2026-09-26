@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { getPersona } from "@/lib/personas";
 import { KIND_META, NEXT_PERSONA_LABEL, PART_NAMES, confidenceOf, investigateHref, type Claim, type Confidence, type IdeaModel, type Kind } from "@/lib/ideaModel";
 import type { EvidenceItem, Idea } from "@/lib/types";
@@ -76,15 +76,7 @@ export function StructuredTab({
         <div className="border-b border-stone/70 bg-gradient-to-br from-indigo-soft/60 via-paper to-amber-soft/50 px-4 py-3 sm:px-5">
           <p className="label-eyebrow">💡 Idea</p>
           <h2 className="mt-0.5 font-display text-lg font-semibold leading-snug text-ink sm:text-xl">{m.idea.line || <NotYet />}</h2>
-          <p className="mt-0.5 text-sm text-navy/75">
-            {m.idea.does}
-            {m.idea.forWhom && (
-              <>
-                {m.idea.does ? " · " : ""}
-                <span className="text-navy/55">For</span> {m.idea.forWhom}
-              </>
-            )}
-          </p>
+          <Clamp className="mt-0.5 text-sm text-navy/75" text={[m.idea.does, m.idea.forWhom && `For ${m.idea.forWhom}`].filter(Boolean).join(" · ")} />
         </div>
         <div className="grid sm:grid-cols-2">
           <Cell icon="🎯" title="Customer">
@@ -139,7 +131,7 @@ export function StructuredTab({
       {/* ——— THE LANDSCAPE ——— */}
       <div className="grid gap-3 sm:grid-cols-2">
         <Tile icon="🔄" title="Current reality">
-          {m.reality.today ? <p className="text-sm font-medium text-ink">{m.reality.today}</p> : null}
+          {m.reality.today ? <Clamp text={m.reality.today} className="text-sm font-medium text-ink" /> : null}
           <Capped
             items={m.reality.patterns.map((p) => (
               <span key={p.name}>
@@ -175,7 +167,7 @@ export function StructuredTab({
             ))}
             empty={m.competition.fit ? null : "What already exists isn't established yet"}
           />
-          {m.competition.fit && <p className="mt-1.5 border-t border-stone/60 pt-1.5 text-xs text-ink/80">↳ {m.competition.fit}</p>}
+          {m.competition.fit && <Clamp text={`↳ ${m.competition.fit}`} className="mt-1.5 border-t border-stone/60 pt-1.5 text-xs text-ink/80" />}
         </Tile>
         <Tile icon="💰" title="Business model">
           <Lead claim={m.business.whoPays} evidence={ev} empty="Business model not established yet" />
@@ -210,7 +202,7 @@ export function StructuredTab({
                 <span className="font-display text-sm font-semibold text-indigo">{i + 1}</span>
                 <div>
                   <p className="text-sm font-semibold leading-snug text-ink">{l.text}</p>
-                  {l.detail && <p className="text-xs text-navy/65">{l.detail}</p>}
+                  {l.detail && <Clamp text={l.detail} className="text-xs text-navy/65" />}
                   <Trace refs={l.refs} evidence={ev} onOpenDetailed={onOpenDetailed} />
                 </div>
               </li>
@@ -317,6 +309,45 @@ function Tile({ icon, title, children }: { icon: string; title: string; children
   );
 }
 
+/**
+ * Long text, kept to a couple of lines: hover shows it all, and a click (or a
+ * tap, on a phone) opens it in place. Only interactive when it's actually cut.
+ */
+function Clamp({ text, className = "", lines = 2 }: { text: string; className?: string; lines?: 2 | 3 }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && !open) setCut(el.scrollHeight > el.clientHeight + 1);
+  }, [text, open]);
+  const clamp = open ? "" : lines === 2 ? "line-clamp-2" : "line-clamp-3";
+  const toggle = () => setOpen((o) => !o);
+  return (
+    <span
+      ref={ref}
+      className={`${open ? "block" : clamp} ${cut || open ? "cursor-pointer" : ""} ${className}`}
+      title={cut && !open ? text : undefined}
+      {...(cut || open
+        ? {
+            role: "button",
+            tabIndex: 0,
+            "aria-expanded": open,
+            onClick: toggle,
+            onKeyDown: (e: React.KeyboardEvent) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                toggle();
+              }
+            },
+          }
+        : {})}
+    >
+      {text}
+    </span>
+  );
+}
+
 function NotYet({ children = "Not established yet" }: { children?: React.ReactNode }) {
   return <span className="block text-sm italic text-navy/45">{children}</span>;
 }
@@ -326,7 +357,7 @@ function Lead({ claim, evidence, empty }: { claim: Claim; evidence: EvidenceItem
   if (!claim.text) return <NotYet>{empty}</NotYet>;
   return (
     <div>
-      <p className="text-sm font-medium leading-snug text-ink">{claim.text}</p>
+      <Clamp text={claim.text} className="text-sm font-medium leading-snug text-ink" />
       <div className="mt-0.5 flex flex-wrap items-center gap-2">
         <KindTag kind={claim.kind} />
         <Trace refs={claim.refs} evidence={evidence} inline />
@@ -403,7 +434,9 @@ function Rows({ rows }: { rows: [string, string][] }) {
       {shown.map(([k, v]) => (
         <div key={k} className="grid grid-cols-[4.25rem_1fr] gap-2">
           <dt className="text-navy/50">{k}</dt>
-          <dd className="text-ink/85">{v}</dd>
+          <dd className="min-w-0 text-ink/85">
+            <Clamp text={v} />
+          </dd>
         </div>
       ))}
     </dl>
