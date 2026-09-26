@@ -18,6 +18,7 @@ import { SceneBackdrop } from "@/components/SceneBackdrop";
 import { ObservatoryPhone } from "@/components/ObservatoryPhone";
 import { CAST_BY_ID } from "@/lib/buddies";
 import { TableNotes } from "@/components/TableNotes";
+import { PeoplePicker } from "@/components/PeoplePicker";
 import { resumableConversation } from "@/lib/conversation/resume";
 import { FIRST_LINE_PAUSE, beatAfter, speakDuration } from "@/lib/hangout";
 import { token } from "@/lib/palette";
@@ -75,6 +76,8 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   /** A natural stopping point they raised (someone else could help, or we're circling). Only ever an offer. */
   const [suggestion, setSuggestion] = useState<ConversationSuggestion | null>(null);
   const [offerReady, setOfferReady] = useState(false);
+  /** "Talk to someone else": everyone, as cards. */
+  const [picker, setPicker] = useState(false);
   const stagedEvidence = useRef<Source[]>([]);
   // The Investor Team's napkin: what's tracked at the table, and the pitch as it evolves.
   const [tableNotes, setTableNotes] = useState<TableNote[]>(() => findOpenConversation(idea, persona)?.notes ?? []);
@@ -441,6 +444,9 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
               {rec.primary.emoji} Talk to {callName(rec.primary)}
             </Link>
           )}
+          <button onClick={() => setPicker(true)} className="btn-ghost">
+            Someone else…
+          </button>
           <Link href={`/idea/${idea.id}`} className="btn-ghost">
             Back to the Observatory
           </Link>
@@ -475,6 +481,9 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
             </Link>
           )
         )}
+        <button onClick={() => setPicker(true)} className="btn-ghost">
+          Someone else…
+        </button>
         <Link href={`/idea/${idea.id}`} className="btn-ghost">
           Back to the Observatory
         </Link>
@@ -537,9 +546,9 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
               Talk to {personaLabel(elsewhere)} →
             </Link>
           ) : (
-            <Link href={`/idea/${idea.id}`} className="btn-primary !py-1.5 text-sm">
+            <button onClick={() => setPicker(true)} className="btn-primary !py-1.5 text-sm">
               Talk to someone else →
-            </Link>
+            </button>
           )}
         </div>
       </div>
@@ -547,6 +556,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
 
   const overlays = (
     <>
+      {picker && <PeoplePicker idea={idea} current={persona.id} onClose={() => setPicker(false)} />}
       {/* your phone comes with you: texts (and their notifications) arrive here too */}
       {arrived && <ObservatoryPhone idea={idea} variant="pocket" />}
       {!arrived && env.arrival && <ArrivalScene arrival={env.arrival} onEnter={() => setArrived(true)} />}

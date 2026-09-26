@@ -3,7 +3,7 @@
 import { Inline } from "@/components/ChatBits";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Companion } from "@/components/Companion";
 import { SceneBackdrop } from "@/components/SceneBackdrop";
 import { ObservatoryPhone } from "@/components/ObservatoryPhone";
@@ -16,6 +16,7 @@ import { JourneyTrail } from "@/components/JourneyTrail";
 import { EvidenceLedger, OpenQuestions, PitchCard } from "@/components/KnowledgePanels";
 import { MetricsPanel, ExperimentsPanel } from "@/components/IdeaMeta";
 import { ResearchTeamCard } from "@/components/research/ResearchTeamCard";
+import { DeleteIdea } from "@/components/DeleteIdea";
 import { useIdea } from "@/lib/store";
 import { setUsageTag } from "@/lib/usageTags";
 import { observatoryUnlocked } from "@/lib/observatory";
@@ -27,6 +28,7 @@ type Tab = "map" | "knowledge" | "journey";
 
 export default function ObservatoryPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const hydrated = useHydrated();
   const idea = useIdea(params.id);
   const [tab, setTab] = useState<Tab>("map");
@@ -90,6 +92,7 @@ export default function ObservatoryPage() {
           <BackLink href="/">All ideas</BackLink>
           <div className="flex items-center gap-2">
             <ModeBadge mode={idea.mode} />
+            <DeleteIdea idea={idea} variant="text" onDeleted={() => router.push("/")} />
           </div>
         </div>
 

@@ -12,6 +12,7 @@ import { computeConfidence, biggestUncertainty } from "@/lib/evidenceEngine";
 import { callName } from "@/lib/personas";
 import { SceneBackdrop } from "@/components/SceneBackdrop";
 import { AccountChip } from "@/components/AccountChip";
+import { DeleteIdea } from "@/components/DeleteIdea";
 import { token } from "@/lib/palette";
 import type { Idea } from "@/lib/types";
 
@@ -261,9 +262,13 @@ function IdeaCard({ idea }: { idea: Idea }) {
   const recentDiscovery = [...idea.evidence].reverse()[0];
 
   return (
+    <div className="relative">
+    <div className="absolute right-3 top-3 z-10">
+      <DeleteIdea idea={idea} />
+    </div>
     <Link
       href={`/idea/${idea.id}`}
-      className="card group flex flex-col gap-4 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift"
+      className="card group flex h-full flex-col gap-4 p-6 pr-14 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -305,5 +310,6 @@ function IdeaCard({ idea }: { idea: Idea }) {
         </span>
       </div>
     </Link>
+    </div>
   );
 }

@@ -12,8 +12,8 @@ const DIMENSION_TO_PERSONA: Record<DimensionKey, string> = {
   problem_severity: "end_user",
   user_need: "end_user",
   willingness_to_pay: "end_user",
-  competition: "competitor",
-  differentiation: "competitor",
+  competition: "investors",
+  differentiation: "investors",
   technical_feasibility: "cofounder",
   economics: "investors",
   market_opportunity: "researcher",
@@ -147,4 +147,33 @@ function mentorReason(idea: Idea, dimension: DimensionKey, label: string): strin
     return `You've had the gut check from Kai and Maya. Before the specialists, Remy's good at the question underneath: what has to be true about the people involved. ☕`;
   }
   return `There are a lot of untested assumptions stacked up. Remy's good at finding the one hiding underneath the others. ☕`;
+}
+
+/** How far you've got with someone: never met, talked (or research under way), or talked it through to "what changed". */
+export type Exploration = "new" | "visited" | "discussed";
+
+export function explorationOf(idea: Idea, personaId: string): Exploration {
+  const id = canonicalPersonaId(personaId);
+  if (id === "researcher") {
+    const r = researchState(idea);
+    if (r === "done") return "discussed";
+    return r === "active" ? "visited" : "new";
+  }
+  if (idea.conversations.some((c) => canonicalPersonaId(c.personaId) === id && c.endedAt && c.result)) return "discussed";
+  return visitedPersonaIds(idea).has(id) ? "visited" : "new";
+}
+
+/**
+ * Everyone you could talk to next, for the "someone else" picker: those you
+ * haven't explored first (Nex's suggestion at the top), then those you've
+ * visited, then those you've already talked it through with.
+ */
+export function pickerOrder(idea: Idea, personas: PersonaDefinition[], exclude?: string): { persona: PersonaDefinition; status: Exploration; suggested: boolean }[] {
+  const rank: Record<Exploration, number> = { new: 0, visited: 1, discussed: 2 };
+  const suggested = recommendNext(idea).primary.id;
+  return personas
+    .filter((p) => p.id !== exclude)
+    .map((persona, i) => ({ persona, status: explorationOf(idea, persona.id), suggested: persona.id === suggested, i }))
+    .sort((a, b) => rank[a.status] - rank[b.status] || Number(b.suggested) - Number(a.suggested) || a.i - b.i)
+    .map(({ persona, status, suggested: s }) => ({ persona, status, suggested: s && status !== "discussed" }));
 }

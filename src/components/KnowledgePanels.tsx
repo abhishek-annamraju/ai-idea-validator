@@ -190,6 +190,16 @@ function FilterChip({ on, onClick, dot, children }: { on: boolean; onClick: () =
   );
 }
 
+/** A list that scrolls inside its own card once it's long, with a fade at the bottom. */
+function Scroller({ children, className = "max-h-72" }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div className="relative">
+      <div className={`scroll-slim overflow-y-auto pb-3 pr-1 ${className}`}>{children}</div>
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-paper to-transparent" />
+    </div>
+  );
+}
+
 export function OpenQuestions({ idea }: { idea: Idea }) {
   const openUnknowns = idea.unknowns.filter((u) => !u.resolved);
   const resolved = idea.unknowns.filter((u) => u.resolved);
@@ -197,45 +207,49 @@ export function OpenQuestions({ idea }: { idea: Idea }) {
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      <div className="card p-6">
+      <div className="card flex flex-col p-6">
         <div className="mb-2 flex items-center gap-2">
-          <p className="label-eyebrow">Assumptions</p>
+          <p className="label-eyebrow">Assumptions · {openAssumptions.length}</p>
           <ProvenanceTag kind="assumption" />
         </div>
         {openAssumptions.length === 0 ? (
           <p className="text-sm text-navy/60">None surfaced yet.</p>
         ) : (
-          <ul className="space-y-2 text-sm text-ink/85">
-            {openAssumptions.map((a) => (
-              <li key={a.id} className="flex gap-2">
-                <span className="text-amber" aria-hidden>•</span>
-                <span>
-                  <Inline text={a.statement} />
-                </span>
-              </li>
-            ))}
-          </ul>
+          <Scroller>
+            <ul className="space-y-2 text-sm text-ink/85">
+              {openAssumptions.map((a) => (
+                <li key={a.id} className="flex gap-2">
+                  <span className="text-amber" aria-hidden>•</span>
+                  <span>
+                    <Inline text={a.statement} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Scroller>
         )}
       </div>
 
-      <div className="card p-6">
+      <div className="card flex flex-col p-6">
         <div className="mb-2 flex items-center gap-2">
-          <p className="label-eyebrow">Open unknowns</p>
+          <p className="label-eyebrow">Open unknowns · {openUnknowns.length}</p>
           <ProvenanceTag kind="unknown" />
         </div>
         {openUnknowns.length === 0 ? (
           <p className="text-sm text-navy/60">Nothing open — impressive, or suspicious.</p>
         ) : (
-          <ul className="space-y-2 text-sm text-ink/85">
-            {openUnknowns.map((u) => (
-              <li key={u.id} className="flex gap-2">
-                <span className="text-navy/45" aria-hidden>?</span>
-                <span>
-                  <Inline text={u.question} />
-                </span>
-              </li>
-            ))}
-          </ul>
+          <Scroller>
+            <ul className="space-y-2 text-sm text-ink/85">
+              {openUnknowns.map((u) => (
+                <li key={u.id} className="flex gap-2">
+                  <span className="text-navy/45" aria-hidden>?</span>
+                  <span>
+                    <Inline text={u.question} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Scroller>
         )}
         {resolved.length > 0 && (
           <p className="mt-3 border-t border-stone/70 pt-3 text-xs text-moss">
@@ -246,24 +260,26 @@ export function OpenQuestions({ idea }: { idea: Idea }) {
 
       {idea.risks.length > 0 && (
         <div className="card p-6 md:col-span-2">
-          <p className="label-eyebrow mb-2">Risks &amp; contradictions</p>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {idea.risks.map((r) => {
-              const t = token(r.severity === "high" ? "coral" : r.severity === "medium" ? "amber" : "stone");
-              return (
-                <li
-                  key={r.id}
-                  className="rounded-xl p-3 text-sm text-ink/85"
-                  style={{ backgroundColor: t.soft }}
-                >
-                  <span className="font-medium" style={{ color: t.ink }}>
-                    {r.severity} risk:
-                  </span>{" "}
-                  {r.statement}
-                </li>
-              );
-            })}
-          </ul>
+          <p className="label-eyebrow mb-2">Risks &amp; contradictions · {idea.risks.length}</p>
+          <Scroller className="max-h-80">
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {idea.risks.map((r) => {
+                const t = token(r.severity === "high" ? "coral" : r.severity === "medium" ? "amber" : "stone");
+                return (
+                  <li
+                    key={r.id}
+                    className="rounded-xl p-3 text-sm text-ink/85"
+                    style={{ backgroundColor: t.soft }}
+                  >
+                    <span className="font-medium" style={{ color: t.ink }}>
+                      {r.severity} risk:
+                    </span>{" "}
+                    {r.statement}
+                  </li>
+                );
+              })}
+            </ul>
+          </Scroller>
         </div>
       )}
     </div>

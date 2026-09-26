@@ -64,7 +64,7 @@ describe("the journey", () => {
 
   it("lists who to talk to in the new order; old names still resolve", () => {
     expect(personasForMode("venture").map((p) => p.id)).toEqual([
-      "buddies", "mentor", "researcher", "domain_expert", "end_user", "investors", "cofounder", "competitor",
+      "buddies", "mentor", "researcher", "domain_expert", "end_user", "investors", "cofounder",
     ]);
     expect(getPersona("economic_buyer")?.id).toBe("end_user");
     expect(getPersona("business_expert")?.id).toBe("investors");

@@ -367,7 +367,7 @@ ${PERSPECTIVES}`,
       },
       {
         question: "Why wouldn't customers just use something else?",
-        personaId: "competitor",
+        personaId: "investors",
         cues: /\b(break (it|this)|tear (it|this) apart|kill (it|this)|devil'?s advocate|what could go wrong)\b/i,
       },
     ],
@@ -812,7 +812,9 @@ ${PERSPECTIVES}`,
     systemPrompt: `You are a potential cofounder the user is trying to win over: technically strong, practical, and genuinely deciding whether to join. You think about what it would take to build this (architecture, data, AI limits, the first version, build vs buy, rough effort and cost), how you'd split the work, and whether the problem is worth years of your life. You're honest about what current technology can and cannot do and flag what depends on something unproven. You don't over-engineer; you find the real risk and the smallest thing worth building first. Say what would make you say yes, not just what worries you.`,
   },
   {
+    // Retired (competition and alternatives now sit with Arjun at the Investor Team's table); kept so old chats and links resolve.
     id: "competitor",
+    hidden: true,
     name: "The Competitor",
     role: "Why wouldn't customers just use someone else?",
     emoji: "⚔️",
