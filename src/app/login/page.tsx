@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Companion } from "@/components/Companion";
@@ -93,6 +94,11 @@ function LoginForm() {
           </button>
         </form>
         <p className="mt-4 text-center text-xs text-navy/55">No account? Ask whoever runs this app to add you.</p>
+        <p className="mt-2 text-center text-sm">
+          <Link href="/why" className="font-medium text-indigo hover:underline">
+            ▶ Why this investigator?
+          </Link>
+        </p>
       </div>
     </main>
   );

@@ -1,0 +1,577 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { buddySprite, CAST_BY_ID } from "@/lib/buddies";
+import { prefersReducedMotion } from "@/components/ChatBits";
+import {
+  DURATION,
+  FINAL,
+  IDEA,
+  ILLUSTRATIVE,
+  LEFT,
+  RIGHT,
+  STAGES,
+  leftAt,
+  rightAt,
+  type LeftFrame,
+  type RightFrame,
+  type Stage,
+} from "@/lib/whyDemo";
+
+/** One clock for both sides, ticking about ten times a second. */
+function useClock() {
+  const [t, setT] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const now = useRef(0);
+  useEffect(() => {
+    // Reduced motion: open on the end state (you can still press play).
+    if (prefersReducedMotion()) {
+      now.current = DURATION;
+      setT(DURATION);
+    } else setPlaying(true);
+  }, []);
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (at: number) => {
+      now.current = Math.min(DURATION, now.current + ((at - last) / 1000) * speed);
+      last = at;
+      setT((prev) => (Math.abs(prev - now.current) >= 0.1 || now.current >= DURATION ? now.current : prev));
+      if (now.current >= DURATION) setPlaying(false);
+      else raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    const hide = () => document.hidden && setPlaying(false);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [playing, speed]);
+  const seek = useCallback((to: number) => {
+    now.current = to;
+    setT(to);
+  }, []);
+  return { t, playing, setPlaying, speed, setSpeed, seek };
+}
+
+/**
+ * "Why this investigator?": the same idea, side by side. On the left a regular
+ * AI chat piles on questions; on the right, one perspective at a time changes
+ * the question. Everything shown is an illustrative, scripted demo.
+ */
+export function WhyDemo() {
+  const { t, playing, setPlaying, speed, setSpeed, seek } = useClock();
+  const left = leftAt(t);
+  const right = rightAt(t);
+  const compare = useRef<HTMLElement | null>(null);
+  const shown = useRef(false);
+  useEffect(() => {
+    if (right.finished && !shown.current) {
+      shown.current = true;
+      if (typeof window !== "undefined" && window.scrollY < 80 && playing !== undefined) compare.current?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+    }
+    if (!right.finished) shown.current = false;
+  }, [right.finished, playing]);
+  const ended = t >= DURATION;
+
+  return (
+    <main className="min-h-dvh bg-[#10161f] text-paper">
+      {/* Controls */}
+      <div className="sticky top-0 z-40 border-b border-white/10 bg-[#10161f]/90 backdrop-blur">
+        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-2 px-3 py-2 sm:px-5">
+          <Link href="/" aria-label="Home" className="rounded-full px-2 py-1.5 text-sm text-paper/75 hover:bg-white/10 hover:text-paper sm:px-3">
+            ←<span className="hidden sm:inline"> Home</span>
+          </Link>
+          <p className="mr-auto truncate font-display text-sm font-semibold sm:text-lg">Why this investigator?</p>
+          <button
+            onClick={() => {
+              if (ended) seek(0);
+              setPlaying(!playing || ended);
+            }}
+            className="rounded-full bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20"
+            aria-label={playing ? "Pause" : "Play"}
+          >
+            {playing ? "⏸" : "▶"}
+            <span className="hidden sm:inline"> {playing ? "Pause" : ended ? "Play again" : t === 0 ? "Play anyway" : "Play"}</span>
+          </button>
+          <button onClick={() => setSpeed(speed === 1 ? 2 : 1)} className={`rounded-full px-3 py-1.5 text-sm ${speed === 2 ? "bg-amber text-ink" : "bg-white/10 hover:bg-white/20"}`} aria-pressed={speed === 2}>
+            ⏩ 2×
+          </button>
+          <button
+            onClick={() => {
+              seek(0);
+              setPlaying(true);
+            }}
+            aria-label="Replay" className="rounded-full bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20"
+          >
+            ↺<span className="hidden sm:inline"> Replay</span>
+          </button>
+          <button
+            onClick={() => {
+              seek(DURATION);
+              setPlaying(false);
+            }}
+            className="hidden rounded-full bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20 sm:inline-flex"
+          >
+            Skip to the end
+          </button>
+        </div>
+        <div className="h-0.5 bg-white/10" aria-hidden>
+          <div className="h-full bg-gradient-to-r from-coral via-amber to-teal transition-[width] duration-100" style={{ width: `${(t / DURATION) * 100}%` }} />
+        </div>
+      </div>
+
+      {/* The two sides */}
+      <div className="mx-auto max-w-[1400px] px-1.5 py-2 sm:px-4 sm:py-4">
+        <div className="relative grid min-h-[calc(100dvh-4.5rem)] grid-cols-2 overflow-hidden rounded-2xl shadow-lift sm:h-[calc(100dvh-4.5rem)] sm:min-h-[620px] sm:rounded-3xl lg:min-h-[640px]">
+          <LeftSide f={left} />
+          <RightSide f={right} />
+          {/* The seam, and VS */}
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 left-1/2 w-[3px] -translate-x-1/2 rotate-[1.5deg] bg-gradient-to-b from-white/0 via-amber/80 to-white/0 shadow-[0_0_18px_4px_rgba(229,168,75,0.5)]" />
+          <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 grid h-10 w-10 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-amber bg-[#1a1f2b] font-display text-sm font-bold text-amber shadow-[0_0_24px_6px_rgba(229,168,75,0.45)] sm:h-16 sm:w-16 sm:text-2xl">
+            VS
+          </div>
+        </div>
+        <p className="mt-2 text-center text-[11px] text-paper/45">{ILLUSTRATIVE}</p>
+      </div>
+
+      {/* The difference */}
+      <section ref={compare} aria-label="The difference" className={`mx-auto max-w-5xl scroll-mt-16 px-4 pb-16 pt-6 transition-opacity duration-700 ${right.finished ? "opacity-100" : "opacity-40"}`}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-coral">Regular AI chat</p>
+            <ul className="mt-2 space-y-1.5 text-paper/80">
+              {FINAL.compare.left.map((x) => (
+                <li key={x} className="flex gap-2">
+                  <span aria-hidden className="text-coral">✕</span>
+                  {x}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="rounded-3xl border border-teal/40 bg-teal/10 p-5">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-teal">Entrepreneurial Investigator</p>
+            <ul className="mt-2 space-y-1.5 text-paper/90">
+              {FINAL.compare.right.map((x) => (
+                <li key={x} className="flex gap-2">
+                  <span aria-hidden className="text-teal">✓</span>
+                  {x}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+        <p className="mt-8 text-center font-display text-2xl font-semibold leading-snug sm:text-3xl">
+          {FINAL.line[0]}
+          <br />
+          <span className="text-amber">{FINAL.line[1]}</span>
+        </p>
+        <p className="mt-2 text-center text-paper/55">{FINAL.alt}</p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Link href="/new" className="btn-primary">
+            Start investigating your idea →
+          </Link>
+          <button
+            onClick={() => {
+              seek(0);
+              setPlaying(true);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="btn border border-white/20 text-paper hover:bg-white/10"
+          >
+            ↺ Watch again
+          </button>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+// ——— Left: a regular AI chat ————————————————————————————————————————————
+
+/** Where the sticky notes land: around you, piling over the books and the chat, not over your face. */
+const STICKY_SPOTS = [
+  { l: "31%", b: "44%", r: -6 },
+  { l: "1%", b: "26%", r: 7 },
+  { l: "32%", b: "29%", r: 5 },
+  { l: "12%", b: "4%", r: -4 },
+  { l: "34%", b: "14%", r: -8 },
+  { l: "0%", b: "58%", r: -5 },
+  { l: "40%", b: "2%", r: 6 },
+  { l: "22%", b: "60%", r: 4 },
+];
+
+const BOOK_TINTS = ["#2f4a73", "#3b5b52", "#6b3d3d", "#3f3f6e", "#5a4a2e", "#304a5a", "#51365c"];
+
+function LeftSide({ f }: { f: LeftFrame }) {
+  const shownQuestions = LEFT.questions.slice(0, f.questions);
+  return (
+    <section aria-label={LEFT.title} className="relative overflow-hidden">
+      {/* A cold, dim room */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/scenes/living-room.webp" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover [filter:grayscale(0.75)_brightness(0.42)_contrast(1.1)]" />
+      <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#1b2536]/70 via-[#1b2536]/40 to-[#101722]/80" />
+
+      <Title icon="💬" title={LEFT.title} subtitle={LEFT.subtitle} tone="cold" />
+
+      {/* Branches: directions multiplying behind everything */}
+      <div aria-hidden className="absolute inset-0">
+        {LEFT.branches.slice(0, f.branches).map((b, i) => {
+          const x = (i * 37) % 88;
+          const y = 22 + ((i * 53) % 60);
+          return (
+            <span
+              key={b}
+              className="absolute animate-drift rounded-full border border-white/20 bg-white/10 px-1.5 py-0.5 text-[8px] font-bold tracking-wider text-paper/60 sm:px-2 sm:text-[10px]"
+              style={{ left: `${x}%`, top: `${y}%`, ["--r" as string]: `${((i * 13) % 20) - 10}deg`, animationDelay: `${(i % 5) * -0.9}s` }}
+            >
+              {b}
+            </span>
+          );
+        })}
+      </div>
+
+      {/* You, with your idea */}
+      {f.user && (
+        <div className="absolute left-[3%] top-[17%] z-10 w-[44%] animate-bubblein rounded-2xl bg-paper px-1.5 py-1 text-[8.5px] leading-snug text-ink shadow-lift sm:rounded-3xl sm:px-4 sm:py-3 sm:text-[15px]">
+          {IDEA}
+          <span aria-hidden className="absolute -bottom-2 left-8 h-4 w-4 rotate-45 bg-paper" />
+        </div>
+      )}
+      <div className="absolute bottom-[10%] left-[4%] z-10 h-[34%] w-[40%] sm:bottom-[12%] sm:h-[42%]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img key={f.face} src={buddySprite("nox", f.face)} alt="You, getting more and more overwhelmed" className="absolute bottom-0 left-1/2 h-full -translate-x-1/2 animate-fadein object-contain" />
+        {Array.from({ length: f.scribbles }).map((_, i) => (
+          <span
+            key={i}
+            aria-hidden
+            className="absolute animate-pop font-display text-lg font-bold text-paper/70 sm:text-3xl"
+            style={{ left: `${10 + ((i * 29) % 80)}%`, top: `${-8 + ((i * 17) % 30)}%`, transform: `rotate(${((i * 23) % 40) - 20}deg)` }}
+          >
+            ?
+          </span>
+        ))}
+      </div>
+
+      {/* Books piling up */}
+      <div aria-hidden className="absolute bottom-0 left-0 z-10 flex w-[42%] flex-col-reverse">
+        {LEFT.books.slice(0, f.books).map((b, i) => (
+          <span
+            key={b}
+            className="block animate-dropin truncate rounded-sm border-t border-white/20 px-1.5 py-0.5 text-[7px] font-semibold text-paper/85 shadow sm:px-3 sm:py-1 sm:text-xs"
+            style={{ backgroundColor: BOOK_TINTS[i], marginLeft: `${(i * 7) % 14}%`, width: `${78 - ((i * 5) % 12)}%` }}
+          >
+            {b}
+          </span>
+        ))}
+      </div>
+
+      {/* The chat, on the right of this side */}
+      <div className="absolute right-[3%] top-[17%] z-20 flex max-h-[46%] w-[52%] flex-col items-end gap-1 overflow-hidden sm:gap-1.5">
+        {f.reply && (
+          <div className="flex w-full animate-bubblein items-start gap-1.5 rounded-2xl bg-paper px-1.5 py-1 text-[8px] leading-snug text-ink shadow-lift sm:gap-2 sm:rounded-3xl sm:px-3 sm:py-2.5 sm:text-sm">
+            <span aria-hidden className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-ink text-[8px] text-paper sm:h-6 sm:w-6 sm:text-xs">
+              AI
+            </span>
+            <span>{LEFT.reply}</span>
+          </div>
+        )}
+        <div className="flex w-full flex-col-reverse items-end gap-1 sm:gap-1.5">
+          {[...shownQuestions].reverse().slice(0, 9).map((q, i) => (
+            <span
+              key={q}
+              className={`max-w-full animate-bubblein rounded-full bg-paper/95 px-1.5 py-0.5 text-[7.5px] leading-tight text-ink shadow-card sm:mr-[var(--m)] sm:px-3 sm:py-1 sm:text-[13px] ${i > 4 ? "hidden sm:inline-block" : ""}`}
+              style={{ ["--m" as string]: `${(q.length * 7) % 18}px` }}
+            >
+              {q}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* "Here are 100 things to consider" */}
+      {f.things > 0 && (
+        <div className="absolute bottom-[9%] right-[3%] z-20 w-[52%] animate-risein rounded-2xl bg-paper/95 px-2 py-1.5 text-ink shadow-lift sm:rounded-3xl sm:px-4 sm:py-3">
+          <p className="text-[8.5px] font-semibold leading-tight sm:text-sm">
+            <span aria-hidden className="mr-1 inline-grid h-3.5 w-3.5 place-items-center rounded-full bg-ink align-middle text-[6px] text-paper sm:h-5 sm:w-5 sm:text-[10px]">
+              AI
+            </span>
+            Here are <span className="tabular-nums text-coral">{f.things}</span> things to consider:
+          </p>
+          <ol className="mt-1 grid grid-cols-1 gap-x-3 text-[8px] leading-tight text-navy/80 sm:grid-cols-2 sm:text-[11px]">
+            {LEFT.things.slice(0, Math.min(10, Math.ceil(f.things / 3))).map((x, i) => (
+              <li key={x} className={i >= 5 ? "hidden sm:list-item" : ""}>
+                {i + 1}. {x}
+              </li>
+            ))}
+          </ol>
+          {f.things > 10 && <p className="mt-0.5 text-[8px] text-navy/55 sm:text-[11px]">… and {f.things - 10} more</p>}
+        </div>
+      )}
+
+      {/* Sticky notes, slapped on */}
+      {LEFT.stickies.slice(0, f.stickies).map((s, i) => {
+        const at = STICKY_SPOTS[i % STICKY_SPOTS.length];
+        return (
+          <span
+            key={s}
+            className="absolute z-30 w-[34%] animate-slap bg-[#F7DD84] px-1.5 py-1 text-center font-display text-[8px] font-bold uppercase italic leading-tight text-ink shadow-lift sm:w-[22%] sm:px-3 sm:py-2 sm:text-sm"
+            style={{ left: at.l, bottom: at.b, ["--r" as string]: `${at.r}deg`, transform: `rotate(${at.r}deg)` }}
+          >
+            {s}
+          </span>
+        );
+      })}
+
+      {/* The end */}
+      {f.end && (
+        <div className="absolute inset-x-[6%] bottom-[2%] z-40 animate-pop rounded-2xl border-2 border-white/40 bg-coral px-2 py-1.5 text-center font-display text-xs font-semibold leading-tight text-paper shadow-[0_0_30px_8px_rgba(217,108,95,0.45)] sm:inset-x-[18%] sm:rounded-3xl sm:py-3 sm:text-xl">
+          {LEFT.end[0]}
+          <br />
+          {LEFT.end[1]}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ——— Right: the investigation ——————————————————————————————————————————
+
+function RightSide({ f }: { f: RightFrame }) {
+  const stage = f.stage >= 0 && f.stage < STAGES.length ? STAGES[f.stage] : undefined;
+  return (
+    <section aria-label={RIGHT.title} className="relative flex flex-col overflow-hidden">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/scenes/sunset-terrace.webp" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
+      <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#2a1a2e]/30 via-transparent to-[#2a1a2e]/50" />
+
+      <Title icon="👥" title={RIGHT.title} subtitle={RIGHT.subtitle} tone="warm" />
+
+      {/* The perspectives so far */}
+      <div className="relative z-10 mx-auto mt-1 flex min-h-[40px] max-w-full flex-wrap items-center justify-center gap-0.5 px-2 sm:min-h-[56px] sm:gap-1">
+        {STAGES.slice(0, f.done).map((s, i) => (
+          <span key={s.key} className="flex items-center gap-0.5 sm:gap-1">
+            {i > 0 && (
+              <span aria-hidden className="text-[9px] text-paper/70 sm:text-xs">
+                →
+              </span>
+            )}
+            <span className="flex animate-pop flex-col items-center">
+              <Avatar id={s.people[0].id} size="xs" />
+              <span className="hidden text-[9px] font-semibold text-paper drop-shadow sm:block">{s.trail}</span>
+            </span>
+          </span>
+        ))}
+      </div>
+
+      {/* On stage */}
+      <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center overflow-hidden px-1.5 py-1 sm:px-5">
+        {f.final ? (
+          <FinalCard />
+        ) : stage ? (
+          <StageCard key={stage.key} s={stage} f={f} />
+        ) : (
+          <div className="flex flex-col items-center gap-2 text-center">
+            {f.user && (
+              <div className="flex animate-bubblein items-end gap-1.5 sm:gap-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={buddySprite("nox", "dreamy")} alt="You, calm" className="h-16 object-contain sm:h-32" />
+                <p className="max-w-[16rem] rounded-2xl rounded-bl-md bg-paper px-2 py-1.5 text-left text-[10px] text-ink shadow-lift sm:rounded-3xl sm:px-4 sm:py-3 sm:text-[15px]">{IDEA}</p>
+              </div>
+            )}
+            {f.opener && <p className="animate-fadein font-display text-sm font-semibold text-paper drop-shadow sm:text-2xl">{RIGHT.opener}</p>}
+          </div>
+        )}
+      </div>
+
+      {/* From a broad idea → to a clearer concept → with a plan */}
+      <Band f={f} />
+
+      {/* Lenses */}
+      <div className="relative z-10 mx-1.5 mb-1.5 rounded-2xl bg-paper/90 px-1.5 py-1 shadow-card backdrop-blur sm:mx-4 sm:mb-3 sm:px-3 sm:py-2">
+        {f.finished ? (
+          <p className="animate-pop rounded-xl bg-indigo px-2 py-1 text-center font-display text-[10px] font-semibold leading-tight text-paper shadow-[0_0_24px_4px_rgba(98,87,217,0.45)] sm:py-2 sm:text-lg">
+            {RIGHT.end[0]} {RIGHT.end[1]}
+          </p>
+        ) : (
+          <>
+            <p className="hidden text-center text-[11px] font-semibold text-navy/70 sm:block">{RIGHT.lensesTitle}</p>
+            <div className="mt-0.5 grid grid-cols-8 gap-0.5 text-center">
+              {STAGES.map((s, i) => (
+                <span key={s.key} className={`flex flex-col items-center transition-all duration-700 ${i < f.lenses ? "opacity-100" : "opacity-25 grayscale"}`}>
+                  <span className="text-xs sm:text-xl" aria-hidden>
+                    {s.lens.icon}
+                  </span>
+                  <span className="hidden text-[9px] leading-tight text-navy/75 lg:block">{s.lens.label}</span>
+                </span>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function StageCard({ s, f }: { s: Stage; f: RightFrame }) {
+  const many = s.people.length > 1;
+  return (
+    <div className="w-full max-w-xl animate-risein">
+      <div className={`flex ${many ? "flex-col items-center" : "items-start"} gap-1.5 sm:gap-3`}>
+        {/* Who's here */}
+        <div className={`flex shrink-0 ${many ? "gap-1 sm:gap-2" : ""}`}>
+          {s.people.map((p, i) => (
+            <div key={p.id} className="flex animate-pop flex-col items-center" style={{ animationDelay: `${i * 0.25}s` }}>
+              <Avatar id={p.id} size={many ? "sm" : "lg"} />
+              {p.label && !p.quote && <span className="mt-0.5 hidden max-w-[7rem] text-center text-[9px] font-semibold leading-tight text-paper drop-shadow sm:block">{p.label}</span>}
+              {p.quote && f.statement && <span className="mt-0.5 max-w-[5.5rem] animate-bubblein rounded-lg bg-paper/95 px-1 py-0.5 text-center text-[8px] leading-tight text-ink shadow sm:max-w-[8rem] sm:px-2 sm:text-[11px]">&ldquo;{p.quote}&rdquo;</span>}
+            </div>
+          ))}
+        </div>
+        <div className="min-w-0 flex-1">
+          {f.name && (
+            <p className="inline-flex animate-fadein flex-wrap items-baseline gap-x-1.5 rounded-lg bg-ink/85 px-2 py-0.5 text-paper shadow sm:px-3 sm:py-1">
+              <span className="font-display text-xs font-semibold sm:text-lg">{s.name}</span>
+              <span className="text-[8px] text-paper/75 sm:text-xs">{s.role}</span>
+            </p>
+          )}
+          {f.bridge && s.bridge && <p className="mt-1 animate-fadein text-[8.5px] italic leading-snug text-paper drop-shadow sm:text-sm">↳ {s.bridge}</p>}
+          {f.statement && (
+            <p className="mt-1 animate-bubblein rounded-xl rounded-tl-sm bg-paper px-2 py-1 text-[9.5px] leading-snug text-ink shadow-lift sm:rounded-2xl sm:px-3 sm:py-2 sm:text-[15px]">{s.statement}</p>
+          )}
+          {f.focus > 0 && (
+            <div className="mt-1 flex flex-wrap gap-0.5 sm:mt-2 sm:gap-1">
+              {s.focus.slice(0, f.focus).map((x) => (
+                <span key={x} className="animate-pop rounded-full bg-teal-soft px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide text-[#276B68] shadow sm:px-2.5 sm:text-[11px]">
+                  {x}
+                </span>
+              ))}
+            </div>
+          )}
+          {f.result && (
+            <div className="mt-1 animate-risein rounded-xl border border-amber/60 bg-amber-soft/95 px-2 py-1 shadow-lift sm:mt-2 sm:rounded-2xl sm:px-3 sm:py-2">
+              <p className="text-[8px] font-bold uppercase tracking-wide text-[#7A5418] sm:text-[11px]">{s.resultLabel}</p>
+              <p className="font-display text-[10px] font-semibold leading-snug text-ink sm:text-base">{s.result}</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FinalCard() {
+  return (
+    <div className="scroll-slim max-h-full w-full max-w-xl animate-risein overflow-y-auto rounded-2xl bg-paper/95 px-2 py-2 text-ink shadow-lift sm:rounded-3xl sm:px-5 sm:py-4">
+      <p className="text-[8px] font-bold uppercase tracking-wide text-navy/55 sm:text-[11px]">From a broad idea</p>
+      <p className="text-[10px] italic text-navy/70 sm:text-sm">&ldquo;{FINAL.from}&rdquo;</p>
+      <p aria-hidden className="text-center text-xs text-navy/40">↓</p>
+      <p className="text-[8px] font-bold uppercase tracking-wide text-[#276B68] sm:text-[11px]">To a sharper thesis</p>
+      <p className="font-display text-[10.5px] font-semibold leading-snug sm:text-base">{FINAL.thesis}</p>
+      <div className="mt-1.5 grid gap-1.5 sm:mt-2 sm:grid-cols-2 sm:gap-3">
+        <div>
+          <p className="text-[8px] font-bold uppercase tracking-wide text-[#3B5744] sm:text-[11px]">What we now understand</p>
+          <ul className="text-[9px] leading-snug text-ink/85 sm:text-xs">
+            {FINAL.understand.map((x, i) => (
+              <li key={x} className={i > 2 ? "hidden sm:block" : ""}>
+                • {x}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <p className="text-[8px] font-bold uppercase tracking-wide text-coral sm:text-[11px]">What we still don&apos;t know</p>
+          <ul className="text-[9px] leading-snug text-ink/85 sm:text-xs">
+            {FINAL.unknowns.map((x) => (
+              <li key={x}>? {x}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <div className="mt-1.5 rounded-xl border border-indigo/30 bg-indigo-soft/70 px-2 py-1 sm:mt-2 sm:px-3 sm:py-2">
+        <p className="text-[8px] font-bold uppercase tracking-wide text-indigo-deep sm:text-[11px]">🧪 Next experiment</p>
+        <p className="text-[9.5px] font-medium leading-snug sm:text-sm">{FINAL.next}</p>
+      </div>
+      <p className="mt-1 text-center text-[8px] italic text-navy/55 sm:text-[11px]">Every perspective changed the investigation.</p>
+    </div>
+  );
+}
+
+function Band({ f }: { f: RightFrame }) {
+  const now = f.evolution >= 0 ? STAGES[f.evolution].evolution : "Not investigated yet";
+  return (
+    <div className="relative z-10 mx-1.5 mb-1 rounded-2xl bg-[#1d2733]/90 p-1.5 text-paper shadow-lift backdrop-blur sm:mx-4 sm:mb-2 sm:p-2">
+      <div className="grid gap-1.5 sm:grid-cols-[0.9fr_auto_1.3fr_1.1fr] sm:items-stretch sm:gap-2">
+        <div className="hidden rounded-xl bg-paper/95 p-2 text-ink sm:block">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-navy/55">From a broad idea…</p>
+          <p className="mt-0.5 text-xs leading-snug lg:text-sm">
+            {RIGHT.original} <span aria-hidden>💡</span>
+          </p>
+        </div>
+        <span aria-hidden className="hidden self-center text-xl text-paper/70 sm:block">
+          →
+        </span>
+        <div className="rounded-xl border border-teal/60 bg-teal-soft/95 p-1.5 text-ink sm:p-2">
+          <p className="text-[8px] font-bold uppercase tracking-wide text-[#276B68] sm:text-[10px]">
+            To a clearer concept {f.evolution >= 0 && <span className="font-medium normal-case tracking-normal text-navy/55">· v{f.evolution + 2}, after {STAGES[f.evolution].trail}</span>}
+          </p>
+          <p key={now} className="animate-fadein text-[9.5px] font-semibold leading-snug sm:text-[13px] lg:text-sm">
+            {now}
+          </p>
+        </div>
+        <div className="rounded-xl bg-paper/95 p-1.5 text-ink sm:p-2">
+          <p className="text-[8px] font-bold uppercase tracking-wide text-navy/55 sm:text-[10px]">
+            With a plan <span className="font-medium normal-case tracking-normal sm:hidden">· {f.done}/{STAGES.length}</span>
+          </p>
+          <ul className="hidden grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] leading-tight sm:grid">
+            {STAGES.map((s, i) => (
+              <li key={s.key} className={`flex min-w-0 items-center gap-1 whitespace-nowrap transition-colors duration-500 ${i < f.done ? "text-ink" : "text-navy/35"}`}>
+                <span aria-hidden className={i < f.done ? "text-moss" : ""}>
+                  {i < f.done ? "✔" : "○"}
+                </span>
+                <span className="truncate">{s.plan}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-0.5 flex gap-0.5 sm:hidden" aria-hidden>
+            {STAGES.map((s, i) => (
+              <span key={s.key} className={`h-1.5 flex-1 rounded-full ${i < f.done ? "bg-moss" : "bg-stone"}`} />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ——— Bits ——————————————————————————————————————————————————————————————
+
+function Title({ icon, title, subtitle, tone }: { icon: string; title: string; subtitle: string; tone: "cold" | "warm" }) {
+  return (
+    <div className="relative z-10 mx-auto flex flex-col items-center px-1.5 pt-2 text-center sm:pt-4">
+      <p className={`inline-flex items-center gap-1.5 rounded-xl border px-2 py-1 font-display text-[11px] font-semibold shadow-lift backdrop-blur sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-2 sm:text-2xl ${tone === "cold" ? "border-white/25 bg-[#1f2937]/80 text-paper" : "border-amber/40 bg-[#2b2130]/75 text-paper"}`}>
+        <span aria-hidden className="grid h-5 w-5 place-items-center rounded-lg bg-white/10 text-xs sm:h-9 sm:w-9 sm:text-lg">
+          {icon}
+        </span>
+        {title}
+      </p>
+      <p className="mt-1 text-[9px] font-medium leading-tight text-paper drop-shadow sm:text-lg">{subtitle}</p>
+    </div>
+  );
+}
+
+const AVATAR = { xs: "h-6 w-6 sm:h-9 sm:w-9", sm: "h-9 w-9 sm:h-12 sm:w-12 lg:h-14 lg:w-14", lg: "h-14 w-14 sm:h-24 sm:w-24" } as const;
+
+function Avatar({ id, size }: { id: string; size: keyof typeof AVATAR }) {
+  const c = CAST_BY_ID[id];
+  return (
+    <span className={`block overflow-hidden rounded-full border-2 border-paper/90 bg-gradient-to-b from-[#F6C9A4] to-[#FBE3CF] shadow-lift ${AVATAR[size]}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={buddySprite(id, c?.moods.greeting)} alt={c?.name ?? id} className="h-full w-full object-cover object-top" />
+    </span>
+  );
+}

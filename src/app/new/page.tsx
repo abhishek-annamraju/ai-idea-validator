@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Companion, Nex } from "@/components/Companion";
@@ -360,6 +361,9 @@ function NewIdeaInner() {
                     <button onClick={() => setMode(null)} className="btn-quiet">
                       Change idea type
                     </button>
+                    <Link href="/why" className="ml-auto text-sm text-navy/60 hover:text-indigo hover:underline">
+                      Not sure where to start? Why this investigator →
+                    </Link>
                   </>
                 )}
                 {phase === "structuring" && (

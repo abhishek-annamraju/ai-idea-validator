@@ -42,6 +42,18 @@ const config: Config = {
         "3xl": "1.75rem",
       },
       keyframes: {
+        slap: {
+          "0%": { opacity: "0", transform: "scale(1.5) rotate(var(--r, 0deg))" },
+          "100%": { opacity: "1", transform: "scale(1) rotate(var(--r, 0deg))" },
+        },
+        drift: {
+          "0%, 100%": { transform: "translate(0, 0) rotate(var(--r, 0deg))" },
+          "50%": { transform: "translate(3px, -4px) rotate(var(--r, 0deg))" },
+        },
+        fadein: {
+          "0%": { opacity: "0" },
+          "100%": { opacity: "1" },
+        },
         breathe: {
           "0%, 100%": { transform: "scale(1)", opacity: "0.9" },
           "50%": { transform: "scale(1.045)", opacity: "1" },
@@ -112,6 +124,9 @@ const config: Config = {
         },
       },
       animation: {
+        slap: "slap 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards",
+        drift: "drift 5s ease-in-out infinite",
+        fadein: "fadein 0.8s ease-out both",
         breathe: "breathe 4.5s ease-in-out infinite",
         floaty: "floaty 6s ease-in-out infinite",
         pulsering: "pulsering 3s ease-out infinite",

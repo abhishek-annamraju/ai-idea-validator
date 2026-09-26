@@ -44,6 +44,9 @@ export default function HomePage() {
             <span className="font-display text-lg font-semibold tracking-tight">Nex</span>
           </div>
           <div className="flex items-center gap-1">
+            <Link href="/why" className="btn-quiet hidden sm:inline-flex">
+              ▶ Why this investigator?
+            </Link>
             <AccountChip />
             <Link href="/new" className="btn-primary">
               New idea
@@ -95,6 +98,9 @@ export default function HomePage() {
               <button onClick={() => router.push("/new?via=type")} className="btn-ghost !px-6 !py-3 text-base">
                 <span aria-hidden>⌨️</span> Type
               </button>
+              <Link href="/why" className="btn-quiet">
+                ▶ Why this investigator?
+              </Link>
               {ideas.length > 0 && (
                 <a href="#ideas" className="btn-quiet">
                   Existing ideas ({ideas.length})

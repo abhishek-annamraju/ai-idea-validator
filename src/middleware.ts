@@ -4,8 +4,9 @@ import { databaseUrl } from "@/lib/auth/dbEnv";
 import { SESSION_COOKIE, authSecret, verifySession } from "@/lib/auth/token";
 
 /**
- * Everything is behind a login except the login page itself and the images it
- * needs. The middleware checks the session's signature and expiry (fast, no
+ * Everything is behind a login except the login page, the "Why this
+ * investigator?" story (/why) and the images they need. The middleware checks
+ * the session's signature and expiry (fast, no
  * database); the account endpoints also check it against the database.
  *
  * Login is on when AUTH_SECRET and a database (any of Neon's DATABASE_URL / POSTGRES_URL… variables) are
@@ -14,7 +15,7 @@ import { SESSION_COOKIE, authSecret, verifySession } from "@/lib/auth/token";
  * Locally, without them, the app runs open, as before.
  */
 
-const PUBLIC = [/^\/login$/, /^\/api\/auth\/(login|logout|me)$/];
+const PUBLIC = [/^\/login$/, /^\/why$/, /^\/api\/auth\/(login|logout|me)$/];
 
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
@@ -48,5 +49,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|buddies/|nex/|scenes/).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|buddies/|customers/|nex/|scenes/).*)"],
 };

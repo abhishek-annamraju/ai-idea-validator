@@ -1,0 +1,89 @@
+import { describe, it, expect } from "vitest";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { buddySprite } from "./buddies";
+import { DURATION, FINAL, ILLUSTRATIVE, LEFT, LEFT_T, QUESTION_TIMES, RIGHT_T, STAGES, leftAt, rightAt } from "./whyDemo";
+
+const sample = (from: number, to: number, step = 0.25) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
+
+describe("the left: a regular AI chat", () => {
+  it("speeds up: the gaps between questions shrink", () => {
+    const gaps = QUESTION_TIMES.slice(1).map((t, i) => t - QUESTION_TIMES[i]);
+    for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeLessThanOrEqual(gaps[i - 1] + 1e-9);
+    expect(gaps[0]).toBeGreaterThan(1.2);
+    expect(gaps[gaps.length - 1]).toBeLessThanOrEqual(0.3);
+  });
+
+  it("only ever piles up, and ends in overload", () => {
+    let prev = leftAt(0);
+    for (const t of sample(0, DURATION)) {
+      const f = leftAt(t);
+      for (const k of ["questions", "things", "books", "branches", "stickies", "scribbles"] as const) expect(f[k]).toBeGreaterThanOrEqual(prev[k]);
+      prev = f;
+    }
+    expect(leftAt(LEFT_T.end - 0.1).end).toBe(false);
+    const end = leftAt(LEFT_T.end);
+    expect(end.end).toBe(true);
+    expect(end.questions).toBe(LEFT.questions.length);
+    expect(end.things).toBe(100);
+  });
+});
+
+describe("the right: one perspective at a time", () => {
+  it("stages come in order, one at a time, and finished ones join the trail", () => {
+    let last = -1;
+    for (const t of sample(0, DURATION)) {
+      const f = rightAt(t);
+      expect(f.stage).toBeGreaterThanOrEqual(last);
+      expect(f.stage - last).toBeLessThanOrEqual(1);
+      last = f.stage;
+      if (f.stage >= 0 && f.stage < STAGES.length) expect(f.done).toBe(f.stage);
+    }
+    expect(rightAt(RIGHT_T.stages - 0.1).stage).toBe(-1);
+    expect(rightAt(RIGHT_T.final).done).toBe(STAGES.length);
+  });
+
+  it("each stage has time to land: its result shows before the next arrives", () => {
+    STAGES.forEach((s, i) => {
+      const end = RIGHT_T.stages + (i + 1) * RIGHT_T.stage - 0.05;
+      const f = rightAt(end);
+      expect(f.stage).toBe(i);
+      expect(f.result).toBe(true);
+      expect(f.focus).toBe(s.focus.length);
+    });
+  });
+
+  it("the idea only moves forward, and the final state comes after the last stage", () => {
+    let evo = -2;
+    for (const t of sample(0, DURATION)) {
+      const f = rightAt(t);
+      expect(f.evolution).toBeGreaterThanOrEqual(evo);
+      evo = f.evolution;
+      if (f.final) expect(f.done).toBe(STAGES.length);
+    }
+    expect(evo).toBe(STAGES.length - 1);
+  });
+});
+
+describe("the script", () => {
+  it("is a chain of reasoning: everyone after Kai picks up from what came before", () => {
+    for (const s of STAGES.slice(1)) expect(s.bridge).toBeTruthy();
+    expect(STAGES.map((s) => s.key)).toEqual(["kai", "maya", "remy", "research", "sme", "customers", "investors", "cofounders"]);
+  });
+
+  it("every face is on disk", () => {
+    for (const s of STAGES)
+      for (const p of s.people) expect(existsSync(join(process.cwd(), "public", buddySprite(p.id, undefined)))).toBe(true);
+    for (const f of ["explain", "think", "whoa", "unconvinced", "dreamy", "idea"]) expect(existsSync(join(process.cwd(), "public", buddySprite("nox", f)))).toBe(true);
+  });
+
+  it("is short, labelled as a demo, and never claims validation", () => {
+    expect(DURATION).toBeGreaterThanOrEqual(60);
+    expect(DURATION).toBeLessThanOrEqual(120);
+    expect(ILLUSTRATIVE).toMatch(/Illustrative/);
+    const all = JSON.stringify({ STAGES, FINAL });
+    expect(all).not.toMatch(/\bvalidated\b/i);
+    expect(FINAL.unknowns.length).toBeGreaterThanOrEqual(2);
+    expect(FINAL.understand.length).toBeGreaterThanOrEqual(3);
+  });
+});
