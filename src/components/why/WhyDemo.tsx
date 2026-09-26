@@ -360,7 +360,7 @@ function RightSide({ f }: { f: RightFrame }) {
       <img src="/scenes/sunset-terrace.webp" alt="" aria-hidden className="absolute inset-0 h-full w-full scale-105 object-cover [filter:blur(3px)_brightness(0.55)_saturate(0.9)]" />
       <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#1b1320]/55 via-[#1b1320]/30 to-[#1b1320]/70" />
 
-      <Title icon="👥" title={RIGHT.title} subtitle={RIGHT.subtitle} tone="warm" />
+      <Title icon="👥" title={RIGHT.title} subtitle={f.subtitle ? RIGHT.subtitle : ""} tone="warm" />
 
       {f.waiting && <UpNext />}
 
@@ -402,7 +402,11 @@ function RightSide({ f }: { f: RightFrame }) {
       </div>
 
       {/* From a broad idea → to a clearer concept → with a plan */}
-      {!f.waiting && <Band f={f} />}
+      {f.band && (
+        <div className="animate-fadein">
+          <Band f={f} />
+        </div>
+      )}
 
       {/* Lenses */}
       <div className={`relative z-10 ${f.waiting ? "hidden" : ""} mx-1.5 mb-1.5 rounded-2xl bg-paper/90 px-1.5 py-1 shadow-card backdrop-blur sm:mx-4 sm:mb-3 sm:px-3 sm:py-2`}>
@@ -460,16 +464,30 @@ function StageCard({ s, f }: { s: Stage; f: RightFrame }) {
         ))}
       </div>
       {f.name && (
-        <p className="mt-1.5 inline-flex animate-fadein flex-wrap items-baseline justify-center gap-x-1.5 rounded-lg bg-ink/85 px-2 py-0.5 text-paper shadow sm:mt-2 sm:px-3 sm:py-1">
-          <span className="font-display text-xs font-semibold sm:text-lg">{s.name}</span>
-          <span className="text-[9px] font-semibold uppercase tracking-wider text-amber sm:text-xs">{s.role}</span>
+        <p className="mt-1.5 inline-flex animate-fadein flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-xl bg-ink/85 px-2 py-1 text-paper shadow sm:mt-2 sm:px-3 sm:py-1.5">
+          <span className="font-display text-xs font-semibold sm:text-xl">{s.name}</span>
+          <span className="rounded-full bg-amber px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-ink shadow-[0_0_14px_2px_rgba(229,168,75,0.55)] sm:px-3 sm:text-base">{s.role}</span>
         </p>
       )}
       {f.line && (
-        <p className="mt-1.5 animate-bubblein rounded-xl bg-paper px-2 py-1 text-[10px] leading-snug text-ink shadow-lift sm:mt-2 sm:rounded-2xl sm:px-4 sm:py-2 sm:text-base">&ldquo;{s.line}&rdquo;</p>
+        <p aria-label={s.line} className="mt-2 rounded-xl bg-paper px-2 py-1.5 text-[11px] font-medium leading-snug text-ink shadow-lift sm:mt-3 sm:rounded-2xl sm:px-5 sm:py-3 sm:text-xl">
+          {s.line
+            .split(/\s+/)
+            .slice(0, f.words)
+            .map((w, i) => (
+              <span key={i} aria-hidden className="animate-fadein">
+                {i > 0 ? " " : ""}
+                {w}
+              </span>
+            ))}
+          {!f.discuss && <span aria-hidden className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-caret bg-ink/60" />}
+        </p>
+      )}
+      {f.discuss && (
+        <p className="mt-2 animate-fadein text-[9px] font-semibold uppercase tracking-[0.16em] text-paper/80 sm:mt-3 sm:text-xs">{s.voice === "I" ? "I'll" : "We'll"} discuss</p>
       )}
       {f.tags > 0 && (
-        <div className="mt-1.5 flex flex-wrap justify-center gap-1 sm:mt-2 sm:gap-1.5">
+        <div className="mt-1 flex flex-wrap justify-center gap-1 sm:gap-1.5">
           {s.tags.slice(0, f.tags).map((x) => (
             <span key={x} className="animate-pop rounded-full bg-teal-soft px-2 py-0.5 text-[8.5px] font-semibold uppercase tracking-wide text-[#276B68] shadow sm:px-3 sm:py-1 sm:text-xs">
               {x}
@@ -576,7 +594,7 @@ function Title({ icon, title, subtitle, tone }: { icon: string; title: string; s
         </span>
         {title}
       </p>
-      <p className="mt-1 text-[9px] font-medium leading-tight text-paper drop-shadow sm:text-lg">{subtitle}</p>
+      {subtitle && <p className="mt-1 animate-fadein text-[9px] font-medium leading-tight text-paper drop-shadow sm:text-lg">{subtitle}</p>}
     </div>
   );
 }

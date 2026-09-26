@@ -42,6 +42,9 @@ const config: Config = {
         "3xl": "1.75rem",
       },
       keyframes: {
+        caret: {
+          to: { visibility: "hidden" },
+        },
         slap: {
           "0%": { opacity: "0", transform: "scale(1.5) rotate(var(--r, 0deg))" },
           "100%": { opacity: "1", transform: "scale(1) rotate(var(--r, 0deg))" },
@@ -124,6 +127,7 @@ const config: Config = {
         },
       },
       animation: {
+        caret: "caret 1s steps(2, start) infinite",
         slap: "slap 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards",
         drift: "drift 5s ease-in-out infinite",
         fadein: "fadein 0.8s ease-out both",

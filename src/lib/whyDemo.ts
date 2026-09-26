@@ -60,10 +60,12 @@ export interface Stage {
   name: string;
   /** Who they are, in one word. */
   role: string;
-  /** One short line. */
+  /** One short line: what they'll help you figure out, or question you on. */
   line: string;
-  /** Two tags: what they look at. */
-  tags: [string, string];
+  /** "We'll discuss…" or "I'll discuss…" */
+  voice: "We" | "I";
+  /** What they'll discuss with you. */
+  tags: [string, string, string];
   /** The idea, as it reads after this perspective. */
   evolution: string;
   /** A line on the plan checklist, ticked when this stage finishes. */
@@ -89,8 +91,9 @@ export const STAGES: Stage[] = [
     people: ["kai", "maya"],
     name: "Kai & Maya",
     role: "Besties",
-    line: "Is this a real problem for real parents, and can it actually work?",
-    tags: ["Real problem", "Feasibility"],
+    line: "We'll help you figure out if this is a real problem, and if it can actually work.",
+    voice: "We",
+    tags: ["Real problem", "Everyday habits", "Feasibility"],
     evolution: "Parents need help with specific, recurring challenges.",
     plan: "Real problem named",
     lens: { icon: "💛", label: "Real problem" },
@@ -101,8 +104,9 @@ export const STAGES: Stage[] = [
     people: ["remy"],
     name: "Remy",
     role: "Mentor",
-    line: "What are we really trying to change for parents?",
-    tags: ["Assumptions", "What must be true"],
+    line: "I'll question you on what you're really trying to change.",
+    voice: "I",
+    tags: ["Assumptions", "What must be true", "Second-order effects"],
     evolution: "The goal: parents feeling less alone in the hard moments.",
     plan: "Right problem framed",
     lens: { icon: "🧭", label: "Hidden assumptions" },
@@ -113,8 +117,9 @@ export const STAGES: Stage[] = [
     people: ["naya", "aarini", "vera"],
     name: "Naya, Aarini & Vera",
     role: "Researchers",
-    line: "Let's check what the world actually says.",
-    tags: ["User signals", "Competitors"],
+    line: "We'll help you find out what the world actually says.",
+    voice: "We",
+    tags: ["User signals", "Competitors", "Market reality"],
     evolution: "Different parent segments have very different problems.",
     plan: "Evidence gathered",
     lens: { icon: "🔬", label: "Market insights" },
@@ -125,8 +130,9 @@ export const STAGES: Stage[] = [
     people: ["iyer"],
     name: "Dr Iyer",
     role: "Expert",
-    line: "Some of this needs a professional, not an app.",
-    tags: ["Safety", "Real workflow"],
+    line: "I'll question you on how this really works in the real world.",
+    voice: "I",
+    tags: ["Real workflow", "Safety", "Where tech fits"],
     evolution: "Some needs are support; others need a professional.",
     plan: "Real-world constraints",
     lens: { icon: "🩺", label: "Clinical expertise" },
@@ -137,8 +143,9 @@ export const STAGES: Stage[] = [
     people: ["mira", "asha", "rohan"],
     name: "Mira, Asha & Rohan",
     role: "Customers",
-    line: "Three of us, three very different reactions.",
-    tags: ["Switching", "Who pays"],
+    line: "We'll tell you honestly whether we'd use, try or buy it.",
+    voice: "We",
+    tags: ["Switching", "Early adoption", "Who pays"],
     evolution: "The strongest first use case is a narrower, recurring problem.",
     plan: "Customer reactions heard",
     lens: { icon: "👪", label: "Parent perspective" },
@@ -149,8 +156,9 @@ export const STAGES: Stage[] = [
     people: ["arjun", "leela", "daniel", "clara"],
     name: "Arjun, Leela, Daniel & Clara",
     role: "Investors",
-    line: "A narrower use case changes the business model.",
-    tags: ["Business model", "Go-to-market"],
+    line: "We'll question you on whether the business case holds together.",
+    voice: "We",
+    tags: ["Business model", "Go-to-market", "Unit economics"],
     evolution: "The model and distribution depend on which segment we choose.",
     plan: "Business case tested",
     lens: { icon: "📈", label: "Business viability" },
@@ -161,8 +169,9 @@ export const STAGES: Stage[] = [
     people: ["arin", "nia"],
     name: "Arin & Nia",
     role: "Cofounders",
-    line: "Then our MVP is much smaller than where we started.",
-    tags: ["MVP", "Next experiment"],
+    line: "We'll help you figure out what it would take to build it.",
+    voice: "We",
+    tags: ["MVP", "Build plan", "Next experiment"],
     evolution: "A specific MVP, and a few things still to prove.",
     plan: "MVP & next experiment",
     lens: { icon: "🚀", label: "Next experiments" },
@@ -223,15 +232,18 @@ export const QUESTION_TIMES: number[] = (() => {
 
 /** Then the right, once the left is done, and slower: one perspective at a time. */
 const START = LEFT_T.end + 2;
-export const RIGHT_T = { start: START, user: START + 0.5, opener: START + 2, stages: START + 5, stage: 11, final: 0, done: 0 };
+export const RIGHT_T = { start: START, user: START + 0.5, opener: START + 2, stages: START + 5, stage: 12, final: 0, done: 0 };
 RIGHT_T.final = RIGHT_T.stages + STAGES.length * RIGHT_T.stage;
 RIGHT_T.done = RIGHT_T.final + 8;
 export const DURATION = RIGHT_T.done + 3;
 
 /** Inside a stage (seconds from its start). */
-export const STAGE_T = { people: 0, name: 0.8, line: 2, tags: 4, tagEvery: 1 };
-/** When a perspective has landed (both tags up): the idea moves on. */
-export const LANDED = STAGE_T.tags + STAGE_T.tagEvery + 0.5;
+export const STAGE_T = { people: 0, name: 0.8, line: 1.8, wordsPerSecond: 6, tagEvery: 0.9 };
+const wordsOf = (line: string) => line.split(/\s+/).length;
+/** When the line has finished streaming (and "We'll discuss" appears). */
+export const lineDoneAt = (s: Stage) => STAGE_T.line + wordsOf(s.line) / STAGE_T.wordsPerSecond;
+/** When a perspective has landed (all its tags up): the idea moves on. */
+export const landedAt = (s: Stage) => lineDoneAt(s) + 0.4 + s.tags.length * STAGE_T.tagEvery;
 
 /** The pace the page opens at. */
 export const DEFAULT_SPEED = 1.5;
@@ -286,6 +298,10 @@ export interface RightFrame {
   local: number;
   name: boolean;
   line: boolean;
+  /** How many words of the line are showing (it streams in). */
+  words: number;
+  /** "We'll discuss" is up. */
+  discuss: boolean;
   tags: number;
   /** Both tags are up: this perspective has landed. */
   landed: boolean;
@@ -295,6 +311,10 @@ export interface RightFrame {
   lenses: number;
   /** The idea as it reads now (-1 = the original). */
   evolution: number;
+  /** The "from a broad idea → clearer concept → plan" band (once the first perspective has landed). */
+  band: boolean;
+  /** The subtitle, saved for the end. */
+  subtitle: boolean;
   final: boolean;
   finished: boolean;
 }
@@ -304,7 +324,9 @@ export function rightAt(t: number): RightFrame {
   const stage = t < RIGHT_T.stages ? -1 : Math.min(STAGES.length, raw);
   const inStage = stage >= 0 && stage < STAGES.length;
   const local = inStage ? t - RIGHT_T.stages - stage * RIGHT_T.stage : 0;
-  const landed = inStage && local >= LANDED;
+  const s = inStage ? STAGES[stage] : undefined;
+  const landed = Boolean(s && local >= landedAt(s));
+  const tagsFrom = s ? lineDoneAt(s) + 0.4 : 0;
   const done = stage < 0 ? 0 : inStage ? stage : STAGES.length;
   return {
     waiting: t < RIGHT_T.start,
@@ -314,11 +336,15 @@ export function rightAt(t: number): RightFrame {
     local,
     name: inStage && local >= STAGE_T.name,
     line: inStage && local >= STAGE_T.line,
-    tags: inStage ? Math.max(0, Math.min(2, Math.floor((local - STAGE_T.tags) / STAGE_T.tagEvery) + 1)) : 0,
+    words: s ? Math.max(0, Math.min(wordsOf(s.line), Math.ceil((local - STAGE_T.line) * STAGE_T.wordsPerSecond))) : 0,
+    discuss: Boolean(s) && local >= (s ? lineDoneAt(s) : 0),
+    tags: s ? Math.max(0, Math.min(s.tags.length, Math.floor((local - tagsFrom) / STAGE_T.tagEvery) + 1)) : 0,
     landed,
     done,
     lenses: stage < 0 ? 0 : Math.min(STAGES.length, stage + 1),
     evolution: landed ? stage : done - 1,
+    band: landed || done > 0,
+    subtitle: t >= RIGHT_T.final,
     final: t >= RIGHT_T.final,
     finished: t >= RIGHT_T.done,
   };

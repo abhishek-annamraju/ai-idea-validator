@@ -87,14 +87,41 @@ describe("the right: one perspective at a time", () => {
 });
 
 describe("the script", () => {
-  it("keeps each perspective short: a one-word persona, one line, two tags; Kai and Maya together", () => {
+  it("keeps each perspective short: a one-word persona, one \"We'll / I'll…\" line, and three things to discuss", () => {
     expect(STAGES.map((s) => s.key)).toEqual(["besties", "remy", "research", "sme", "customers", "investors", "cofounders"]);
     expect(STAGES[0].people).toEqual(["kai", "maya"]);
     for (const s of STAGES) {
       expect(s.role.split(/\s+/)).toHaveLength(1);
-      expect(s.line.length).toBeLessThanOrEqual(80);
-      expect(s.tags).toHaveLength(2);
+      expect(s.line).toMatch(/^(We'll|I'll) /);
+      expect(s.line.length).toBeLessThanOrEqual(90);
+      expect(s.tags).toHaveLength(3);
+      expect(["We", "I"]).toContain(s.voice);
     }
+  });
+
+  it("each line streams in, word by word, before the tags", () => {
+    STAGES.forEach((s, i) => {
+      const start = RIGHT_T.stages + i * RIGHT_T.stage;
+      let prev = 0;
+      let full = -1;
+      for (let local = 0; local < RIGHT_T.stage; local += 0.1) {
+        const f = rightAt(start + local);
+        expect(f.words).toBeGreaterThanOrEqual(prev);
+        prev = f.words;
+        if (f.tags > 0 && full < 0) full = f.words;
+      }
+      expect(full).toBe(s.line.split(/\s+/).length);
+      const mid = rightAt(start + 2.3);
+      expect(mid.words).toBeGreaterThan(0);
+      expect(mid.words).toBeLessThan(s.line.split(/\s+/).length);
+    });
+  });
+
+  it("the band waits for the first perspective to land, and the subtitle for the end", () => {
+    expect(rightAt(RIGHT_T.stages + 1).band).toBe(false);
+    expect(rightAt(RIGHT_T.stages + RIGHT_T.stage - 0.05).band).toBe(true);
+    expect(rightAt(RIGHT_T.final - 0.1).subtitle).toBe(false);
+    expect(rightAt(RIGHT_T.final).subtitle).toBe(true);
   });
 
   it("every face is on disk", () => {
