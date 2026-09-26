@@ -72,6 +72,7 @@ interface IdeaState {
   updateExperiment: (ideaId: string, expId: string, patch: Partial<Experiment>) => void;
   setNextAction: (ideaId: string, action: string) => void;
   setNexNote: (ideaId: string, note: { key: string; text: string; emotion?: string }) => void;
+  setIdeaModel: (ideaId: string, model: NonNullable<Idea["model"]>) => void;
   addMessages: (ideaId: string, messages: InvestigationMessage[]) => void;
   markThreadRead: (ideaId: string, threadId: string) => void;
 
@@ -329,6 +330,14 @@ export const useIdeaStore = create<IdeaState>()(
           const idea = s.ideas[ideaId];
           if (!idea) return s;
           return { ideas: { ...s.ideas, [ideaId]: { ...idea, nexNote: note } } };
+        }),
+
+      // The Structured tab's model: derived, so it doesn't bump updatedAt either.
+      setIdeaModel: (ideaId, model) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea) return s;
+          return { ideas: { ...s.ideas, [ideaId]: { ...idea, model } } };
         }),
 
       // Texts on the Observatory phone. Cosmetic too: no updatedAt bump.

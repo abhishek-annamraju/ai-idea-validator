@@ -72,6 +72,11 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
   });
   const [inputs, setInputs] = useState<Record<CustomerId, string>>({ mira: "", asha: "", rohan: "" });
   const [allText, setAllText] = useState("");
+  // "Investigate →" from the Structured tab: the question is ready to put to all three.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q")?.trim();
+    if (q) setAllText(q.slice(0, 500));
+  }, []);
   const [notices, setNotices] = useState<string[]>([]);
   const [arrived, setArrived] = useState(() => !env.arrival || Boolean(open));
   const [leaving, setLeaving] = useState<"no" | "saying" | "scene">("no");

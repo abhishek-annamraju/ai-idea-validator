@@ -29,13 +29,20 @@ describe("the left: a regular AI chat", () => {
     expect(end.thingsShown).toBe(THINGS_LINES);
   });
 
-  it("piles up fast: every sticky, tag and book is up well before the end", () => {
-    const f = leftAt(LEFT_T.end - 2);
+  it("piles up fast: every sticky, tag and book is up before the end", () => {
+    const f = leftAt(LEFT_T.end - 1);
     expect(f.stickies).toBe(LEFT.stickies.length);
     expect(f.branches).toBe(LEFT.branches.length);
     expect(f.books).toBe(LEFT.books.length);
     expect(LEFT_T.stickyEvery).toBeLessThanOrEqual(1.5);
     expect(LEFT_T.branchEvery).toBeLessThanOrEqual(0.5);
+  });
+
+  it("keeps rolling: the verdict lands right after the last sticky, no pause", () => {
+    const lastSticky = LEFT_T.stickies + (LEFT.stickies.length - 1) * LEFT_T.stickyEvery;
+    expect(LEFT_T.end - lastSticky).toBeGreaterThan(0);
+    expect(LEFT_T.end - lastSticky).toBeLessThanOrEqual(1.5);
+    expect(leftAt(lastSticky - 0.01).stickies).toBe(LEFT.stickies.length - 1);
   });
 
   it("the clock: ten minutes in, overwhelmed; then hours later", () => {

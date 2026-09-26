@@ -187,3 +187,15 @@ export async function forgeInvestigator(spec: InvestigatorSpec): Promise<{ card:
   }
   return { card: composeCard(spec), live: false };
 }
+
+/** The Structured tab's model, written from everything known (null when offline: the derived one stands). */
+export async function modelIdea(input: import("./ideaModel").ModelInput, tag?: UsageTag): Promise<unknown | null> {
+  const res = await fetch("/api/ideas/model", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...usageHeaders(tag) },
+    body: JSON.stringify({ input }),
+  });
+  if (!res.ok) return null;
+  const data = (await res.json()) as { live?: boolean; model?: unknown };
+  return data.live && data.model ? data.model : null;
+}

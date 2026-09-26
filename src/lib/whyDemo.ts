@@ -256,8 +256,10 @@ export const LEFT_T = {
   branchEvery: 0.45,
   stickies: 10 + IDEA_TYPE,
   stickyEvery: 1.3,
-  end: 26 + IDEA_TYPE,
+  end: 0,
 };
+/** The verdict lands just after the last sticky: no pause, it keeps rolling. */
+LEFT_T.end = LEFT_T.stickies + (LEFT.stickies.length - 1) * LEFT_T.stickyEvery + 1.2;
 
 /** How many of the "100 things" list lines there are to reveal. */
 export const THINGS_LINES = 10;
@@ -274,7 +276,7 @@ export const QUESTION_TIMES: number[] = (() => {
 })();
 
 /** Then the right, once the left is done, and slower: one perspective at a time. */
-const START = LEFT_T.end + 2;
+const START = LEFT_T.end + 1.5;
 /** Inside a stage (seconds from its start). */
 export const STAGE_T = { people: 0, name: 0.8, line: 1.8, wordsPerSecond: TYPING.persona, tagEvery: 0.6, time: 0.3, hold: 2.8 };
 /** When the line has finished streaming (and "We'll discuss" appears). */

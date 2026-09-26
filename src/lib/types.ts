@@ -544,6 +544,8 @@ export interface Idea {
   nextAction?: string;
   /** Nex's latest nudge, cached for the situation (key) it was written for. */
   nexNote?: { key: string; text: string; emotion?: string };
+  /** The Structured tab's model of the idea, and what it was built from (see lib/ideaModel.ts). */
+  model?: { key: string; model: import("./ideaModel").IdeaModel; live: boolean; at: number };
   /** Texts from the people in your investigation, shown on the Observatory phone. */
   messages?: InvestigationMessage[];
   /** Engagements of the research team, oldest first (the last is the current one). */

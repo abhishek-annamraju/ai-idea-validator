@@ -345,6 +345,11 @@ function OfficeStage({ idea, session, caps }: { idea: Idea; session: ResearchSes
   const [shown, setShown] = useState(lines.length);
   const [awaiting, setAwaiting] = useState(false);
   const [input, setInput] = useState("");
+  // "Investigate →" from the Structured tab: the question is ready to hand to the team.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q")?.trim();
+    if (q) setInput(q.slice(0, 500));
+  }, []);
   const asked = useRef(false);
   const inMeeting = session.status === "meeting";
   const briefed = session.meeting.some((l) => l.speaker === "user");

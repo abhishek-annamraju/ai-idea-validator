@@ -10,7 +10,7 @@ import { ObservatoryPhone } from "@/components/ObservatoryPhone";
 import { BackLink, ModeBadge } from "@/components/atoms";
 import { ObservatoryGraph } from "@/components/ObservatoryGraph";
 import { ConfidenceMap } from "@/components/ConfidenceMap";
-import { StructuredIdeaPanel } from "@/components/StructuredIdeaPanel";
+import { StructuredTab } from "@/components/StructuredTab";
 import { PersonaChooser } from "@/components/PersonaChooser";
 import { JourneyTrail } from "@/components/JourneyTrail";
 import { EvidenceLedger, OpenQuestions, PitchCard } from "@/components/KnowledgePanels";
@@ -23,8 +23,9 @@ import { observatoryUnlocked } from "@/lib/observatory";
 import { buddySprite } from "@/lib/buddies";
 import type { DimensionKey, Idea } from "@/lib/types";
 import { useHydrated } from "@/lib/useHydrated";
+import { useIdeaModel } from "@/lib/useIdeaModel";
 
-type Tab = "map" | "knowledge" | "journey";
+type Tab = "map" | "structured" | "knowledge" | "journey";
 
 export default function ObservatoryPage() {
   const params = useParams<{ id: string }>();
@@ -74,10 +75,11 @@ export default function ObservatoryPage() {
   }
 
   const unlocked = observatoryUnlocked(idea);
-  const tabs: { id: Tab; label: string }[] = [
+  const tabs: { id: Tab; label: string; short?: string }[] = [
     { id: "map", label: "Observatory" },
+    { id: "structured", label: "Structured" },
     { id: "journey", label: "Journey" },
-    { id: "knowledge", label: "What I know so far" },
+    { id: "knowledge", label: "What I know so far", short: "What I know" },
   ];
 
   return (
@@ -131,11 +133,18 @@ export default function ObservatoryPage() {
                 <button
                   key={t.id}
                   onClick={() => setTab(t.id)}
-                  className={`btn flex-1 !px-3 !py-2 text-sm ${
+                  className={`btn min-w-0 flex-1 whitespace-nowrap !px-2 !py-2 text-[13px] sm:!px-3 sm:text-sm ${
                     tab === t.id ? "bg-ink text-paper" : "text-navy/70 hover:bg-stone/50"
                   }`}
                 >
-                  {t.label}
+                  {t.short ? (
+                    <>
+                      <span className="sm:hidden">{t.short}</span>
+                      <span className="hidden sm:inline">{t.label}</span>
+                    </>
+                  ) : (
+                    t.label
+                  )}
                 </button>
               ))}
             </div>
@@ -143,29 +152,10 @@ export default function ObservatoryPage() {
             {tab === "map" && (
               <div className="space-y-6">
                 <ObservatoryGraph idea={idea} />
-                {/* The full reading from when you started, kept here rather than up front */}
-                <details className="group">
-                  <summary className="card flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 marker:hidden hover:shadow-lift [&::-webkit-details-marker]:hidden">
-                    <span>
-                      <span className="label-eyebrow block">📖 How I read your idea</span>
-                      <span className="text-sm text-navy/65">
-                        Who it might help, why it matters to you, what you might be assuming, and the open questions.
-                      </span>
-                    </span>
-                    <span aria-hidden className="text-navy/50 transition-transform group-open:rotate-180">
-                      ⌄
-                    </span>
-                  </summary>
-                  <div className="mt-3">
-                    <StructuredIdeaPanel
-                      structure={idea.structure}
-                      assumptions={idea.assumptions.filter((a) => !a.tested).map((a) => a.statement)}
-                      unknowns={idea.unknowns.filter((u) => !u.resolved).map((u) => u.question)}
-                    />
-                  </div>
-                </details>
               </div>
             )}
+            {/* Kept current in the background (after each chat or research), whichever tab is open */}
+            <StructuredHost idea={idea} show={tab === "structured"} />
             {tab === "knowledge" && (
               <div className="space-y-6">
                 <PitchCard idea={idea} />
@@ -196,6 +186,12 @@ export default function ObservatoryPage() {
       <ObservatoryPhone idea={idea} />
     </main>
   );
+}
+
+/** The Structured tab, and the model behind it, which refreshes itself as evidence arrives. */
+function StructuredHost({ idea, show }: { idea: Idea; show: boolean }) {
+  const { model, live, updating, refresh } = useIdeaModel(idea);
+  return show ? <StructuredTab idea={idea} model={model} live={live} updating={updating} onRefresh={refresh} /> : null;
 }
 
 /**

@@ -80,6 +80,11 @@ function Conversation({ idea, persona }: { idea: Idea; persona: PersonaDefinitio
   }, [arrived, idea.id, persona.id, markThreadRead]);
   const [notices, setNotices] = useState<string[]>([]);
   const [input, setInput] = useState("");
+  // "Investigate →" from the Structured tab: the question is waiting in your box, ready to send.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q")?.trim();
+    if (q) setInput(q.slice(0, 500));
+  }, []);
   const [result, setResult] = useState<InvestigationResult | null>(null);
   const [applied, setApplied] = useState(false);
   const [researching, setResearching] = useState(false);
