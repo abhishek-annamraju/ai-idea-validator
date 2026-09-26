@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { buddySprite } from "./buddies";
-import { DEFAULT_SPEED, DURATION, IDEA_WORDS, FINAL, ILLUSTRATIVE, LEFT, LEFT_T, QUESTION_TIMES, RIGHT_T, STAGES, THINGS_LINES, leftAt, rightAt } from "./whyDemo";
+import { DEFAULT_SPEED, DURATION, IDEA_WORDS, FINAL, ILLUSTRATIVE, LEFT, LEFT_T, QUESTION_TIMES, RIGHT_T, STAGES, STAGE_STARTS, THINGS_LINES, TOTAL, TOTAL_LABEL, leftAt, rightAt, stageLength, timeLabel } from "./whyDemo";
 
 const sample = (from: number, to: number, step = 0.25) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
 
@@ -10,7 +10,7 @@ describe("the left: a regular AI chat", () => {
   it("speeds up: the gaps between questions shrink", () => {
     const gaps = QUESTION_TIMES.slice(1).map((t, i) => t - QUESTION_TIMES[i]);
     for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeLessThanOrEqual(gaps[i - 1] + 1e-9);
-    expect(gaps[0]).toBeGreaterThan(1.2);
+    expect(gaps[0]).toBeGreaterThanOrEqual(0.9);
     expect(gaps[gaps.length - 1]).toBeLessThanOrEqual(0.3);
   });
 
@@ -27,6 +27,28 @@ describe("the left: a regular AI chat", () => {
     expect(end.questions).toBe(LEFT.questions.length);
     expect(end.things).toBe(true);
     expect(end.thingsShown).toBe(THINGS_LINES);
+  });
+
+  it("piles up fast: every sticky, tag and book is up well before the end", () => {
+    const f = leftAt(LEFT_T.end - 2);
+    expect(f.stickies).toBe(LEFT.stickies.length);
+    expect(f.branches).toBe(LEFT.branches.length);
+    expect(f.books).toBe(LEFT.books.length);
+    expect(LEFT_T.stickyEvery).toBeLessThanOrEqual(1.5);
+    expect(LEFT_T.branchEvery).toBeLessThanOrEqual(0.5);
+  });
+
+  it("the clock: ten minutes in, overwhelmed; then hours later", () => {
+    let prev = 0;
+    for (const t of sample(0, LEFT_T.end - 0.1)) {
+      const f = leftAt(t);
+      expect(f.minutes).toBeGreaterThanOrEqual(prev);
+      expect(f.hoursLater).toBe(false);
+      prev = f.minutes;
+    }
+    expect(leftAt(LEFT_T.end - 0.3).minutes).toBe(9);
+    expect(leftAt(LEFT_T.end).minutes).toBe(10);
+    expect(leftAt(LEFT_T.end).hoursLater).toBe(true);
   });
 });
 
@@ -45,8 +67,8 @@ describe("one after the other", () => {
   });
 
   it("the investigation is the slower of the two: every perspective gets time to land", () => {
-    expect(RIGHT_T.stage).toBeGreaterThanOrEqual(10);
-    expect(RIGHT_T.stage * STAGES.length).toBeGreaterThan(LEFT_T.end * 2);
+    for (const s of STAGES) expect(stageLength(s)).toBeGreaterThanOrEqual(8);
+    expect(RIGHT_T.final - RIGHT_T.stages).toBeGreaterThan(LEFT_T.end * 2);
   });
 });
 
@@ -66,11 +88,27 @@ describe("the right: one perspective at a time", () => {
 
   it("each stage has time to land: its result shows before the next arrives", () => {
     STAGES.forEach((s, i) => {
-      const end = RIGHT_T.stages + (i + 1) * RIGHT_T.stage - 0.05;
+      const end = STAGE_STARTS[i] + stageLength(s) - 0.05;
       const f = rightAt(end);
       expect(f.stage).toBe(i);
       expect(f.landed).toBe(true);
       expect(f.tags).toBe(s.tags.length);
+    });
+    for (let i = 1; i < STAGE_STARTS.length; i++) expect(STAGE_STARTS[i]).toBeGreaterThan(STAGE_STARTS[i - 1]);
+  });
+
+  it("no dead air: once a perspective lands, their ideal time fills the pause, then the next one comes", () => {
+    STAGES.forEach((s, i) => {
+      const len = stageLength(s);
+      let on = -1;
+      for (let local = 0; local < len; local += 0.05) {
+        const f = rightAt(STAGE_STARTS[i] + local);
+        if (f.time && on < 0) on = local;
+        if (f.time) expect(f.landed).toBe(true);
+      }
+      expect(on).toBeGreaterThan(0);
+      expect(len - on).toBeGreaterThanOrEqual(2.5);
+      expect(len - on).toBeLessThanOrEqual(3.5);
     });
   });
 
@@ -96,15 +134,21 @@ describe("the script", () => {
       expect(s.line.length).toBeLessThanOrEqual(90);
       expect(s.tags).toHaveLength(3);
       expect(["We", "I"]).toContain(s.voice);
+      expect(s.minutes[0]).toBeLessThan(s.minutes[1]);
+      expect(s.focus.length).toBeLessThanOrEqual(60);
     }
+    expect(timeLabel(STAGES[4])).toBe("15–20 min each");
+    expect(timeLabel(STAGES[2])).toBe("45–60 min");
+    expect(TOTAL).toEqual([250, 335]);
+    expect(TOTAL_LABEL).toBe("About 4–6 hours");
   });
 
   it("each line streams in, word by word, before the tags", () => {
     STAGES.forEach((s, i) => {
-      const start = RIGHT_T.stages + i * RIGHT_T.stage;
+      const start = STAGE_STARTS[i];
       let prev = 0;
       let full = -1;
-      for (let local = 0; local < RIGHT_T.stage; local += 0.1) {
+      for (let local = 0; local < stageLength(s); local += 0.1) {
         const f = rightAt(start + local);
         expect(f.words).toBeGreaterThanOrEqual(prev);
         prev = f.words;
@@ -118,7 +162,7 @@ describe("the script", () => {
   });
 
   it("the three cards at the bottom and the subtitle are saved for the end", () => {
-    expect(rightAt(RIGHT_T.stages + RIGHT_T.stage * 3).band).toBe(false);
+    expect(rightAt(STAGE_STARTS[3]).band).toBe(false);
     expect(rightAt(RIGHT_T.final - 0.1).band).toBe(false);
     expect(rightAt(RIGHT_T.final).band).toBe(true);
     expect(rightAt(RIGHT_T.final - 0.1).subtitle).toBe(false);
@@ -144,10 +188,10 @@ describe("the script", () => {
   });
 
   it("is short, labelled as a demo, and never claims validation", () => {
-    expect(DURATION).toBeGreaterThanOrEqual(60);
-    expect(DURATION).toBeLessThanOrEqual(170);
-    // At the default pace, about a minute and a half.
-    expect(DURATION / DEFAULT_SPEED).toBeLessThanOrEqual(100);
+    // At the default pace (1x), about two minutes.
+    expect(DEFAULT_SPEED).toBe(1);
+    expect(DURATION).toBeGreaterThanOrEqual(90);
+    expect(DURATION).toBeLessThanOrEqual(140);
     expect(ILLUSTRATIVE).toMatch(/Illustrative/);
     const all = JSON.stringify({ STAGES, FINAL });
     expect(all).not.toMatch(/\bvalidated\b/i);

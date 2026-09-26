@@ -14,7 +14,9 @@ import {
   STAGES,
   THINGS_LINES,
   DEFAULT_SPEED,
+  TOTAL_LABEL,
   leftAt,
+  timeLabel,
   rightAt,
   type LeftFrame,
   type RightFrame,
@@ -224,7 +226,9 @@ function LeftSide({ f }: { f: LeftFrame }) {
       <img src="/scenes/living-room.webp" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover [filter:grayscale(0.75)_brightness(0.42)_contrast(1.1)]" />
       <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#1b2536]/70 via-[#1b2536]/40 to-[#101722]/80" />
 
-      <Title icon="💬" title={LEFT.title} subtitle={LEFT.subtitle} tone="cold" />
+      <Title icon="💬" title={LEFT.title} subtitle={LEFT.subtitle} tone="cold">
+        {f.user && <Clock f={f} />}
+      </Title>
 
       {/* Branches: directions multiplying behind everything */}
       <div aria-hidden className="absolute inset-0">
@@ -347,6 +351,21 @@ function LeftSide({ f }: { f: LeftFrame }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** Time in the chat: ten minutes to overwhelmed, then hours of going round in circles. */
+function Clock({ f }: { f: LeftFrame }) {
+  return (
+    <p
+      aria-live="off"
+      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold tabular-nums shadow backdrop-blur sm:text-sm ${
+        f.hoursLater ? "animate-pop border-coral/60 bg-coral text-paper" : "border-white/25 bg-[#1f2937]/85 text-paper/90"
+      }`}
+    >
+      <span aria-hidden>⏱</span>
+      {f.hoursLater ? "3 hours later…" : `${f.minutes} min in`}
+    </p>
   );
 }
 
@@ -488,6 +507,18 @@ function StageCard({ s, f }: { s: Stage; f: RightFrame }) {
           ))}
         </div>
       )}
+      {f.time && (
+        <div className="mt-2 flex animate-pop flex-col items-center sm:mt-3">
+          <p className="inline-flex items-center gap-1.5 rounded-full border border-amber/60 bg-[#2b2130]/85 px-2 py-0.5 text-[9px] font-semibold text-paper shadow-[0_0_16px_2px_rgba(229,168,75,0.35)] sm:px-4 sm:py-1.5 sm:text-base">
+            <span aria-hidden>⏱</span>
+            <span className="whitespace-nowrap text-paper/75">
+              Ideal time<span className="hidden sm:inline"> together</span>
+            </span>
+            <span className="whitespace-nowrap font-bold text-amber">{timeLabel(s)}</span>
+          </p>
+          <p className="mt-1 max-w-sm text-[9px] leading-tight text-paper/80 drop-shadow sm:text-sm">{s.focus}</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -524,7 +555,9 @@ function FinalCard() {
         <p className="text-[8px] font-bold uppercase tracking-wide text-indigo-deep sm:text-[11px]">🧪 Next experiment</p>
         <p className="text-[9.5px] font-medium leading-snug sm:text-sm">{FINAL.next}</p>
       </div>
-      <p className="mt-1 text-center text-[8px] italic text-navy/55 sm:text-[11px]">Every perspective changed the investigation.</p>
+      <p className="mt-1 text-center text-[8px] italic text-navy/55 sm:text-[11px]">
+        <span className="font-semibold not-italic text-[#7A5418]">⏱ {TOTAL_LABEL} across 7 perspectives: time well spent.</span> Every perspective changed the investigation.
+      </p>
     </div>
   );
 }
@@ -578,15 +611,18 @@ function Band({ f }: { f: RightFrame }) {
 
 // ——— Bits ——————————————————————————————————————————————————————————————
 
-function Title({ icon, title, subtitle, tone }: { icon: string; title: string; subtitle: string; tone: "cold" | "warm" }) {
+function Title({ icon, title, subtitle, tone, children }: { icon: string; title: string; subtitle: string; tone: "cold" | "warm"; children?: React.ReactNode }) {
   return (
     <div className="relative z-10 mx-auto flex flex-col items-center px-1.5 pt-2 text-center sm:pt-4">
-      <p className={`inline-flex items-center gap-1.5 rounded-xl border px-2 py-1 font-display text-[11px] font-semibold shadow-lift backdrop-blur sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-2 sm:text-2xl ${tone === "cold" ? "border-white/25 bg-[#1f2937]/80 text-paper" : "border-amber/40 bg-[#2b2130]/75 text-paper"}`}>
-        <span aria-hidden className="grid h-5 w-5 place-items-center rounded-lg bg-white/10 text-xs sm:h-9 sm:w-9 sm:text-lg">
-          {icon}
-        </span>
-        {title}
-      </p>
+      <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
+        <p className={`inline-flex items-center gap-1.5 rounded-xl border px-2 py-1 font-display text-[11px] font-semibold shadow-lift backdrop-blur sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-2 sm:text-2xl ${tone === "cold" ? "border-white/25 bg-[#1f2937]/80 text-paper" : "border-amber/40 bg-[#2b2130]/75 text-paper"}`}>
+          <span aria-hidden className="grid h-5 w-5 place-items-center rounded-lg bg-white/10 text-xs sm:h-9 sm:w-9 sm:text-lg">
+            {icon}
+          </span>
+          {title}
+        </p>
+        {children}
+      </div>
       {subtitle && <p className="mt-1 animate-fadein text-[9px] font-medium leading-tight text-paper drop-shadow sm:text-lg">{subtitle}</p>}
     </div>
   );

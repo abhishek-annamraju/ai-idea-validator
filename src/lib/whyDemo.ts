@@ -48,7 +48,7 @@ export const LEFT = {
   branches: ["MARKET", "CUSTOMERS", "FEATURES", "AI", "THERAPY", "COMPETITORS", "PRICING", "BUSINESS MODEL", "GTM", "REGULATION", "PRIVACY", "SAFETY", "TECHNOLOGY", "CONTENT", "RETENTION", "PARTNERSHIPS", "EXPANSION", "HIRING"],
   books: ["Features", "Competitors", "Technology", "Regulations", "Go to Market", "Business Model", "User Research"],
   stickies: ["SO MANY QUESTIONS!", "WHERE DO I START?", "THIS IS OVERWHELMING…", "TOO MANY IDEAS…", "WHICH ONE MATTERS?", "CONFLICTING ADVICE…", "ARE THESE EVEN THE RIGHT QUESTIONS?", "I'M EVEN MORE CONFUSED…"],
-  end: ["Information overload.", "No clear direction."],
+  end: ["Overwhelmed in 10 minutes.", "Or hours later, still confused."],
 } as const;
 
 // ——— Right: the investigation ——————————————————————————————————————————
@@ -74,6 +74,12 @@ export interface Stage {
   lens: { icon: string; label: string };
   /** Short label for the trail. */
   trail: string;
+  /** The ideal time to spend with them, in minutes. */
+  minutes: [number, number];
+  /** That time is per person (the customers). */
+  each?: boolean;
+  /** What that time goes on. */
+  focus: string;
 }
 
 export const RIGHT = {
@@ -98,6 +104,8 @@ export const STAGES: Stage[] = [
     plan: "Real problem named",
     lens: { icon: "💛", label: "Real problem" },
     trail: "Besties",
+    minutes: [15, 20],
+    focus: "Reality check, the problem, first assumptions",
   },
   {
     key: "remy",
@@ -111,6 +119,8 @@ export const STAGES: Stage[] = [
     plan: "Right problem framed",
     lens: { icon: "🧭", label: "Hidden assumptions" },
     trail: "Remy",
+    minutes: [25, 30],
+    focus: "Reframing, hidden assumptions, the bigger picture",
   },
   {
     key: "research",
@@ -124,6 +134,8 @@ export const STAGES: Stage[] = [
     plan: "Evidence gathered",
     lens: { icon: "🔬", label: "Market insights" },
     trail: "Research",
+    minutes: [45, 60],
+    focus: "Users, market, competition, technology, evidence",
   },
   {
     key: "sme",
@@ -137,6 +149,8 @@ export const STAGES: Stage[] = [
     plan: "Real-world constraints",
     lens: { icon: "🩺", label: "Clinical expertise" },
     trail: "Expert",
+    minutes: [30, 45],
+    focus: "Industry reality, workflows, constraints",
   },
   {
     key: "customers",
@@ -150,6 +164,9 @@ export const STAGES: Stage[] = [
     plan: "Customer reactions heard",
     lens: { icon: "👪", label: "Parent perspective" },
     trail: "Customers",
+    minutes: [15, 20],
+    each: true,
+    focus: "Alternatives, early adoption, who buys",
   },
   {
     key: "investors",
@@ -163,6 +180,8 @@ export const STAGES: Stage[] = [
     plan: "Business case tested",
     lens: { icon: "📈", label: "Business viability" },
     trail: "Investors",
+    minutes: [45, 60],
+    focus: "Business case, GTM, economics, legal, scale",
   },
   {
     key: "cofounders",
@@ -176,6 +195,8 @@ export const STAGES: Stage[] = [
     plan: "MVP & next experiment",
     lens: { icon: "🚀", label: "Next experiments" },
     trail: "Cofounders",
+    minutes: [45, 60],
+    focus: "MVP, operations, company setup, team, scaling",
   },
 ];
 
@@ -191,12 +212,24 @@ export const FINAL = {
   unknowns: ["Will parents come back after the first hard week?", "Will a clinician-reviewed service scale economically?", "Which channel reaches parents of toddlers cheaply?"],
   next: "A two-week concierge pilot: 15 parents of toddlers get bedtime guidance by chat, reviewed by a child psychologist. Do they come back?",
   compare: {
-    left: ["100+ questions", "Many directions", "Many possibilities", "Lots of information", "No prioritisation", "You still have to figure out what matters"],
-    right: ["Multiple perspectives", "Evidence", "Contradictions", "Refined questions", "An evolving thesis", "Clear unknowns", "A concrete next experiment"],
+    left: ["100+ questions", "Overwhelmed in 10 min, or hours of confusion", "Many directions", "No prioritisation", "Lots of information", "You still have to figure out what matters"],
+    right: ["Multiple perspectives", "4–6 focused hours, well spent", "Evidence", "Refined questions", "Contradictions", "An evolving thesis", "Clear unknowns", "A concrete next experiment"],
   },
   line: ["Regular AI gives you more answers.", "Entrepreneurial Investigator helps you figure out which questions actually matter."],
   alt: "From information overload → to investigation.",
 };
+
+/** "45–60 min", or "15–20 min each". */
+export const timeLabel = (s: Stage) => `${s.minutes[0]}–${s.minutes[1]} min${s.each ? " each" : ""}`;
+/** All of it, end to end (the customers count once per person). */
+export const TOTAL = STAGES.reduce(
+  (acc, s) => {
+    const k = s.each ? s.people.length : 1;
+    return [acc[0] + s.minutes[0] * k, acc[1] + s.minutes[1] * k] as [number, number];
+  },
+  [0, 0] as [number, number],
+);
+export const TOTAL_LABEL = `About ${Math.floor(TOTAL[0] / 60)}–${Math.ceil(TOTAL[1] / 60)} hours`;
 
 // ——— Timeline ——————————————————————————————————————————————————————————
 
@@ -215,47 +248,53 @@ export const LEFT_T = {
   user: 1,
   reply: 1 + IDEA_TYPE + 0.6,
   firstQuestion: 2 + IDEA_TYPE + 0.6,
-  things: 9 + IDEA_TYPE,
-  thingsEnd: 25 + IDEA_TYPE,
-  books: 11 + IDEA_TYPE,
-  bookEvery: 2.5,
-  branches: 13 + IDEA_TYPE,
-  branchEvery: 1.1,
-  stickies: 15 + IDEA_TYPE,
-  stickyEvery: 3,
-  end: 37 + IDEA_TYPE,
+  things: 8 + IDEA_TYPE,
+  thingsEnd: 18 + IDEA_TYPE,
+  books: 7 + IDEA_TYPE,
+  bookEvery: 1,
+  branches: 8 + IDEA_TYPE,
+  branchEvery: 0.45,
+  stickies: 10 + IDEA_TYPE,
+  stickyEvery: 1.3,
+  end: 26 + IDEA_TYPE,
 };
 
 /** How many of the "100 things" list lines there are to reveal. */
 export const THINGS_LINES = 10;
 
-/** When each question appears: the gaps shrink (1.2 s → 0.25 s), so it speeds up. */
+/** When each question appears: the gaps shrink (1 s → 0.22 s), so it speeds up. */
 export const QUESTION_TIMES: number[] = (() => {
   const out: number[] = [];
   let t = LEFT_T.firstQuestion;
   for (let i = 0; i < LEFT.questions.length; i++) {
     out.push(t);
-    t += Math.max(0.25, 1.2 * 0.8 ** i);
+    t += Math.max(0.22, 1 * 0.75 ** i);
   }
   return out;
 })();
 
 /** Then the right, once the left is done, and slower: one perspective at a time. */
 const START = LEFT_T.end + 2;
-export const RIGHT_T = { start: START, user: START + 0.5, opener: START + 1 + IDEA_TYPE, stages: START + 3.5 + IDEA_TYPE, stage: 13, final: 0, done: 0 };
-RIGHT_T.final = RIGHT_T.stages + STAGES.length * RIGHT_T.stage;
-RIGHT_T.done = RIGHT_T.final + 6;
-export const DURATION = RIGHT_T.done + 2;
-
 /** Inside a stage (seconds from its start). */
-export const STAGE_T = { people: 0, name: 0.8, line: 1.8, wordsPerSecond: TYPING.persona, tagEvery: 0.9 };
+export const STAGE_T = { people: 0, name: 0.8, line: 1.8, wordsPerSecond: TYPING.persona, tagEvery: 0.6, time: 0.3, hold: 2.8 };
 /** When the line has finished streaming (and "We'll discuss" appears). */
 export const lineDoneAt = (s: Stage) => STAGE_T.line + wordsOf(s.line) / STAGE_T.wordsPerSecond;
 /** When a perspective has landed (all its tags up): the idea moves on. */
 export const landedAt = (s: Stage) => lineDoneAt(s) + 0.4 + s.tags.length * STAGE_T.tagEvery;
+/** When their ideal time shows (filling the pause before the next one). */
+export const timeAt = (s: Stage) => landedAt(s) + STAGE_T.time;
+/** How long a stage lasts: until you've had a moment with their time. */
+export const stageLength = (s: Stage) => timeAt(s) + STAGE_T.hold;
+
+export const RIGHT_T = { start: START, user: START + 0.5, opener: START + 1 + IDEA_TYPE, stages: START + 3.5 + IDEA_TYPE, final: 0, done: 0 };
+/** When each stage starts. */
+export const STAGE_STARTS: number[] = STAGES.reduce<number[]>((out, s, i) => [...out, i ? out[i - 1] + stageLength(STAGES[i - 1]) : RIGHT_T.stages], []);
+RIGHT_T.final = STAGE_STARTS[STAGES.length - 1] + stageLength(STAGES[STAGES.length - 1]);
+RIGHT_T.done = RIGHT_T.final + 6;
+export const DURATION = RIGHT_T.done + 2;
 
 /** The pace the page opens at. */
-export const DEFAULT_SPEED = 1.5;
+export const DEFAULT_SPEED = 1;
 
 export interface LeftFrame {
   user: boolean;
@@ -273,6 +312,10 @@ export interface LeftFrame {
   /** The overwhelmed "?" scribbles around your head. */
   scribbles: number;
   face: "explain" | "think" | "whoa" | "unconvinced";
+  /** The clock: minutes into the chat (0 → 10 while it piles up). */
+  minutes: number;
+  /** …and then, hours later. */
+  hoursLater: boolean;
   end: boolean;
   /** The other side has the floor now. */
   dim: boolean;
@@ -293,7 +336,9 @@ export function leftAt(t: number): LeftFrame {
     branches: count(LEFT_T.branches, LEFT_T.branchEvery, LEFT.branches.length),
     stickies,
     scribbles: Math.min(9, Math.max(0, Math.floor((t - 5) / 3.5))),
-    face: t < 4 ? "explain" : t < 12 ? "think" : t < 26 ? "whoa" : "unconvinced",
+    face: t < 4 ? "explain" : t < 10 ? "think" : t < 20 ? "whoa" : "unconvinced",
+    minutes: Math.max(0, Math.min(10, Math.floor(((t - LEFT_T.user) / (LEFT_T.end - LEFT_T.user)) * 10))),
+    hoursLater: t >= LEFT_T.end,
     end: t >= LEFT_T.end,
     dim: t >= RIGHT_T.start,
   };
@@ -316,8 +361,10 @@ export interface RightFrame {
   /** "We'll discuss" is up. */
   discuss: boolean;
   tags: number;
-  /** Both tags are up: this perspective has landed. */
+  /** All the tags are up: this perspective has landed. */
   landed: boolean;
+  /** Their ideal time is showing. */
+  time: boolean;
   /** Stages that have finished (in the trail, ticked on the plan). */
   done: number;
   /** Lenses lit so far. */
@@ -333,10 +380,9 @@ export interface RightFrame {
 }
 
 export function rightAt(t: number): RightFrame {
-  const raw = Math.floor((t - RIGHT_T.stages) / RIGHT_T.stage);
-  const stage = t < RIGHT_T.stages ? -1 : Math.min(STAGES.length, raw);
+  const stage = t < RIGHT_T.stages ? -1 : t >= RIGHT_T.final ? STAGES.length : STAGE_STARTS.filter((x) => x <= t).length - 1;
   const inStage = stage >= 0 && stage < STAGES.length;
-  const local = inStage ? t - RIGHT_T.stages - stage * RIGHT_T.stage : 0;
+  const local = inStage ? t - STAGE_STARTS[stage] : 0;
   const s = inStage ? STAGES[stage] : undefined;
   const landed = Boolean(s && local >= landedAt(s));
   const tagsFrom = s ? lineDoneAt(s) + 0.4 : 0;
@@ -354,6 +400,7 @@ export function rightAt(t: number): RightFrame {
     discuss: Boolean(s) && local >= (s ? lineDoneAt(s) : 0),
     tags: s ? Math.max(0, Math.min(s.tags.length, Math.floor((local - tagsFrom) / STAGE_T.tagEvery) + 1)) : 0,
     landed,
+    time: Boolean(s && local >= timeAt(s)),
     done,
     lenses: stage < 0 ? 0 : Math.min(STAGES.length, stage + 1),
     evolution: landed ? stage : done - 1,
