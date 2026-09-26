@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { buddySprite } from "./buddies";
-import { DEFAULT_SPEED, DURATION, FINAL, ILLUSTRATIVE, LEFT, LEFT_T, QUESTION_TIMES, RIGHT_T, STAGES, THINGS_LINES, leftAt, rightAt } from "./whyDemo";
+import { DEFAULT_SPEED, DURATION, IDEA_WORDS, FINAL, ILLUSTRATIVE, LEFT, LEFT_T, QUESTION_TIMES, RIGHT_T, STAGES, THINGS_LINES, leftAt, rightAt } from "./whyDemo";
 
 const sample = (from: number, to: number, step = 0.25) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
 
@@ -117,12 +117,25 @@ describe("the script", () => {
     });
   });
 
-  it("the band waits for the first perspective to land, and the subtitle for the end", () => {
-    expect(rightAt(RIGHT_T.stages + 1).band).toBe(false);
-    expect(rightAt(RIGHT_T.stages + RIGHT_T.stage - 0.05).band).toBe(true);
+  it("the three cards at the bottom and the subtitle are saved for the end", () => {
+    expect(rightAt(RIGHT_T.stages + RIGHT_T.stage * 3).band).toBe(false);
+    expect(rightAt(RIGHT_T.final - 0.1).band).toBe(false);
+    expect(rightAt(RIGHT_T.final).band).toBe(true);
     expect(rightAt(RIGHT_T.final - 0.1).subtitle).toBe(false);
     expect(rightAt(RIGHT_T.final).subtitle).toBe(true);
   });
+
+  it("your idea types itself out on both sides before anyone answers", () => {
+    const mid = leftAt(LEFT_T.user + 1);
+    expect(mid.userWords).toBeGreaterThan(0);
+    expect(mid.userWords).toBeLessThan(IDEA_WORDS);
+    expect(leftAt(LEFT_T.reply).userWords).toBe(IDEA_WORDS);
+    expect(leftAt(QUESTION_TIMES[0]).questions).toBe(1);
+    expect(QUESTION_TIMES[0]).toBeGreaterThan(LEFT_T.reply);
+    expect(rightAt(RIGHT_T.opener).userWords).toBe(IDEA_WORDS);
+    expect(rightAt(RIGHT_T.user + 1).userWords).toBeLessThan(IDEA_WORDS);
+  });
+
 
   it("every face is on disk", () => {
     for (const s of STAGES)

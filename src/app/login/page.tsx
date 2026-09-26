@@ -5,6 +5,7 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Companion } from "@/components/Companion";
 import { SceneBackdrop } from "@/components/SceneBackdrop";
+import { RotatingWord } from "@/components/RotatingWord";
 import { safeNext } from "@/lib/auth/next";
 
 /** The way in. Invite-only: no sign-up, just the account someone made for you. */
@@ -49,9 +50,25 @@ function LoginForm() {
   }
 
   return (
-    <main className="relative grid min-h-dvh place-items-center px-4 py-10">
+    <main className="relative grid min-h-dvh place-items-center px-4 py-6 sm:py-10">
       <SceneBackdrop src="/scenes/living-room-blur.webp" overlay="bg-gradient-to-b from-warmbg/60 via-warmbg/80 to-warmbg" />
-      <div className="relative z-10 w-full max-w-sm">
+      <div className="relative z-10 grid w-full max-w-6xl items-center gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16">
+        {/* What this is, before you log in */}
+        <section className="animate-risein text-center lg:text-left">
+          <h2 className="font-display font-semibold tracking-tight text-ink">
+            <span className="block text-xl text-navy/40 sm:text-3xl">
+              <span className="line-through decoration-coral decoration-[3px]">Validate</span>
+            </span>
+            <RotatingWord className="!grid w-fit text-4xl leading-[1.02] text-indigo max-lg:mx-auto sm:text-7xl xl:text-8xl" words={["Discuss", "Investigate", "Improve", "Iterate"]} />
+            <span className="block text-3xl leading-[1.05] sm:text-6xl">your ideas.</span>
+          </h2>
+          <p className="mt-3 font-display text-lg font-semibold text-[#7A5418] sm:mt-4 sm:text-2xl">From a concept in mind to actionable reality.</p>
+          <p className="mx-auto mt-3 hidden max-w-lg text-base text-ink/70 text-balance sm:block sm:text-lg lg:mx-0">
+            Take an idea from a vague thought to a clearer, evidence-backed understanding, and a concrete next thing to actually test. Don&apos;t validate it.{" "}
+            <span className="font-medium text-ink">Investigate it.</span>
+          </p>
+        </section>
+      <div className="mx-auto w-full max-w-sm">
         <div className="mb-5 flex flex-col items-center text-center">
           <Companion size={72} state="idle" />
           <h1 className="mt-3 font-display text-2xl font-semibold text-ink">Welcome back</h1>
@@ -103,6 +120,7 @@ function LoginForm() {
             <span className="block text-xs font-medium text-ink/70">See the difference in 90 seconds</span>
           </span>
         </Link>
+      </div>
       </div>
     </main>
   );

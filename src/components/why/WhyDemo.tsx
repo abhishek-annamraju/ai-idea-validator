@@ -246,7 +246,7 @@ function LeftSide({ f }: { f: LeftFrame }) {
       {/* You, with your idea */}
       {f.user && (
         <div className="absolute left-[3%] top-[17%] z-10 w-[44%] animate-bubblein rounded-2xl bg-paper px-1.5 py-1 text-[8.5px] leading-snug text-ink shadow-lift sm:rounded-3xl sm:px-4 sm:py-3 sm:text-[15px]">
-          {IDEA}
+          <Streamed text={IDEA} words={f.userWords} />
           <span aria-hidden className="absolute -bottom-2 left-8 h-4 w-4 rotate-45 bg-paper" />
         </div>
       )}
@@ -393,7 +393,9 @@ function RightSide({ f }: { f: RightFrame }) {
               <div className="flex animate-bubblein items-end gap-1.5 sm:gap-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={buddySprite("nox", "dreamy")} alt="You, calm" className="h-16 object-contain sm:h-32" />
-                <p className="max-w-[16rem] rounded-2xl rounded-bl-md bg-paper px-2 py-1.5 text-left text-[10px] text-ink shadow-lift sm:rounded-3xl sm:px-4 sm:py-3 sm:text-[15px]">{IDEA}</p>
+                <p className="max-w-[16rem] rounded-2xl rounded-bl-md bg-paper px-2 py-1.5 text-left text-[10px] text-ink shadow-lift sm:rounded-3xl sm:px-4 sm:py-3 sm:text-[15px]">
+                  <Streamed text={IDEA} words={f.userWords} />
+                </p>
               </div>
             )}
             {f.opener && <p className="animate-fadein font-display text-sm font-semibold text-paper drop-shadow sm:text-2xl">{RIGHT.opener}</p>}
@@ -470,17 +472,8 @@ function StageCard({ s, f }: { s: Stage; f: RightFrame }) {
         </p>
       )}
       {f.line && (
-        <p aria-label={s.line} className="mt-2 rounded-xl bg-paper px-2 py-1.5 text-[11px] font-medium leading-snug text-ink shadow-lift sm:mt-3 sm:rounded-2xl sm:px-5 sm:py-3 sm:text-xl">
-          {s.line
-            .split(/\s+/)
-            .slice(0, f.words)
-            .map((w, i) => (
-              <span key={i} aria-hidden className="animate-fadein">
-                {i > 0 ? " " : ""}
-                {w}
-              </span>
-            ))}
-          {!f.discuss && <span aria-hidden className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-caret bg-ink/60" />}
+        <p className="mt-2 rounded-xl bg-paper px-2 py-1.5 text-[11px] font-medium leading-snug text-ink shadow-lift sm:mt-3 sm:rounded-2xl sm:px-5 sm:py-3 sm:text-xl">
+          <Streamed text={s.line} words={f.words} caret={!f.discuss} />
         </p>
       )}
       {f.discuss && (
@@ -596,6 +589,24 @@ function Title({ icon, title, subtitle, tone }: { icon: string; title: string; s
       </p>
       {subtitle && <p className="mt-1 animate-fadein text-[9px] font-medium leading-tight text-paper drop-shadow sm:text-lg">{subtitle}</p>}
     </div>
+  );
+}
+
+/** Text that types itself out, a word at a time (screen readers get it whole). */
+function Streamed({ text, words, caret }: { text: string; words: number; caret?: boolean }) {
+  const all = text.split(/\s+/);
+  const typing = caret ?? words < all.length;
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      {all.slice(0, words).map((w, i) => (
+        <span key={i} aria-hidden className="animate-fadein">
+          {i > 0 ? " " : ""}
+          {w}
+        </span>
+      ))}
+      {typing && <span aria-hidden className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-caret bg-ink/60" />}
+    </>
   );
 }
 

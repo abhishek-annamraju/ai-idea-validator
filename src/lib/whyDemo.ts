@@ -201,19 +201,29 @@ export const FINAL = {
 // ——— Timeline ——————————————————————————————————————————————————————————
 
 /** The left plays first, and fast. */
+/** Streaming speeds (words per second at 1x): readable, not rushed. */
+export const TYPING = { user: 4, persona: 3.5 };
+const wordsOf = (line: string) => line.split(/\s+/).length;
+export const IDEA_WORDS = wordsOf(IDEA);
+/** How many words of a line are showing, `from` seconds on. */
+const streamed = (t: number, from: number, total: number, wps: number) => Math.max(0, Math.min(total, Math.ceil((t - from) * wps)));
+/** How long your idea takes to type out. */
+const IDEA_TYPE = IDEA_WORDS / TYPING.user;
+
+/** The left plays first, and fast (once you've typed your idea). */
 export const LEFT_T = {
   user: 1,
-  reply: 2,
-  firstQuestion: 3,
-  things: 10,
-  thingsEnd: 26,
-  books: 12,
+  reply: 1 + IDEA_TYPE + 0.6,
+  firstQuestion: 2 + IDEA_TYPE + 0.6,
+  things: 9 + IDEA_TYPE,
+  thingsEnd: 25 + IDEA_TYPE,
+  books: 11 + IDEA_TYPE,
   bookEvery: 2.5,
-  branches: 14,
+  branches: 13 + IDEA_TYPE,
   branchEvery: 1.1,
-  stickies: 16,
+  stickies: 15 + IDEA_TYPE,
   stickyEvery: 3,
-  end: 38,
+  end: 37 + IDEA_TYPE,
 };
 
 /** How many of the "100 things" list lines there are to reveal. */
@@ -232,14 +242,13 @@ export const QUESTION_TIMES: number[] = (() => {
 
 /** Then the right, once the left is done, and slower: one perspective at a time. */
 const START = LEFT_T.end + 2;
-export const RIGHT_T = { start: START, user: START + 0.5, opener: START + 2, stages: START + 5, stage: 12, final: 0, done: 0 };
+export const RIGHT_T = { start: START, user: START + 0.5, opener: START + 1 + IDEA_TYPE, stages: START + 3.5 + IDEA_TYPE, stage: 13, final: 0, done: 0 };
 RIGHT_T.final = RIGHT_T.stages + STAGES.length * RIGHT_T.stage;
-RIGHT_T.done = RIGHT_T.final + 8;
-export const DURATION = RIGHT_T.done + 3;
+RIGHT_T.done = RIGHT_T.final + 6;
+export const DURATION = RIGHT_T.done + 2;
 
 /** Inside a stage (seconds from its start). */
-export const STAGE_T = { people: 0, name: 0.8, line: 1.8, wordsPerSecond: 6, tagEvery: 0.9 };
-const wordsOf = (line: string) => line.split(/\s+/).length;
+export const STAGE_T = { people: 0, name: 0.8, line: 1.8, wordsPerSecond: TYPING.persona, tagEvery: 0.9 };
 /** When the line has finished streaming (and "We'll discuss" appears). */
 export const lineDoneAt = (s: Stage) => STAGE_T.line + wordsOf(s.line) / STAGE_T.wordsPerSecond;
 /** When a perspective has landed (all its tags up): the idea moves on. */
@@ -250,6 +259,8 @@ export const DEFAULT_SPEED = 1.5;
 
 export interface LeftFrame {
   user: boolean;
+  /** Your idea, typing itself out. */
+  userWords: number;
   reply: boolean;
   questions: number;
   /** The "100 things" card is up. */
@@ -273,6 +284,7 @@ export function leftAt(t: number): LeftFrame {
   const stickies = count(LEFT_T.stickies, LEFT_T.stickyEvery, LEFT.stickies.length);
   return {
     user: t >= LEFT_T.user,
+    userWords: streamed(t, LEFT_T.user, IDEA_WORDS, TYPING.user),
     reply: t >= LEFT_T.reply,
     questions: QUESTION_TIMES.filter((q) => q <= t).length,
     things: t >= LEFT_T.things,
@@ -291,6 +303,7 @@ export interface RightFrame {
   /** Before the left has finished: waiting its turn. */
   waiting: boolean;
   user: boolean;
+  userWords: number;
   opener: boolean;
   /** The stage on stage (-1 before the first, STAGES.length once they've all been). */
   stage: number;
@@ -311,7 +324,7 @@ export interface RightFrame {
   lenses: number;
   /** The idea as it reads now (-1 = the original). */
   evolution: number;
-  /** The "from a broad idea → clearer concept → plan" band (once the first perspective has landed). */
+  /** The "from a broad idea → clearer concept → plan" band, saved for the end. */
   band: boolean;
   /** The subtitle, saved for the end. */
   subtitle: boolean;
@@ -331,19 +344,20 @@ export function rightAt(t: number): RightFrame {
   return {
     waiting: t < RIGHT_T.start,
     user: t >= RIGHT_T.user,
+    userWords: streamed(t, RIGHT_T.user, IDEA_WORDS, TYPING.user),
     opener: t >= RIGHT_T.opener,
     stage,
     local,
     name: inStage && local >= STAGE_T.name,
     line: inStage && local >= STAGE_T.line,
-    words: s ? Math.max(0, Math.min(wordsOf(s.line), Math.ceil((local - STAGE_T.line) * STAGE_T.wordsPerSecond))) : 0,
+    words: s ? streamed(local, STAGE_T.line, wordsOf(s.line), STAGE_T.wordsPerSecond) : 0,
     discuss: Boolean(s) && local >= (s ? lineDoneAt(s) : 0),
     tags: s ? Math.max(0, Math.min(s.tags.length, Math.floor((local - tagsFrom) / STAGE_T.tagEvery) + 1)) : 0,
     landed,
     done,
     lenses: stage < 0 ? 0 : Math.min(STAGES.length, stage + 1),
     evolution: landed ? stage : done - 1,
-    band: landed || done > 0,
+    band: t >= RIGHT_T.final,
     subtitle: t >= RIGHT_T.final,
     final: t >= RIGHT_T.final,
     finished: t >= RIGHT_T.done,
