@@ -16,7 +16,9 @@ import { BuddyFace, Inline, prefersReducedMotion } from "@/components/ChatBits";
 import { HangoutStage } from "@/components/HangoutStage";
 import { SceneBackdrop } from "@/components/SceneBackdrop";
 import { ObservatoryPhone } from "@/components/ObservatoryPhone";
-import { CAST_BY_ID } from "@/lib/buddies";
+import { castAs } from "@/lib/buddies";
+import { isInvestigatorId, specIdOf, type InvestigatorSpec } from "@/lib/investigators";
+import { CastNamesProvider, useCastLookup } from "@/components/CastNames";
 import { TableNotes } from "@/components/TableNotes";
 import { PeoplePicker } from "@/components/PeoplePicker";
 import { resumableConversation } from "@/lib/conversation/resume";
@@ -48,13 +50,21 @@ function findOpenConversation(idea: Idea, persona: PersonaDefinition) {
 }
 
 export function ConversationExperience({ idea, persona }: { idea: Idea; persona: PersonaDefinition }) {
+  return (
+    <CastNamesProvider names={persona.castNames}>
+      <Conversation idea={idea} persona={persona} />
+    </CastNamesProvider>
+  );
+}
+
+function Conversation({ idea, persona }: { idea: Idea; persona: PersonaDefinition }) {
   const startConversation = useIdeaStore((s) => s.startConversation);
   const appendMessages = useIdeaStore((s) => s.appendMessages);
   const concludeConversation = useIdeaStore((s) => s.concludeConversation);
   const markThreadRead = useIdeaStore((s) => s.markThreadRead);
 
   const group = Boolean(persona.cast?.length);
-  const cast = (persona.cast ?? []).map((id) => CAST_BY_ID[id]).filter(Boolean);
+  const cast = (persona.cast ?? []).map((id) => castAs(id, persona.castNames)!).filter(Boolean);
 
   const [convId, setConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -130,7 +140,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
       setShown(existing.messages.length);
       return;
     }
-    const id = startConversation(idea.id, persona.id);
+    const id = startConversation(idea.id, persona.id, isInvestigatorId(persona.id) ? persona.name : undefined);
     setConvId(id);
     if (!persona.domainAdaptive) {
       void request("open", [], id);
@@ -209,7 +219,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   async function request(action: "open" | "reply" | "farewell", history: ChatMessage[], id = convId) {
     setAwaiting(true);
     try {
-      const res = await converse({ action, personaId: persona.id, idea: snapshotNow(), messages: history, table: tableState() }, usageTag(id));
+      const res = await converse({ action, personaId: persona.id, idea: snapshotNow(), messages: history, table: tableState(), investigator: investigatorOf(persona.id) }, usageTag(id));
       if (res.notices?.length) setNotices((n) => [...new Set([...n, ...res.notices!])]);
       commit(res.messages ?? [], id);
       if (res.table && (res.table.notes.length || res.table.pitch || res.table.unknowns?.length || res.table.thesis)) {
@@ -320,7 +330,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
     setShown(messages.length);
     setAwaiting(true);
     try {
-      const res = await converse({ action: "conclude", personaId: persona.id, idea: snapshotNow(), messages, table: tableState() }, usageTag(convId));
+      const res = await converse({ action: "conclude", personaId: persona.id, idea: snapshotNow(), messages, table: tableState(), investigator: investigatorOf(persona.id) }, usageTag(convId));
       if (res.notices?.length) setNotices((n) => [...new Set([...n, ...res.notices!])]);
       let r = res.result ?? emptyResult();
       if (stagedEvidence.current.length > 0) {
@@ -829,6 +839,7 @@ export function FarewellScene({
   after?: React.ReactNode;
 }) {
   const button = useRef<HTMLButtonElement | null>(null);
+  const castOf = useCastLookup();
   useEffect(() => {
     button.current?.focus();
   }, []);
@@ -840,7 +851,7 @@ export function FarewellScene({
       {/* their last words, over the scene */}
       <div className="absolute inset-x-0 top-6 mx-auto flex max-w-3xl flex-col gap-2 px-5 sm:top-10">
         {goodbyes.map((m, i) => {
-          const c = CAST_BY_ID[m.speaker ?? ""];
+          const c = castOf(m.speaker);
           return (
             <p
               key={m.id}
@@ -1007,7 +1018,7 @@ function MessageBubble({
     );
   }
 
-  const buddy = message.speaker ? CAST_BY_ID[message.speaker] : undefined;
+  const buddy = useCastLookup()(message.speaker);
   if (buddy) {
     const t = token(buddy.token);
     return (
@@ -1053,6 +1064,11 @@ function MessageBubble({
 /** "the Economic Buyer", "Remy", "your buddies": how you'd say who someone is mid-sentence. */
 function personaLabel(p: PersonaDefinition): string {
   return p.callName ?? p.name.replace(/^The /, "the ");
+}
+
+/** An investigator you created travels with each request (who they are lives in your library). */
+function investigatorOf(personaId: string): InvestigatorSpec | undefined {
+  return isInvestigatorId(personaId) ? useIdeaStore.getState().investigators[specIdOf(personaId)] : undefined;
 }
 
 function sysMsg(content: string): ChatMessage {

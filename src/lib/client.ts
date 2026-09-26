@@ -3,6 +3,7 @@
 import type { ConverseRequest, ConverseResponse, IdeaSnapshot } from "./conversation/contract";
 import type { CustomerTrio, IdeaStructure, Mode, SmePerspective, Source } from "./types";
 import { redactPii } from "./pii";
+import { composeCard, type Card, type InvestigatorSpec } from "./investigators";
 import { usageHeaders, type UsageTag } from "./usageTags";
 
 /** Client-side API helpers. User text is redacted here as a first line of PII defence. */
@@ -167,4 +168,22 @@ export async function transcribe(audio: Blob): Promise<{ text: string; available
   if (!res.ok) throw new Error(`transcribe failed: ${res.status}`);
   const data = (await res.json()) as { text?: string };
   return { text: data.text ?? "", available: true };
+}
+
+/** The forge: your choices → a character card (composed locally if the server can't be reached). */
+export async function forgeInvestigator(spec: InvestigatorSpec): Promise<{ card: Card; live: boolean }> {
+  try {
+    const res = await fetch("/api/investigators/forge", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ investigator: spec }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { card?: Card; live?: boolean };
+      if (data.card) return { card: data.card, live: Boolean(data.live) };
+    }
+  } catch {
+    /* offline: compose it here */
+  }
+  return { card: composeCard(spec), live: false };
 }

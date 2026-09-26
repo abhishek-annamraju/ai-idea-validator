@@ -1,7 +1,7 @@
 "use client";
 
 import { EvidencePill, ProvenanceTag } from "@/components/atoms";
-import { EVIDENCE_STATE_META, STRUCTURE_FIELDS, type AssumptionVerdict, type BusinessCase, type FounderSnapshot, type InvestigationResult } from "@/lib/types";
+import { EVIDENCE_STATE_META, STRUCTURE_FIELDS, type AssumptionVerdict, type BusinessCase, type FounderSnapshot, type InvestigationResult, type InvestigatorSnapshot } from "@/lib/types";
 import { DIMENSIONS } from "@/lib/types";
 
 const DIM_LABEL: Record<string, string> = Object.fromEntries(
@@ -78,6 +78,7 @@ export function BeforeAfter({
 
           {result.businessCase && <BusinessCaseBlock bc={result.businessCase} />}
           {result.founderSnapshot && <FounderSnapshotBlock fs={result.founderSnapshot} />}
+          {result.investigatorSnapshot && <InvestigatorSnapshotBlock snap={result.investigatorSnapshot} />}
 
           {result.changes.length > 0 && (
             <div className="mt-5">
@@ -346,6 +347,40 @@ function FounderSnapshotBlock({ fs }: { fs: FounderSnapshot }) {
         {block("What we need to prove next", fs.proveNext, "text-indigo-deep", true)}
       </div>
       <p className="mt-2 text-[11px] text-navy/50">No score and no verdict. Company, legal and tax points are for Clara or a professional to confirm. Whether to build it is yours to decide.</p>
+    </section>
+  );
+}
+
+/** What an investigator you created leaves you with: only what you asked them for. */
+function InvestigatorSnapshotBlock({ snap }: { snap: InvestigatorSnapshot }) {
+  return (
+    <section aria-label={`${snap.by}'s snapshot`} className="mt-5 rounded-3xl border border-teal/30 bg-teal-soft/30 p-4">
+      <p className="label-eyebrow">✨ From {snap.by} · {snap.end}</p>
+      {snap.takeaway && <p className="mt-1 font-display text-lg font-semibold leading-snug text-ink">{snap.takeaway}</p>}
+      {snap.sections.length > 0 && (
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {snap.sections.map((sec) => (
+            <div key={sec.key} className="rounded-2xl bg-warmbg/70 p-3">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-[#276B68]">{sec.label}</p>
+              <ul className="mt-1 space-y-1 text-sm text-ink/85">
+                {sec.items.map((x, i) => (
+                  <li key={i} className="flex gap-1.5">
+                    <span aria-hidden className="text-navy/35">•</span>
+                    {x}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+      {snap.next && (
+        <div className="mt-3 rounded-2xl border border-teal/30 bg-paper p-3 shadow-card">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-[#276B68]">🧭 Next investigation</p>
+          <p className="mt-1 font-medium text-ink">{snap.next}</p>
+        </div>
+      )}
+      <p className="mt-2 text-[11px] text-navy/50">No score and no verdict. The decision is yours.</p>
     </section>
   );
 }

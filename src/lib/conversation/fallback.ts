@@ -1,3 +1,5 @@
+import { isInvestigatorId, resolvePersona } from "../investigators";
+import { investigatorConclude, investigatorOffline } from "./investigatorOffline";
 import { getPersona, type PersonaDefinition } from "../personas";
 import { uid, now } from "../id";
 import type {
@@ -828,9 +830,15 @@ function hint(dimension: string): string {
 }
 
 export function runFallback(req: ConverseRequest): ConverseResponse {
-  const persona = getPersona(req.personaId);
+  const persona = resolvePersona(req.personaId, req.investigator);
   if (!persona) {
     return { live: false, researched: false, messages: [msg("system", "Unknown persona.")] };
+  }
+  // An investigator you created: their card, mission and lenses, as hard as you asked.
+  if (isInvestigatorId(persona.id) && req.investigator) {
+    if (req.action === "conclude") return { result: investigatorConclude(req, req.investigator), live: false, researched: false };
+    const turn = investigatorOffline(req, req.investigator);
+    return { ...turn, live: false, researched: false };
   }
   const notices: string[] = [];
   if (persona.research) {

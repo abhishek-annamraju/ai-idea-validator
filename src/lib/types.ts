@@ -264,6 +264,20 @@ export interface InvestigationResult {
   businessCase?: BusinessCase;
   /** The Potential Cofounders' Founder Readiness Snapshot. */
   founderSnapshot?: FounderSnapshot;
+  /** What an investigator you created leaves you with: only the outputs you asked for. */
+  investigatorSnapshot?: InvestigatorSnapshot;
+}
+
+/** An investigator's wrap-up, shaped by what you asked them to produce. No score, no verdict. */
+export interface InvestigatorSnapshot {
+  /** Who wrote it (the investigator's name). */
+  by: string;
+  /** How it ends: a short takeaway, key discoveries, what changed… */
+  end: string;
+  takeaway?: string;
+  sections: { key: string; label: string; items: string[] }[];
+  /** The next investigation worth running. */
+  next?: string;
 }
 
 /**
@@ -442,6 +456,8 @@ export interface SmePerspective {
 export interface ConversationRecord {
   id: string;
   personaId: string;
+  /** Who it was with, when that isn't a built-in persona (an investigator you created). */
+  personaName?: string;
   startedAt: number;
   endedAt?: number;
   messages: ChatMessage[];

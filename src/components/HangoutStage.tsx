@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Nex } from "@/components/Companion";
 import { Inline, prefersReducedMotion, parseInline } from "@/components/ChatBits";
-import { CAST_BY_ID, buddySprite, faceNames } from "@/lib/buddies";
+import { useCastLookup } from "@/components/CastNames";
+import { buddySprite, faceNames } from "@/lib/buddies";
 import { nexNotePose } from "@/lib/nex";
 import { speakDuration, stageState, type CastOnStage } from "@/lib/hangout";
 import { token } from "@/lib/palette";
@@ -38,7 +39,8 @@ export function HangoutStage({
     .sort((a, b) => visible.indexOf(a) - visible.indexOf(b))
     .slice(-2);
   const newest = latestLines[latestLines.length - 1];
-  const names = castIds.map((id) => CAST_BY_ID[id]?.name ?? id).join(" and ");
+  const cast = useCastLookup();
+  const names = castIds.map((id) => cast(id)?.name ?? id).join(" and ");
 
   // Warm the cache with every face so expression changes never flash.
   useEffect(() => {
@@ -60,7 +62,7 @@ export function HangoutStage({
         {awaiting
           ? `${names} ${solo ? "is" : "are"} thinking it over.`
           : newest
-            ? `${CAST_BY_ID[newest.speaker ?? ""]?.name ?? "Someone"}: ${newest.content}`
+            ? `${cast(newest.speaker)?.name ?? "Someone"}: ${newest.content}`
             : ""}
       </p>
 
@@ -160,7 +162,7 @@ export function YouBubble({ text, dim }: { text: string; dim: boolean }) {
 }
 
 function Figure({ member, large = false, small = false, tiny = false }: { member: CastOnStage; large?: boolean; small?: boolean; tiny?: boolean }) {
-  const c = CAST_BY_ID[member.id];
+  const c = useCastLookup()(member.id);
   const t = token(c?.token ?? "stone");
   return (
     <figure className="relative flex flex-col items-center">
@@ -243,7 +245,7 @@ export function SpeechBubble({
   tail: "down" | "left" | "right" | "center";
   compact?: boolean;
 }) {
-  const c = CAST_BY_ID[message.speaker ?? ""];
+  const c = useCastLookup()(message.speaker);
   const t = token(c?.token ?? "stone");
   const tailPos =
     tail === "down" || tail === "center" ? "left-1/2 -translate-x-1/2" : tail === "left" ? "left-8" : "right-8";

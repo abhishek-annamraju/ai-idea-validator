@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage, type PersistStorage } from "zustand/middleware";
 import { signedInUsername, userScopedStorage } from "./auth/browserStorage";
 import { serverStorage } from "./ideas/serverStorage";
+import { parseInvestigator, type InvestigatorSpec } from "./investigators";
 import {
   makeEmptyDimensions,
   type ChatMessage,
@@ -36,6 +37,10 @@ import {
 interface IdeaState {
   ideas: Record<string, Idea>;
   order: string[]; // most-recent first
+  /** Your investigator library: investigators you created, reusable on any idea. */
+  investigators: Record<string, InvestigatorSpec>;
+  saveInvestigator: (spec: InvestigatorSpec) => void;
+  deleteInvestigator: (id: string) => void;
   /** Your ideas have loaded (from your account, or this browser when not logged in). */
   hydrated: boolean;
   /** Loading them failed: nothing is saved until they load. */
@@ -49,7 +54,7 @@ interface IdeaState {
   updateStructure: (id: string, structure: IdeaStructure) => void;
   deleteIdea: (id: string) => void;
 
-  startConversation: (ideaId: string, personaId: string) => string;
+  startConversation: (ideaId: string, personaId: string, personaName?: string) => string;
   appendMessages: (ideaId: string, convId: string, messages: ChatMessage[]) => void;
   /** Who the SME is, this conversation (her lived-experience role). */
   setConversationSme: (ideaId: string, convId: string, sme: SmePerspective) => void;
@@ -175,7 +180,7 @@ export const useIdeaStore = create<IdeaState>()(
           return { ideas, order: s.order.filter((x) => x !== id) };
         }),
 
-      startConversation: (ideaId, personaId) => {
+      startConversation: (ideaId, personaId, personaName) => {
         const convId = uid("conv");
         set((s) => {
           const idea = s.ideas[ideaId];
@@ -183,6 +188,7 @@ export const useIdeaStore = create<IdeaState>()(
           const conv: ConversationRecord = {
             id: convId,
             personaId,
+            ...(personaName ? { personaName } : {}),
             startedAt: now(),
             messages: [],
           };
@@ -393,6 +399,16 @@ export const useIdeaStore = create<IdeaState>()(
           return { ideas: { ...s.ideas, [ideaId]: draft } };
         }),
 
+      investigators: {},
+      saveInvestigator: (spec) =>
+        set((s) => ({ investigators: { ...s.investigators, [spec.id]: { ...spec, updatedAt: now(), createdAt: spec.createdAt || now() } } })),
+      deleteInvestigator: (id) =>
+        set((s) => {
+          const { [id]: _gone, ...rest } = s.investigators;
+          void _gone;
+          return { investigators: rest };
+        }),
+
       setNextAction: (ideaId, action) =>
         set((s) => {
           const idea = s.ideas[ideaId];
@@ -405,14 +421,19 @@ export const useIdeaStore = create<IdeaState>()(
     {
       name: STORE_KEY,
       // Logged in: your account in Neon. Otherwise (no login set up): this browser.
-      storage: (ideaSync?.storage ?? createJSONStorage(() => userScopedStorage(localStorage))) as PersistStorage<Pick<IdeaState, "ideas" | "order">>,
-      partialize: (s) => ({ ideas: s.ideas, order: s.order }),
+      storage: (ideaSync?.storage ?? createJSONStorage(() => userScopedStorage(localStorage))) as PersistStorage<Pick<IdeaState, "ideas" | "order" | "investigators">>,
+      partialize: (s) => ({ ideas: s.ideas, order: s.order, investigators: s.investigators }),
       // Anything created in the moment before your ideas arrived is kept (and then saved).
       merge: (saved, current) => {
-        const p = (saved ?? {}) as Partial<Pick<IdeaState, "ideas" | "order">>;
+        const p = (saved ?? {}) as Partial<Pick<IdeaState, "ideas" | "order" | "investigators">>;
         const ideas = { ...(p.ideas ?? {}), ...current.ideas };
         const order = [...current.order, ...(p.order ?? []).filter((id) => !current.order.includes(id))].filter((id) => id in ideas);
-        return { ...current, ideas, order };
+        // Investigators come back through the same schema they're used with (anything malformed is dropped).
+        const saved_ = Object.values(p.investigators ?? {})
+          .map(parseInvestigator)
+          .filter((x): x is InvestigatorSpec => Boolean(x));
+        const investigators = { ...Object.fromEntries(saved_.map((x) => [x.id, x])), ...current.investigators };
+        return { ...current, ideas, order, investigators };
       },
       onRehydrateStorage: () => (state, error) => {
         if (typeof window === "undefined") return;

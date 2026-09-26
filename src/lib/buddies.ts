@@ -496,8 +496,37 @@ export const DUO_CAST: CastMember[] = [
   }),
 ];
 
+/** Nox's faces: the look every investigator you create wears, on a terrace at sunset. */
+export const NOX_FACES = {
+  idea: "finger up, lit up: a new angle, or the thing worth testing",
+  laugh: "fists up, eyes shut, laughing: something genuinely funny or delightful",
+  think: "hand on chin, eyes up: working something out",
+  whoa: "hands up, mouth open: genuinely surprised by something new",
+  explain: "an open hand: walking you through how they see it",
+  notes: "writing in a notebook: noting something that matters",
+  unconvinced: "arms folded, eyebrow up: 'I'm not convinced yet' / pushing back",
+  giggle: "hand behind the head, laughing at themselves: admitting a miss, changing their mind",
+  wink: "a wink and finger guns: 'now you're onto something' / agreeing",
+  dreamy: "chin on hands, smiling: picturing how it could really work",
+} as const;
+
+/** The investigator you create: your name, expertise and personality; Nox's face. */
+export const NOX: CastMember = {
+  id: "nox",
+  name: "Nox",
+  occupation: "your investigator",
+  role: "the investigator you designed",
+  vibe: "Whoever you designed: their expertise, mission and personality come from your investigator.",
+  sayings: [],
+  token: "teal",
+  emoji: "✨",
+  texting: "Friendly and to the point.",
+  faces: NOX_FACES,
+  moods: { usual: "explain", pondering: "think", listening: "notes", greeting: "wink" },
+};
+
 /** Everyone you can meet in person. */
-export const CAST: CastMember[] = [...BUDDY_CAST, REMY, IYER, ...TRIPLETS, ...CUSTOMER_CAST, ...TABLE_CAST, ...DUO_CAST];
+export const CAST: CastMember[] = [...BUDDY_CAST, REMY, IYER, ...TRIPLETS, ...CUSTOMER_CAST, ...TABLE_CAST, ...DUO_CAST, NOX];
 
 export const CAST_BY_ID: Record<string, CastMember> = Object.fromEntries(CAST.map((c) => [c.id, c]));
 
@@ -737,6 +766,18 @@ export function inferFace(speaker: string, text: string): string {
     if (/\?\s*$/.test(text.trim())) return "dreamy";
     return pickBy(text, ["warm", "dreamy", "point", "warm"]);
   }
+  if (speaker === "nox") {
+    if (/(haha|😂|ha!|ha,)/i.test(text)) return "laugh";
+    if (/\b(i was wrong|changed my mind|my bad|fair enough|okay, okay|i admit)\b/i.test(text)) return "giggle";
+    if (/\b(wait|whoa|really\?|huh|hold on)\b/i.test(text)) return "whoa";
+    if (/\b(not convinced|i doubt|i don'?t buy|big assumption|prove it|what evidence)\b/i.test(text)) return "unconvinced";
+    if (/\b(cheapest|test|experiment|what if we|here'?s an idea|try this)\b/i.test(text)) return "idea";
+    if (/\b(noting|writing (that|this) down|let me note|worth remembering)\b/i.test(text)) return "notes";
+    if (/\b(exactly|now you'?re|that'?s it|good point|agree)\b/i.test(text)) return "wink";
+    if (/\b(imagine|picture|could become|what if it)\b/i.test(text)) return "dreamy";
+    if (/\?\s*$/.test(text.trim())) return pickBy(text, ["think", "unconvinced", "idea"]);
+    return pickBy(text, ["explain", "notes", "idea", "think", "dreamy"]);
+  }
   if (speaker === "iyer") {
     if (/\b(which part|exactly\?|probably not true|you said ['‘"“])/i.test(text)) return "skeptic";
     if (/\b(not a minor|could change the (entire|whole)|that matters)\b/i.test(text)) return "point";
@@ -815,6 +856,18 @@ const SIMILAR: Record<string, Record<string, string[]>> = {
     warm: ["listen", "thumbsup"],
     thumbsup: ["point", "warm"],
     cheer: ["thumbsup", "point"],
+  },
+  nox: {
+    idea: ["explain", "wink"],
+    laugh: ["giggle", "wink"],
+    think: ["notes", "unconvinced"],
+    whoa: ["idea", "dreamy"],
+    explain: ["idea", "notes"],
+    notes: ["think", "explain"],
+    unconvinced: ["think", "explain"],
+    giggle: ["laugh", "wink"],
+    wink: ["laugh", "idea"],
+    dreamy: ["idea", "think"],
   },
   iyer: {
     listen: ["notes", "sip", "think"],
@@ -952,7 +1005,7 @@ const SIMILAR: Record<string, Record<string, string[]>> = {
 };
 
 function similarTable(speaker: string): Record<string, string[]> {
-  if (speaker === "remy" || speaker === "iyer" || speaker in CUSTOMER_FACES || speaker in TABLE_FACES || speaker in DUO_FACES) return SIMILAR[speaker];
+  if (speaker === "remy" || speaker === "iyer" || speaker === "nox" || speaker in CUSTOMER_FACES || speaker in TABLE_FACES || speaker in DUO_FACES) return SIMILAR[speaker];
   if (CAST_BY_ID[speaker]?.faces === EXPRESSIONS) return SIMILAR.buddies;
   return SIMILAR.triplets;
 }
@@ -990,6 +1043,7 @@ export const WHO: Record<string, string> = {
   clara: "Investor Team, legal & regulatory",
   arin: "potential tech cofounder",
   nia: "potential operations cofounder",
+  nox: "your custom investigator",
 };
 
 const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1013,4 +1067,11 @@ export function annotateNames(text: string, present: readonly string[] = []): st
     out = `${out.slice(0, end)} (${label})${out.slice(end)}`;
   }
   return out;
+}
+
+/** A cast member as a persona presents them (a custom investigator: your name on Nox's face). */
+export function castAs(id: string, names?: Record<string, { name: string; occupation?: string; role?: string }>): CastMember | undefined {
+  const c = CAST_BY_ID[id];
+  const o = names?.[id];
+  return c && o ? { ...c, name: o.name || c.name, occupation: o.occupation || c.occupation, role: o.role || c.role } : c;
 }

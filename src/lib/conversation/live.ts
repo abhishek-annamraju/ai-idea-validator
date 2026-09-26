@@ -2,7 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod/v4";
 import { getPersona, UNIVERSAL_RULES, type PersonaDefinition } from "../personas";
 import { applyTurnShape, pickTurnShape, turnDirection } from "./turnShape";
-import { BUDDY_CAST, CAST_BY_ID, EXPRESSIONS, EXPRESSION_NAMES, hasFace, inferFace, varyFace } from "../buddies";
+import { BUDDY_CAST, CAST_BY_ID, castAs, EXPRESSIONS, EXPRESSION_NAMES, hasFace, inferFace, varyFace } from "../buddies";
 import { completeJSON, completeText, conversationModel } from "../ai/claude";
 import { uid, now } from "../id";
 import { DIMENSIONS, type ChatMessage, type DimensionKey, type InvestigationResult } from "../types";
@@ -28,6 +28,7 @@ import {
 } from "./table";
 import { DUO_IDS, DUO_RULES, THESIS_FIELDS, duoText } from "../cofounders";
 import { researchEnabled, runResearch } from "../research/webSearch";
+import { InvestigatorSnapshotSchema, isInvestigatorId, normalizeInvestigatorSnapshot, resolvePersona, snapshotInstruction } from "../investigators";
 
 /**
  * Live persona reasoning via Claude (official SDK). Every path degrades to the
@@ -75,17 +76,17 @@ function systemFor(p: PersonaDefinition, idea: IdeaSnapshot): string {
     .join("\n\n");
 }
 
-function speakerName(m: ChatMessage): string | null {
-  return m.speaker ? CAST_BY_ID[m.speaker]?.name ?? null : null;
+function speakerName(m: ChatMessage, names?: PersonaDefinition["castNames"]): string | null {
+  return m.speaker ? castAs(m.speaker, names)?.name ?? null : null;
 }
 
 /** Chat history → API turns (merging consecutive same-role lines, labelling speakers). */
-function toApiMessages(messages: ChatMessage[], opening: string): Anthropic.MessageParam[] {
+function toApiMessages(messages: ChatMessage[], opening: string, names?: PersonaDefinition["castNames"]): Anthropic.MessageParam[] {
   const out: Anthropic.MessageParam[] = [];
   for (const m of messages) {
     if (m.role === "system") continue;
     const role = m.role === "user" ? "user" : "assistant";
-    const name = speakerName(m);
+    const name = speakerName(m, names);
     // The face they wore goes along, so the model can see (and not repeat) it.
     const text = name ? `${name}${m.emotion ? ` [${m.emotion}]` : ""}: ${m.content}` : m.content;
     const last = out[out.length - 1];
@@ -301,6 +302,13 @@ export const SoloBurst = z.object({
   stoppingPoint: z.boolean().describe("true only when the conversation is clearly circling / at diminishing returns"),
 });
 
+/** An investigator you created can look things up mid-conversation (when you let them). */
+export const InvestigatorBurst = SoloBurst.extend({
+  check: z
+    .string()
+    .describe('a focused web search query when a current fact would MATERIALLY help right now (you say you\'re checking), or "" (usually "")'),
+});
+
 /** A character sheet, rendered for the model. */
 function profileText(p: PersonaDefinition): string {
   const pr = p.profile;
@@ -350,7 +358,7 @@ function smeText(p: PersonaDefinition, idea: IdeaSnapshot): string {
 }
 
 function soloSystem(p: PersonaDefinition, idea: IdeaSnapshot, castId: string): string {
-  const c = CAST_BY_ID[castId];
+  const c = castAs(castId, p.castNames)!;
   const st = stageOf(p);
   const faces = Object.entries(c.faces)
     .map(([f, when]) => `- ${f}: ${when}`)
@@ -396,7 +404,7 @@ export function normalizeSuggestion(
 async function soloStageTurn(
   p: PersonaDefinition,
   req: ConverseRequest,
-): Promise<{ messages: ChatMessage[]; suggestion?: ConversationSuggestion } | null> {
+): Promise<{ messages: ChatMessage[]; suggestion?: ConversationSuggestion; researched?: boolean } | null> {
   const castId = p.cast![0];
   const st = stageOf(p);
   const opening = req.idea.hasResearch && st.openingAfterResearch ? st.openingAfterResearch : st.opening;
@@ -404,24 +412,65 @@ async function soloStageTurn(
     req.action === "farewell"
       ? "[Stage direction: the user has to go now. Say a short, warm goodbye with one parting thought worth carrying (a question, never a verdict).]"
       : "";
-  const burst = await completeJSON({
-    system: soloSystem(p, req.idea, castId),
-    messages: withDirection(toApiMessages(req.action === "open" ? [] : req.messages, opening), farewell),
-    schema: SoloBurst,
+  // Investigators you created may look things up, if you let them and web search is on.
+  const web = isInvestigatorId(p.id) && p.research && researchEnabled();
+  const system = [
+    soloSystem(p, req.idea, castId),
+    web
+      ? 'LOOKING THINGS UP: web search is available. When a current fact would materially help (and your brief allows it), say in a line that you\'re checking and put a focused query in "check". You\'ll report what the source says next. Never pretend research happened.'
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  const history = withDirection(toApiMessages(req.action === "open" ? [] : req.messages, opening, p.castNames), farewell);
+  const burst = (await completeJSON({
+    system,
+    messages: history,
+    schema: web ? InvestigatorBurst : SoloBurst,
     // One-person stages keep thinking (low effort): guiding well is where it pays.
     maxTokens: st.maxTokens,
     effort: "low",
     model: conversationModel(),
-  });
-  const lines = normalizeBurst(
+  })) as (z.infer<typeof SoloBurst> & { check?: string }) | null;
+  let lines = normalizeBurst(
     (burst?.lines ?? []).map((l) => ({ ...l, speaker: castId })),
     [castId],
     st.maxLines,
     req.messages,
   );
   if (!lines.length) return null;
+  let researched = false;
+  const query = req.action === "reply" && web ? burst?.check?.trim() : "";
+  if (query) {
+    const found = await runResearch(query.slice(0, 300), "quick").catch(() => null);
+    const sources: Source[] = found?.sources ?? [];
+    const name = castAs(castId, p.castNames)?.name ?? p.name;
+    const said = lines.map((l) => `${name} [${l.emotion}]: ${l.content}`).join("\n\n");
+    const report = sources.length
+      ? `[You looked it up ("${query}"). What the search found, with its sources:\n${found?.summary ?? ""}\nSources:\n${sources.map((x) => `- ${x.title}${x.url ? ` (${x.url})` : ""}`).join("\n")}\nNow say what the source says in 1–2 short lines, naming it, and keep what it says apart from what it means for this idea. check: "".]`
+      : `[You tried to look it up ("${query}") but found nothing citable. Say so in one short line; it stays an open question. check: "".]`;
+    const follow = (await completeJSON({
+      system,
+      messages: [...history, { role: "assistant", content: said }, { role: "user", content: report }],
+      schema: InvestigatorBurst,
+      maxTokens: 700,
+      effort: "low",
+      model: conversationModel(),
+      thinking: "off",
+    }).catch(() => null)) as z.infer<typeof InvestigatorBurst> | null;
+    if (follow) {
+      const more = normalizeBurst(
+        follow.lines.map((l) => ({ ...l, speaker: castId })),
+        [castId],
+        2,
+        [...req.messages, ...lines],
+      ).map((m) => (sources.length ? { ...m, sources: sources.slice(0, 3) } : m));
+      lines = [...lines, ...more];
+      researched = sources.length > 0;
+    }
+  }
   const suggestion = req.action === "reply" ? normalizeSuggestion(p, burst?.referTo ?? "", Boolean(burst?.stoppingPoint)) : undefined;
-  return { messages: lines, suggestion };
+  return { messages: lines, suggestion, researched };
 }
 
 // ---- The Investor Team: four friends, one table -----------------------------------
@@ -958,7 +1007,7 @@ const CONCLUDE_INSTRUCTION = `The conversation is wrapping up. Reflect honestly 
 Address the user as "you".`;
 
 async function concludeLive(p: PersonaDefinition, req: ConverseRequest): Promise<InvestigationResult | null> {
-  const line = (m: ChatMessage) => `${m.role === "user" ? "USER" : speakerName(m) ?? p.name}: ${m.content}`;
+  const line = (m: ChatMessage) => `${m.role === "user" ? "USER" : speakerName(m, p.castNames) ?? p.name}: ${m.content}`;
   const transcript = p.panel
     ? CUSTOMER_IDS.map((id) => {
         const own = ownThread(req.messages, id).filter((m) => m.role !== "system");
@@ -972,6 +1021,18 @@ async function concludeLive(p: PersonaDefinition, req: ConverseRequest): Promise
         .filter((m) => m.role !== "system")
         .map(line)
         .join("\n");
+  if (isInvestigatorId(p.id) && req.investigator) {
+    const spec = req.investigator;
+    const r = await completeJSON({
+      system: systemFor(p, req.idea),
+      messages: [{ role: "user", content: `${CONCLUDE_INSTRUCTION}\n\n${snapshotInstruction(spec)}\n\nTranscript:\n${transcript}` }],
+      schema: ConcludeSchema.extend({ investigatorSnapshot: InvestigatorSnapshotSchema }),
+      maxTokens: 2500,
+      effort: "medium",
+    });
+    if (!r) return null;
+    return { ...normalizeConclusion(r, p), investigatorSnapshot: normalizeInvestigatorSnapshot(spec, r.investigatorSnapshot) };
+  }
   if (p.table && liveTableFor(p).founders) {
     const notes = req.table?.notes ?? [];
     const pitch = req.table?.pitch ?? "";
@@ -1024,7 +1085,7 @@ async function concludeLive(p: PersonaDefinition, req: ConverseRequest): Promise
 // ---- Entry ------------------------------------------------------------------
 
 export async function runLive(req: ConverseRequest): Promise<ConverseResponse> {
-  const persona = getPersona(req.personaId);
+  const persona = resolvePersona(req.personaId, req.investigator);
   if (!persona) return runFallback(req);
   const cast = persona.cast ?? [];
 
@@ -1044,7 +1105,7 @@ export async function runLive(req: ConverseRequest): Promise<ConverseResponse> {
   }
   if (cast.length === 1) {
     const turn = await soloStageTurn(persona, req);
-    return turn ? { ...turn, live: true, researched: false } : runFallback(req);
+    return turn ? { messages: turn.messages, suggestion: turn.suggestion, live: true, researched: Boolean(turn.researched) } : runFallback(req);
   }
   const messages = cast.length ? await groupTurn(persona, req) : await singleTurn(persona, req);
   return messages ? { messages, live: true, researched: false } : runFallback(req);

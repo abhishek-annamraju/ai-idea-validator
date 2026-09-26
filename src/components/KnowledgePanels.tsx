@@ -6,11 +6,14 @@ import { Inline } from "@/components/ChatBits";
 import { ProvenanceTag } from "@/components/atoms";
 import { getPersona } from "@/lib/personas";
 import { caseHighlights } from "@/lib/conversation/table";
+import { isInvestigatorId, specIdOf } from "@/lib/investigators";
+import { useIdeaStore } from "@/lib/store";
 import { DIMENSIONS, type DimensionKey, type Idea } from "@/lib/types";
 import { token } from "@/lib/palette";
 
 function personaName(id?: string): string | null {
   if (!id) return null;
+  if (isInvestigatorId(id)) return useIdeaStore.getState().investigators[specIdOf(id)]?.who.name || "Your investigator";
   return getPersona(id)?.name ?? null;
 }
 

@@ -40,7 +40,7 @@ export function buildResearchContext(idea: Idea, userPriorities: string[] = []):
     })),
     conversations: ended.map((c) => {
       const p = getPersona(c.personaId);
-      return { with: p ? callName(p) : c.personaId, after: c.result!.after, changes: c.result!.changes.slice(0, 4) };
+      return { with: p ? callName(p) : (c.personaName ?? c.personaId), after: c.result!.after, changes: c.result!.changes.slice(0, 4) };
     }),
     previousResearch: previous.slice(-24),
     evidence: idea.evidence.slice(-24).map((e) => ({

@@ -1,3 +1,4 @@
+import type { InvestigatorSpec } from "../investigators";
 import { DIMENSIONS, EVIDENCE_STATE_META, PROVENANCE_LABELS, type ChatMessage, type CustomerTrio, type Idea, type InvestigationResult, type FounderThesis, type FounderUnknown, type PitchChange, type SmePerspective, type TableNote } from "../types";
 import { getPersona } from "../personas";
 import { topFindings } from "../research/director";
@@ -19,6 +20,8 @@ export interface ConverseRequest {
   customers?: CustomerTrio;
   /** The Investor Team's shared memory: what's been tracked at the table, and the pitch as it stands. */
   table?: TableState;
+  /** An investigator you created (for "inv-…" persona ids): who they are travels with the request. */
+  investigator?: InvestigatorSpec;
 }
 
 /** What the Investor Team keeps on the napkin as the conversation goes. */
@@ -155,7 +158,7 @@ export function ideaKnowledge(idea: Idea): string {
 
   const talks = idea.conversations.filter((c) => c.endedAt && c.result?.after);
   if (talks.length)
-    sections.push(`WHAT PAST CONVERSATIONS CHANGED:\n${talks.slice(-5).map((c) => `- With ${getPersona(c.personaId)?.name ?? c.personaId}: ${clip(c.result!.after, 200)}`).join("\n")}`);
+    sections.push(`WHAT PAST CONVERSATIONS CHANGED:\n${talks.slice(-5).map((c) => `- With ${getPersona(c.personaId)?.name ?? c.personaName ?? c.personaId}: ${clip(c.result!.after, 200)}`).join("\n")}`);
 
   const r = latestResearch(idea);
   const brief = r?.problemBrief;

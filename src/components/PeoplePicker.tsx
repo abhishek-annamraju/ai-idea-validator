@@ -3,6 +3,8 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { CAST_BY_ID, buddySprite } from "@/lib/buddies";
+import { missionLine, personaIdOf, titleOf, type InvestigatorSpec } from "@/lib/investigators";
+import { useIdeaStore } from "@/lib/store";
 import { personasForMode, type PersonaDefinition } from "@/lib/personas";
 import { pickerOrder, type Exploration } from "@/lib/recommend";
 import { token } from "@/lib/palette";
@@ -42,6 +44,7 @@ function Faces({ persona }: { persona: PersonaDefinition }) {
  */
 export function PeoplePicker({ idea, current, onClose }: { idea: Idea; current?: string; onClose: () => void }) {
   const people = pickerOrder(idea, personasForMode(idea.mode), current);
+  const library = Object.values(useIdeaStore((s) => s.investigators)).sort((a, b) => b.updatedAt - a.updatedAt);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -95,7 +98,62 @@ export function PeoplePicker({ idea, current, onClose }: { idea: Idea; current?:
               </Link>
             );
           })}
+          <div className="sm:col-span-2 lg:col-span-3">
+            <p className="label-eyebrow mt-2">✨ Your own investigators</p>
+            <p className="text-sm text-navy/60">Design who you want to talk to: their expertise, their mission, how hard they challenge you.</p>
+          </div>
+          <Link
+            href={`/investigators/new?idea=${idea.id}`}
+            className="group flex flex-col items-start gap-2 rounded-2xl border-2 border-dashed border-teal/50 bg-teal-soft/30 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-teal hover:shadow-card"
+          >
+            <span className="flex items-center gap-3">
+              <span className="h-12 w-12 overflow-hidden rounded-full bg-teal-soft ring-2 ring-paper" aria-hidden>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={buddySprite("nox", "idea")} alt="" className="h-full w-full object-cover object-top" />
+              </span>
+              <span className="font-semibold text-ink">Create your own investigator</span>
+            </span>
+            <span className="text-sm text-navy/70">Start from a template (the Scientist, the Destroyer, the Builder…) or from scratch. About 30 seconds.</span>
+            <span className="mt-auto text-sm font-medium text-[#276B68]">✨ Create →</span>
+          </Link>
+          {library.map((inv) => (
+            <InvestigatorCard key={inv.id} inv={inv} idea={idea} />
+          ))}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function InvestigatorCard({ inv, idea }: { inv: InvestigatorSpec; idea: Idea }) {
+  const pid = personaIdOf(inv);
+  const convs = idea.conversations.filter((c) => c.personaId === pid);
+  const status: Exploration = convs.some((c) => c.endedAt) ? "discussed" : convs.length ? "visited" : "new";
+  const name = inv.who.name || "Nox";
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl border border-teal/30 bg-paper p-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-card">
+      <div className="flex items-center gap-3">
+        <span className="h-12 w-12 shrink-0 overflow-hidden rounded-full bg-teal-soft ring-2 ring-paper" aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={buddySprite("nox", "wink")} alt="" className="h-full w-full object-cover object-top" />
+        </span>
+        <div className="min-w-0">
+          <p className="font-semibold leading-tight text-ink">{name}</p>
+          <div className="mt-1 flex flex-wrap gap-1">
+            <span className="chip bg-teal-soft text-[#276B68]">✨ Yours</span>
+            <span className={`chip ${STATUS[status].className}`}>{STATUS[status].label}</span>
+          </div>
+        </div>
+      </div>
+      <p className="line-clamp-1 text-sm text-navy/75">{titleOf(inv)}</p>
+      <p className="line-clamp-2 text-xs italic text-navy/55">&ldquo;{inv.card?.tagline || missionLine(inv)}&rdquo;</p>
+      <div className="mt-auto flex items-center justify-between gap-2">
+        <Link href={`/idea/${idea.id}/talk/${pid}`} className="text-sm font-medium text-[#276B68] hover:underline">
+          {status === "discussed" ? "Go back →" : status === "visited" ? "Continue →" : "Meet them →"}
+        </Link>
+        <Link href={`/investigators/${inv.id}?idea=${idea.id}`} className="text-xs text-navy/55 hover:text-ink hover:underline">
+          ✏️ Edit
+        </Link>
       </div>
     </div>
   );

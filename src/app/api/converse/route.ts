@@ -7,7 +7,7 @@ import { claudeAvailable } from "@/lib/ai/claude";
 import { tagUsage, withUsage } from "@/lib/usage/context";
 import { NOTE_KINDS } from "@/lib/types";
 import { annotateNames } from "@/lib/buddies";
-import { getPersona } from "@/lib/personas";
+import { parseInvestigator, resolvePersona, type InvestigatorSpec } from "@/lib/investigators";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -102,6 +102,18 @@ async function handle(req: NextRequest) {
       }
     : undefined;
 
+  // An investigator you created: validated and clamped, and their free text scrubbed like everything else.
+  const spec = body.investigator ? parseInvestigator(body.investigator) : undefined;
+  const investigator: InvestigatorSpec | undefined = spec && {
+    ...spec,
+    who: { ...spec.who, name: scrub(spec.who.name) },
+    mission: { ...spec.mission, custom: scrub(spec.mission.custom) },
+    boundaries: scrub(spec.boundaries),
+    pointOfView: scrub(spec.pointOfView),
+    flavor: { ...spec.flavor, background: scrub(spec.flavor.background), signature: scrub(spec.flavor.signature) },
+    card: spec.card && { ...spec.card, bio: scrub(spec.card.bio), openers: spec.card.openers.map(scrub), sayings: spec.card.sayings.map(scrub) },
+  };
+
   const safeReq: ConverseRequest = {
     ...body,
     idea: safeIdea,
@@ -109,6 +121,7 @@ async function handle(req: NextRequest) {
     thread,
     customers,
     table,
+    investigator,
   };
 
   const hasKey = claudeAvailable();
@@ -120,7 +133,7 @@ async function handle(req: NextRequest) {
   }
 
   // Anyone mentioned who isn't in the scene gets a word on who they are: "Rohan (B2B customer)".
-  const present = getPersona(safeReq.personaId)?.cast ?? [];
+  const present = resolvePersona(safeReq.personaId, investigator)?.cast ?? [];
   if (response.messages?.length)
     response.messages = response.messages.map((m) => (m.role === "persona" ? { ...m, content: annotateNames(m.content, m.speaker ? [...present, m.speaker] : present) } : m));
 

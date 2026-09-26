@@ -11,6 +11,7 @@ import { useIdeaStore } from "@/lib/store";
 import { nexSuggest } from "@/lib/client";
 import { callName } from "@/lib/personas";
 import type { Idea } from "@/lib/types";
+import { personaIdOf, titleOf } from "@/lib/investigators";
 import { token } from "@/lib/palette";
 import { Nex } from "@/components/Companion";
 
@@ -26,6 +27,7 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
   const rec = recommendNext(idea);
   const all = personasForMode(idea.mode);
   const visited = visitedPersonaIds(idea);
+  const investigators = Object.values(useIdeaStore((s) => s.investigators)).sort((a, b) => b.updatedAt - a.updatedAt);
 
   // Nex's nudge is written by Claude and cached for this exact situation.
   const setNexNote = useIdeaStore((s) => s.setNexNote);
@@ -111,7 +113,26 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
               {shown.map((p) => (
                 <PersonaRow key={p.id} persona={p} ideaId={idea.id} visited={visited.has(p.id)} research={research} />
               ))}
-              {(showAll || others.length <= curated.length) && <CreateYourOwnRow />}
+              <CreateYourOwnRow ideaId={idea.id} />
+              {investigators.map((inv) => (
+                <Link
+                  key={inv.id}
+                  href={`/idea/${idea.id}/talk/${personaIdOf(inv)}`}
+                  className="flex items-center gap-3 rounded-2xl border border-teal/30 bg-paper/90 p-4 shadow-card transition-all hover:-translate-y-0.5 hover:shadow-lift"
+                >
+                  <span className="h-11 w-11 shrink-0 overflow-hidden rounded-full bg-teal-soft" aria-hidden>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={buddySprite("nox", "wink")} alt="" className="h-full w-full object-cover object-top" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-x-2">
+                      <span className="font-medium leading-tight text-ink">{inv.who.name || "Nox"}</span>
+                      <span className="chip bg-teal-soft text-[#276B68]">✨ Yours</span>
+                    </span>
+                    <span className="line-clamp-1 block text-sm text-navy/65">{titleOf(inv)}</span>
+                  </span>
+                </Link>
+              ))}
             </div>
             {others.length > curated.length && (
               <button onClick={() => setShowAll((v) => !v)} className="btn-quiet mt-3 w-full justify-center">
@@ -197,19 +218,20 @@ function PersonaRow({
 }
 
 /** Last in the list: your own investigator (coming soon). */
-function CreateYourOwnRow() {
+function CreateYourOwnRow({ ideaId }: { ideaId: string }) {
   return (
-    <div aria-disabled className="flex items-center gap-3 rounded-2xl border border-dashed border-stone bg-paper/60 p-4 opacity-80">
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-stone/60 text-xl" aria-hidden>
-        ✨
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <p className="font-medium leading-tight text-ink">Create your own Investigator</p>
-          <span className="chip bg-stone text-navy/60">coming soon</span>
-        </div>
-        <p className="line-clamp-2 text-sm text-navy/65">Describe who you need to hear from, and they&apos;ll join the investigation with everything learned so far.</p>
-      </div>
-    </div>
+    <Link
+      href={`/investigators/new?idea=${ideaId}`}
+      className="flex items-center gap-3 rounded-2xl border-2 border-dashed border-teal/50 bg-teal-soft/30 p-4 transition-all hover:-translate-y-0.5 hover:border-teal hover:shadow-card"
+    >
+      <span className="h-11 w-11 shrink-0 overflow-hidden rounded-full bg-teal-soft" aria-hidden>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={buddySprite("nox", "idea")} alt="" className="h-full w-full object-cover object-top" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium leading-tight text-ink">✨ Create your own investigator</span>
+        <span className="line-clamp-2 block text-sm text-navy/65">Pick who you need to hear from: their expertise, their mission, how hard they challenge you. They join with everything learned so far.</span>
+      </span>
+    </Link>
   );
 }

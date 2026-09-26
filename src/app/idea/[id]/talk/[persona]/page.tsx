@@ -1,20 +1,24 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Companion } from "@/components/Companion";
 import { ConversationExperience } from "@/components/ConversationExperience";
 import { CustomerPanel } from "@/components/CustomerPanel";
-import { useIdea } from "@/lib/store";
+import { useIdea, useIdeaStore } from "@/lib/store";
 import { useHydrated } from "@/lib/useHydrated";
 import { getPersona } from "@/lib/personas";
+import { isInvestigatorId, personaFromInvestigator, specIdOf } from "@/lib/investigators";
 
 export default function TalkPage() {
   const params = useParams<{ id: string; persona: string }>();
   const hydrated = useHydrated();
   const idea = useIdea(params.id);
-  const persona = getPersona(params.persona);
+  // An investigator you created lives in your library; everyone else is built in.
+  const custom = isInvestigatorId(params.persona);
+  const spec = useIdeaStore((s) => (custom ? s.investigators[specIdOf(params.persona)] : undefined));
+  const persona = useMemo(() => (custom ? (spec ? personaFromInvestigator(spec) : undefined) : getPersona(params.persona)), [custom, spec, params.persona]);
   const router = useRouter();
   // Your research team works in their own room (a meeting, then background research).
   const toResearch = persona?.id === "researcher";
@@ -32,7 +36,10 @@ export default function TalkPage() {
 
   if (!persona) {
     return (
-      <Fallback title="No such perspective." body="That persona doesn't exist in this cast.">
+      <Fallback
+        title={custom ? "This investigator isn't in your library." : "No such perspective."}
+        body={custom ? "It may have been deleted, or it was created under another login. You can create a new one from “Talk to someone else”." : "That persona doesn't exist in this cast."}
+      >
         <Link href={idea ? `/idea/${idea.id}` : "/"} className="btn-primary mt-5">
           Back
         </Link>

@@ -13,7 +13,14 @@ import type { PersistStorage, StorageValue } from "zustand/middleware";
 export interface Persisted {
   ideas: Record<string, unknown>;
   order: string[];
+  /** Your investigator library (reused across ideas). */
+  investigators?: Record<string, unknown>;
 }
+
+/** Investigators travel through the same save queue as ideas, under their own keys and routes. */
+const INV = "inv:";
+const urlFor = (key: string) =>
+  key.startsWith(INV) ? `/api/investigators/${encodeURIComponent(key.slice(INV.length))}` : `/api/ideas/${encodeURIComponent(key)}`;
 
 export type SaveState = "idle" | "saving" | "error";
 
@@ -143,6 +150,15 @@ export function serverStorage(opts: ServerStorageOptions) {
       sent.set(id, j);
       latest.set(id, j);
     }
+    // Your investigator library (if it can't load, your ideas still do; nothing of it is deleted).
+    const inv = await f("/api/investigators", { cache: "no-store" }).catch(() => null);
+    const investigators = inv?.ok ? (((await inv.json().catch(() => ({}))) as { investigators?: Record<string, unknown> }).investigators ?? {}) : {};
+    for (const [id, spec] of Object.entries(investigators)) {
+      const j = JSON.stringify(spec);
+      sent.set(INV + id, j);
+      latest.set(INV + id, j);
+    }
+    data = { ...data, investigators };
     sentOrder = JSON.stringify(data.order);
     loaded = true;
     if (moved) setStatus({ state: "idle", moved });
@@ -171,7 +187,7 @@ export function serverStorage(opts: ServerStorageOptions) {
           pending.delete(id);
           continue;
         }
-        const res = await f(`/api/ideas/${encodeURIComponent(id)}`, op === "put" ? { method: "PUT", headers: json, body } : { method: "DELETE" }).catch(
+        const res = await f(urlFor(id), op === "put" ? { method: "PUT", headers: json, body } : { method: "DELETE" }).catch(
           () => null,
         );
         if (!res || !res.ok) {
@@ -219,7 +235,10 @@ export function serverStorage(opts: ServerStorageOptions) {
     },
     setItem(_name, value: StorageValue<Persisted>) {
       if (!loaded) return; // never save over ideas we couldn't load
-      const { ideas, order } = value.state;
+      const { ideas: ideaMap, order } = value.state;
+      // One map for the queue: ideas by id, investigators as "inv:<id>".
+      const ideas: Record<string, unknown> = { ...ideaMap };
+      for (const [id, spec] of Object.entries(value.state.investigators ?? {})) ideas[INV + id] = spec;
       for (const [id, idea] of Object.entries(ideas)) {
         if (seen.get(id) === idea) continue; // same object: unchanged
         seen.set(id, idea);

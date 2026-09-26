@@ -81,6 +81,8 @@ export interface PersonaDefinition {
   domainAdaptive?: boolean;
   /** Group persona: ids of the cast members you talk to at once (see lib/buddies.ts). */
   cast?: string[];
+  /** Who a cast member is in this persona (an investigator you created wears Nox's face under your name). */
+  castNames?: Record<string, { name: string; occupation?: string; role?: string }>;
   /** One shared table (the Investor Team): whoever's expertise is relevant speaks, and they track the business case as they go. */
   table?: boolean;
   /** Older ids that should resolve to this persona (keeps saved ideas working). */
