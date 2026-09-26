@@ -419,8 +419,10 @@ describe("walking back in", () => {
   it("leaves buddies and chat personas as they were", () => {
     const buddies = conv("buddies", [line("Hey!", "kai"), line("Hi!", "maya")]);
     expect(resumableConversation({ conversations: [buddies] }, getPersona("buddies")!)).toBeTruthy();
-    const chat = conv("cofounder", [line("Pitch me.")]);
-    expect(resumableConversation({ conversations: [chat] }, getPersona("cofounder")!)).toBeTruthy();
+    const chat = conv("skeptic", [line("Convince me.")]);
+    expect(resumableConversation({ conversations: [chat] }, getPersona("skeptic")!)).toBeTruthy();
+    // An old single-voice cofounder chat doesn't come back as Arin & Nia.
+    expect(resumableConversation({ conversations: [conv("cofounder", [line("Pitch me.")])] }, getPersona("cofounder")!)).toBeUndefined();
     expect(resumableConversation({ conversations: [conv("buddies", [line("x", "kai")], { endedAt: 2 })] }, getPersona("buddies")!)).toBeUndefined();
   });
 });

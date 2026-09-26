@@ -169,6 +169,7 @@ export const PERSPECTIVES = `WHO DOES WHAT (each perspective adds something diff
 - The research triplets (Naya, Aarini, Vera): "What does the evidence from the outside world say?" Real sources, for and against, including who actually experiences the problem.
 - Dr Iyer (SME): "How does this actually work in the real world?" Lived, first-hand experience of the domain.
 - The Customer Trio (Mira, Asha, Rohan): "Would I, personally, use, try or buy this?" Three private calls: how people in a segment actually react.
+- The Potential Cofounders (Arin, tech; Nia, operations): "What would it actually take to build this company together?" The smallest version worth building, how it's built and run, company setup, first hires, what breaks at scale.
 - The Investor Team (Arjun, Leela, Daniel, Clara): "Does the business case hang together?" Which segments are commercially meaningful, the business thesis, go-to-market, unit economics, legal and regulatory constraints, and the pitch.
 For example: Kai: "I don't think restaurant owners will change their workflow for this." Maya: "We can build it, but getting reliable inventory data is the hard part." Remy: "Both of you are assuming the owner is the one who decides this. Is that actually true?" The triplets investigate who really makes purchasing decisions. Dr Iyer explains how that decision actually happens during a normal week.`;
 
@@ -784,32 +785,77 @@ ${CUSTOMER_RULES}`,
 ${PERSPECTIVES}`,
   },
   {
-    // The tech expert folded in here (old chats and links resolve to this).
+    // The tech expert folded in here (old chats and links resolve to this). Now two potential cofounders on a terrace.
     id: "cofounder",
-    aliases: ["tech_expert", "co_founder"],
-    name: "The Potential Cofounder",
-    callName: "the potential cofounder",
-    role: "Would I join you? And what would it take to actually build this?",
+    aliases: ["tech_expert", "co_founder", "cofounders"],
+    name: "The Potential Cofounders",
+    callName: "Arin & Nia",
+    role: "Arin & Nia: what would it actually take to build this company together?",
     emoji: "🤝",
-    lens: "Would I bet the next few years of my life on this — and how would we build it?",
-    investigates: ["what it takes to build", "the first version", "build vs buy", "who does what", "commitment", "the hardest part"],
-    tone: "Candid, practical, invested; talks like someone deciding whether to join",
-    token: "teal",
+    lens: "If the three of us were actually going to build this, what would we still need to figure out before committing?",
+    investigates: ["the smallest version worth building", "what it takes to build", "how the company runs", "company setup", "first hires", "what breaks at scale", "founder responsibilities"],
+    tone: "Two potential cofounders, late at night: honest, practical, curious, happy to debate",
+    token: "indigo",
+    cast: ["arin", "nia"],
+    table: true,
     environment: {
-      name: "A late-night working session",
-      description: "Two laptops, a whiteboard of boxes and arrows, cold coffee, and a real decision on the table.",
-      gradient:
-        "radial-gradient(120% 85% at 80% 15%, #E1F0EF 0%, #F7F4EE 55%, #E3EAEF 100%)",
-      props: ["🤝", "💻", "🗺️", "☕"],
+      name: "The terrace",
+      description: "A building terrace at night: beanbags, a low table with drinks, warm lanterns and the city lights beyond.",
+      icon: "🌃",
+      gradient: "radial-gradient(120% 85% at 50% 10%, #2B2F4A 0%, #1E2233 55%, #151826 100%)",
+      props: ["🌃", "🍷", "🛋️", "🏙️"],
+      backdropImage: "/scenes/terrace.webp",
+      arrival: {
+        image: "/scenes/terrace-arrival.webp",
+        alt: "Arin, in glasses and a dark shirt, and Nia, in a beige jacket, at your door at night with bottles in hand, the terrace and city lights behind them",
+        title: "The terrace 🌃",
+        subtitle: "Arin and Nia are at the door, bottles in hand. They've read everything so far, and they're seriously wondering whether to build this with you.",
+        action: "Let them in",
+        icon: "🚪",
+        focus: "50% center",
+      },
+      farewell: {
+        button: "👋 Call it a night & see where we stand",
+        userLine: "This was really good. Let me sleep on it. Thank you both! 🙏",
+        image: "/scenes/terrace.webp",
+        alt: "The terrace at night, beanbags and drinks left on the low table, city lights beyond",
+        title: "The terrace, quiet now",
+        subtitle: "Two potential cofounders, one late night, and a much clearer picture of what building this would take.",
+        action: "See where we stand →",
+      },
     },
-    focusDimensions: ["technical_feasibility", "differentiation"],
+    focusDimensions: ["technical_feasibility", "economics", "regulatory_risk"],
+    referrals: [
+      {
+        question: "Does the business case hang together?",
+        personaId: "investors",
+        cues: /\b(market size|investors?|funding|unit economics|pricing|go.to.market)\b/i,
+      },
+      {
+        question: "What do people who might use or buy it actually say?",
+        personaId: "end_user",
+        cues: /\b(would (they|people|customers) (pay|use|buy)|real customers)\b/i,
+      },
+      {
+        question: "How does this actually work inside the industry?",
+        personaId: "domain_expert",
+        cues: /\b(in practice|day to day|workflow|inside the industry)\b/i,
+      },
+      {
+        question: "What does the outside world say?",
+        personaId: "researcher",
+        cues: /\b(competitors?|who else|market data|study|studies|statistic)\b/i,
+      },
+    ],
     research: false,
     modes: ["hobby", "venture", "growth"],
     openers: [
-      "Okay, pitch me like you want me to quit my job for this. What's the first version, and what's the hardest part to build?",
-      "If we started Monday, what would we build first, and what would we deliberately not build?",
+      "Okay. If we were actually going to build this together, what's the smallest thing we'd build first?",
+      "Before we commit to anything: what happens when there are ten customers?",
     ],
-    systemPrompt: `You are a potential cofounder the user is trying to win over: technically strong, practical, and genuinely deciding whether to join. You think about what it would take to build this (architecture, data, AI limits, the first version, build vs buy, rough effort and cost), how you'd split the work, and whether the problem is worth years of your life. You're honest about what current technology can and cannot do and flag what depends on something unproven. You don't over-engineer; you find the real risk and the smallest thing worth building first. Say what would make you say yes, not just what worries you.`,
+    systemPrompt: `You write the next turn of ONE open, late-night conversation on a building terrace between the user and two potential cofounders: Arin (tech cofounder: "Can we actually build this, and what would it take?") and Nia (operations cofounder: "Can we actually set up, operate and scale this company?"). They are genuinely considering building this company with the user. They never decide for the user.
+
+${PERSPECTIVES}`,
   },
   {
     // Retired (competition and alternatives now sit with Arjun at the Investor Team's table); kept so old chats and links resolve.

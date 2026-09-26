@@ -438,8 +438,66 @@ export const TABLE_CAST: CastMember[] = [
   }),
 ];
 
+/** The Potential Cofounders' faces: two people on beanbags on a terrace at night. */
+export const DUO_FACES = {
+  arin: {
+    idea: "finger up, lit up: 'what's the smallest thing we can build that gives us a real answer?'",
+    laugh: "fists up, eyes shut, laughing: a good joke, or a genuinely good idea",
+    grin: "a big easy grin: 'okay, that's actually interesting'",
+    sheepish: "hand behind his head, a sheepish smile: 'yeah, I over-engineered that in my head'",
+    think: "hand on his chin, eyes up: working out what it would actually take to build",
+    surprised: "mouth open, eyebrows up: 'wait, that changes the MVP'",
+    explain: "open hands: walking through how he'd build it",
+    crossed: "arms folded, unconvinced: 'I don't think we need that'",
+    wink: "a wink and a finger point: 'Nia's right here'",
+    sincere: "hand on his chest: honest about what's hard, or that he's changed his mind",
+  },
+  nia: {
+    idea: "finger up, bright: 'okay, but what happens when there are ten customers?'",
+    laugh: "fists up, laughing: something genuinely funny",
+    delighted: "a wide smile: 'if that's true, the business gets much simpler'",
+    giggle: "hand behind her head, eyes shut, laughing at herself",
+    think: "hand on her chin: thinking through what happens behind the scenes",
+    amazed: "hands on her cheeks: 'I hadn't thought about it that way'",
+    explain: "open hands: how the company would actually run, set up and scale",
+    unsure: "arms folded, a doubtful look: 'there's an operational catch'",
+    wink: "a wink and finger guns: 'Actually, I think Arin is right'",
+    dreamy: "chin on her hands, smiling: picturing how it would really work",
+  },
+} as const;
+
+function cofounder(id: keyof typeof DUO_FACES, rest: Omit<CastMember, "id" | "faces">): CastMember {
+  return { id, faces: DUO_FACES[id], ...rest };
+}
+
+/** Arin and Nia: two experienced people who might build this company with you. */
+export const DUO_CAST: CastMember[] = [
+  cofounder("arin", {
+    name: "Arin",
+    occupation: "tech cofounder",
+    role: "can we actually build this?",
+    vibe: "An experienced builder (around 40) with a strong engineering and technical product background: calm, sharp, curious, practical, witty and relaxed. Has built and shipped products, thinks in systems, sceptical of unnecessary complexity, and gets genuinely excited when something makes sense.",
+    sayings: ["What's the smallest thing we can build that gives us a real answer?", "I don't think we need that.", "Technically that's easy. Running it isn't.", "Is AI actually necessary here?"],
+    token: "indigo",
+    emoji: "🛠️",
+    texting: "Short, relaxed, a bit wry.",
+    moods: { usual: "grin", pondering: "think", listening: "sincere", greeting: "grin" },
+  }),
+  cofounder("nia", {
+    name: "Nia",
+    occupation: "operations cofounder",
+    role: "can we set it up, run it and scale it?",
+    vibe: "An experienced operator (mid-40s) who has helped build companies from early stage to growth: practical, warm but direct, sharp, socially perceptive, thinks several steps ahead, calm and witty. Spots operational complexity; not distracted by buzzwords.",
+    sayings: ["Okay, but what happens when there are ten customers?", "What are we actually optimising for?", "Yeah, but there's an operational catch.", "That's a question for Clara, not me."],
+    token: "terracotta",
+    emoji: "🧭",
+    texting: "Warm, direct, practical.",
+    moods: { usual: "dreamy", pondering: "think", listening: "dreamy", greeting: "delighted" },
+  }),
+];
+
 /** Everyone you can meet in person. */
-export const CAST: CastMember[] = [...BUDDY_CAST, REMY, IYER, ...TRIPLETS, ...CUSTOMER_CAST, ...TABLE_CAST];
+export const CAST: CastMember[] = [...BUDDY_CAST, REMY, IYER, ...TRIPLETS, ...CUSTOMER_CAST, ...TABLE_CAST, ...DUO_CAST];
 
 export const CAST_BY_ID: Record<string, CastMember> = Object.fromEntries(CAST.map((c) => [c.id, c]));
 
@@ -618,6 +676,27 @@ export function inferFace(speaker: string, text: string): string {
     if (/\?\s*$/.test(text.trim())) return "think";
     return pickBy(text, ["explain", "listen", "smile", "explain"]);
   }
+  if (speaker === "arin") {
+    if (/(haha|😂|ha!)/i.test(text)) return "laugh";
+    if (/\b(smallest|mvp|first version|in weeks|strip (everything|it) )/i.test(text)) return "idea";
+    if (/\b(don'?t (think we )?need|not convinced|i don'?t buy)\b/i.test(text)) return "crossed";
+    if (/\b(wait|that changes)\b/i.test(text)) return "surprised";
+    if (/\b(changed my mind|honestly|to be fair|i was wrong)\b/i.test(text)) return "sincere";
+    if (/\b(nia'?s right|nia is right|fair point)\b/i.test(text)) return "wink";
+    if (/\b(actually interesting|love that|makes sense)\b/i.test(text)) return "grin";
+    if (/\?\s*$/.test(text.trim())) return "think";
+    return pickBy(text, ["explain", "grin", "think", "explain"]);
+  }
+  if (speaker === "nia") {
+    if (/(haha|😂|ha!)/i.test(text)) return pickBy(text, ["laugh", "giggle"]);
+    if (/\b(ten customers|10 customers|100|1,?000|what happens when)\b/i.test(text)) return "idea";
+    if (/\b(catch|not sure|i doubt|quietly built|careful)\b/i.test(text)) return "unsure";
+    if (/\b(hadn'?t thought|oh!|wow)\b/i.test(text)) return "amazed";
+    if (/\b(simpler|love that|that'?s great|good news)\b/i.test(text)) return "delighted";
+    if (/\b(arin'?s right|arin is right)\b/i.test(text)) return "wink";
+    if (/\?\s*$/.test(text.trim())) return pickBy(text, ["think", "dreamy"]);
+    return pickBy(text, ["explain", "dreamy", "explain", "think"]);
+  }
   if (speaker === "arjun") {
     if (/(haha|😂|ha!)/i.test(text)) return "laugh";
     if (/\b(step back|zoom out)\b/i.test(text)) return "explain";
@@ -783,6 +862,30 @@ const SIMILAR: Record<string, Record<string, string[]>> = {
     thumbsup: ["smile", "listen"],
     wry: ["doubt", "shrug"],
   },
+  arin: {
+    idea: ["explain", "grin"],
+    laugh: ["grin", "wink"],
+    grin: ["wink", "explain"],
+    sheepish: ["sincere", "grin"],
+    think: ["crossed", "explain"],
+    surprised: ["idea", "grin"],
+    explain: ["idea", "think"],
+    crossed: ["think", "sincere"],
+    wink: ["grin", "laugh"],
+    sincere: ["sheepish", "think"],
+  },
+  nia: {
+    idea: ["explain", "delighted"],
+    laugh: ["giggle", "delighted"],
+    delighted: ["dreamy", "laugh"],
+    giggle: ["laugh", "delighted"],
+    think: ["unsure", "dreamy"],
+    amazed: ["delighted", "idea"],
+    explain: ["idea", "think"],
+    unsure: ["think", "explain"],
+    wink: ["delighted", "giggle"],
+    dreamy: ["think", "delighted"],
+  },
   arjun: {
     explain: ["wry", "point"],
     laugh: ["wry", "point"],
@@ -845,7 +948,7 @@ const SIMILAR: Record<string, Record<string, string[]>> = {
 };
 
 function similarTable(speaker: string): Record<string, string[]> {
-  if (speaker === "remy" || speaker === "iyer" || speaker in CUSTOMER_FACES || speaker in TABLE_FACES) return SIMILAR[speaker];
+  if (speaker === "remy" || speaker === "iyer" || speaker in CUSTOMER_FACES || speaker in TABLE_FACES || speaker in DUO_FACES) return SIMILAR[speaker];
   if (CAST_BY_ID[speaker]?.faces === EXPRESSIONS) return SIMILAR.buddies;
   return SIMILAR.triplets;
 }

@@ -85,6 +85,11 @@ export function recommendNext(idea: Idea): Recommendation {
       when: research === "done" && visited.has("end_user") && !visited.has("investors"),
       reason: () => "You've heard from people who might use or buy it. Now build the business case: Arjun, Leela, Daniel and Clara are at the Beach House, and there's a seat for you. 🌅",
     },
+    {
+      persona: byId("cofounder"),
+      when: research === "done" && visited.has("investors") && !visited.has("cofounder"),
+      reason: () => "The business case is taking shape. Arin and Nia are on the terrace, wondering whether to build this with you: what would it actually take? 🌃",
+    },
     { persona: byId("mentor"), when: !visited.has("mentor"), reason: () => mentorReason(idea, dimension, label) },
     {
       persona: byId("researcher"),

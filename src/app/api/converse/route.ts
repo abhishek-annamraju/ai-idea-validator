@@ -68,8 +68,30 @@ async function handle(req: NextRequest) {
   }));
 
   // The Investor Team's napkin: scrubbed, clamped, and only real note kinds.
+  const text = (v: unknown, n: number) => (typeof v === "string" ? scrub(v.slice(0, n)) : "");
   const table = body.table
     ? {
+        // The Potential Cofounders: founder unknowns and the founder thesis, scrubbed like everything else.
+        unknowns: Array.isArray(body.table.unknowns)
+          ? body.table.unknowns
+              .filter((u) => u && typeof u.question === "string")
+              .slice(0, 12)
+              .map((u) => ({
+                ...u,
+                question: text(u.question, 240),
+                why: text(u.why, 240),
+                evidence: text(u.evidence, 240),
+                belief: text(u.belief, 240),
+                changeMind: text(u.changeMind, 240),
+                nextTest: text(u.nextTest, 240),
+                confidence: u.confidence === "some" || u.confidence === "fair" ? u.confidence : ("low" as const),
+                status: u.status === "answered" ? ("answered" as const) : ("open" as const),
+                by: String(u.by ?? "").slice(0, 20),
+              }))
+          : undefined,
+        thesis: body.table.thesis && typeof body.table.thesis === "object"
+          ? Object.fromEntries(Object.entries(body.table.thesis).filter(([, v]) => typeof v === "string").slice(0, 20).map(([k, v]) => [k.slice(0, 20), text(v, 400)]))
+          : undefined,
         pitch: typeof body.table.pitch === "string" ? scrub(body.table.pitch.slice(0, 600)) : "",
         notes: (Array.isArray(body.table.notes) ? body.table.notes : [])
           .filter((n) => n && typeof n.text === "string" && (NOTE_KINDS as string[]).includes(n.kind))

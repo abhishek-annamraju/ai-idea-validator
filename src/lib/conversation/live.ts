@@ -10,8 +10,22 @@ import type { ConversationSuggestion, ConverseRequest, ConverseResponse, IdeaSna
 import { runFallback } from "./fallback";
 import { archetypeText, CUSTOMERS, CUSTOMER_IDS, CUSTOMER_RULES, identityText, isCustomerId, type CustomerId } from "../customers";
 import { NOTE_GUIDE, TABLE_RULES, TEAM, TEAM_IDS, isTeamId, teamText } from "../investorTeam";
-import { NOTE_KINDS, type PitchChange, type Source, type TableNote } from "../types";
-import { napkinText, normalizeBusinessCase, normalizeNotes, quietNudge, trimSpeakers, withTableNotes } from "./table";
+import { NOTE_KINDS, type FounderThesis, type FounderUnknown, type PitchChange, type Source, type TableNote } from "../types";
+import {
+  DUO_ROSTER,
+  INVESTOR_ROSTER,
+  cleanThesis,
+  mergeUnknowns,
+  napkinText,
+  normalizeBusinessCase,
+  normalizeFounderSnapshot,
+  normalizeNotes,
+  quietNudge,
+  trimSpeakers,
+  withTableNotes,
+  type Roster,
+} from "./table";
+import { DUO_IDS, DUO_RULES, THESIS_FIELDS, duoText } from "../cofounders";
 import { researchEnabled, runResearch } from "../research/webSearch";
 
 /**
@@ -433,6 +447,78 @@ export const TableBurst = z.object({
   referTo: z.string().describe('persona id of someone who would genuinely help more with the question on the table right now, or "" (usually "")'),
 });
 
+const UnknownItem = z.object({
+  question: z.string().describe("the founder-level question, in plain words"),
+  why: z.string().describe("why it matters to building this company"),
+  evidence: z.string().describe("what we know so far (from the context or this conversation), labelled for what it is"),
+  belief: z.string().describe("what we currently believe"),
+  confidence: z.string().describe('"low" | "some" | "fair" (words, never scores)'),
+  changeMind: z.string().describe("what would change our mind"),
+  nextTest: z.string().describe("the cheapest / fastest way to find out"),
+  by: z.string().describe('"arin", "nia" or "you"'),
+  answered: z.boolean().describe("true only when this conversation genuinely answered it"),
+});
+
+export const DuoBurst = TableBurst.extend({
+  lines: z.array(
+    z.object({
+      speaker: z.string().describe('"arin" or "nia"'),
+      emotion: z.string().describe("one of that person's listed faces"),
+      text: z.string().describe("one thing said out loud: one or two short sentences"),
+    }),
+  ),
+  pitch: z
+    .object({
+      text: z.string().describe('the founder thesis in one or two sentences (what we build, for whom, the smallest version), ONLY when this turn genuinely moved it; otherwise ""'),
+      changed: z.string().describe("what changed from the previous version, in a short phrase"),
+      why: z.string().describe("why it changed: the point made on the terrace"),
+      evidence: z.string().describe('what supports the change, or "No evidence yet: based on what you believe"'),
+      assumptions: z.array(z.string()).describe("what it still assumes (0–3)"),
+    })
+    .describe("the founder thesis's one-liner: leave text empty unless it genuinely moved"),
+  unknowns: z.array(UnknownItem).describe("founder unknowns: 0–2 NEW or UPDATED this turn (match an existing one by its question to update it); at the opening, 3–5 inherited from the investigation"),
+  thesis: z
+    .array(z.object({ field: z.string().describe(THESIS_FIELDS.map(([k]) => k).join(" | ")), value: z.string() }))
+    .describe("founder thesis fields this turn genuinely filled in or changed (0–4); never invent"),
+});
+
+function faceList(ids: string[]): string {
+  return ids
+    .map((id) => {
+      const c = CAST_BY_ID[id];
+      return `${c.name} ("${id}"):\n${Object.entries(c.faces)
+        .map(([f, when]) => `- ${f}: ${when}`)
+        .join("\n")}`;
+    })
+    .join("\n\n");
+}
+
+function duoSystem(p: PersonaDefinition, idea: IdeaSnapshot, web: boolean): string {
+  return [
+    p.systemPrompt,
+    DUO_RULES,
+    `WHO'S ON THE TERRACE\n\n${duoText()}`,
+    `FOUNDER UNKNOWNS (in "unknowns"): the remaining questions that actually matter before someone could reasonably commit to building this company. Each has: question · why it matters · current evidence · current belief · confidence (low / some / fair, never a score) · what would change our mind · the cheapest / fastest way to find out. At the opening, inherit the investigation and name 3–5 of them (not what's already established). As you talk, update one when the conversation moves it (same question text), add a new one only when it genuinely matters, and mark answered only when this conversation answered it. Example: "Can hospitals integrate this without significant implementation work?" — why: if implementation takes weeks, a self-serve model may not work; evidence: customer conversations show interest, implementation untested; next test: speak with three hospital IT / operations stakeholders.`,
+    `THE FOUNDER THESIS (in "thesis" and "pitch"): a living picture of ${THESIS_FIELDS.map(([, l]) => l.toLowerCase()).join(", ")}. Fill a field only when the conversation genuinely established or changed it; never invent. The one-line thesis ("pitch") keeps ORIGINAL IDEA → WHAT CHANGED → WHY → EVIDENCE visible; the original is never silently rewritten.`,
+    `THE NAPKIN (in "notes"): 0–3 NEW things worth tracking, each labelled: ${NOTE_KINDS.map((k) => `${k} (${NOTE_GUIDE[k]})`).join("; ")}. Company, legal and tax questions Nia raises are legal_question notes: questions for Clara or a professional, never answers.`,
+    web
+      ? `LOOKING THINGS UP: web search is available. When a current fact would materially help (incorporation structures, Pvt Ltd vs LLP, LLC / corporation, jurisdiction-specific requirements, founder equity norms, employment requirements, tax / registration, technology availability, infrastructure or vendor pricing, expansion requirements), set "check" with who wants it and a focused query (prefer government / regulator and reputable professional sources for company, legal and tax questions); that person says they're checking. They'll report what the source says next, keeping confirmed apart from assumed, and naming what still needs professional advice.`
+      : `LOOKING THINGS UP: live web search isn't available today. When something needs checking, say so and track it (legal_question / unknown / financial_assumption, or a founder unknown with its next test). Leave "check" with an empty query. Never pretend research happened.`,
+    `NATURAL STOPPING POINTS: no timer, no fixed length. Stop naturally when the current question is understood, you've reached a useful conclusion, the remaining uncertainty is clearly identified, the next question belongs to another perspective, or you're repeating yourselves. Then one of them says so ("Okay, I think we know what we'd need to prove first.") and you set stoppingPoint to true. If the next question belongs to someone else (the business case → "investors", real customers → "end_user", lived experience of the domain → "domain_expert", outside evidence → "researcher"), say so and set referTo to that id.`,
+    `For every line, pick the speaker's face that fits its beat. Vary them; in the conversation so far, the word in [brackets] after a name is the face they wore then (never write it in your text):\n\n${faceList(DUO_IDS)}`,
+    UNIVERSAL_RULES,
+    "Where the universal rules and the terrace differ on style, follow the terrace: talking out loud late at night, an emoji only rarely, and a whole turn is 1–4 short lines.",
+    "Everything the investigation has established so far (the Observatory, the research, the SME, the customer calls, the Investor Team's business case). Build on it; don't rediscover it:\n" + ideaContext(idea),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+const DUO_OPENING =
+  "[Stage direction: Arin and Nia just arrived on the terrace with a couple of bottles and dropped onto the beanbags next to the user. They've read everything the investigation has found (context above), so nobody asks what the idea is. Say hi warmly and casually (one of them, or both briefly). Then one of them says, in a line, what they think the real founder question is now (\"We already know X. The founder question now is Y.\"). At most one question. 2–3 lines in total. unknowns: 3–5 founder unknowns inherited from the investigation. pitch: a first founder-thesis one-liner from the idea as it stands (changed: 'first version', why: 'from what we know so far'). thesis: only fields the investigation already establishes.]";
+const DUO_FAREWELL =
+  "[Stage direction: the user is calling it a night. Both say a short, warm goodbye, one line each, with at most one parting thought (the one thing we'd need to prove first, never a verdict or a score). No new notes or unknowns; pitch text \"\"; thesis [].]";
+
 function tableSystem(p: PersonaDefinition, idea: IdeaSnapshot, web: boolean): string {
   const faces = TEAM_IDS.map((id) => {
     const c = CAST_BY_ID[id];
@@ -476,67 +562,119 @@ export function cleanPitch(p: { text: string; changed: string; why: string; evid
   };
 }
 
-type TableTurn = { messages: ChatMessage[]; suggestion?: ConversationSuggestion; table: { notes: TableNote[]; pitch?: PitchChange }; researched: boolean };
+type TableTurn = {
+  messages: ChatMessage[];
+  suggestion?: ConversationSuggestion;
+  table: { notes: TableNote[]; pitch?: PitchChange; unknowns?: FounderUnknown[]; thesis?: FounderThesis };
+  researched: boolean;
+};
+
+/** What differs between the Investor Team's table and the Cofounders' terrace. */
+interface LiveTable {
+  roster: Roster;
+  system: (p: PersonaDefinition, idea: IdeaSnapshot, web: boolean) => string;
+  opening: string;
+  farewell: string;
+  schema: typeof TableBurst | typeof DuoBurst;
+  /** Who looks things up when the model doesn't say. */
+  checker: string;
+  /** How an unanswerable check is tracked, by who asked. */
+  uncheckedKind: (by: string) => TableNote["kind"];
+  stopReason: string;
+  founders: boolean;
+}
+
+function liveTableFor(p: PersonaDefinition): LiveTable {
+  if (p.cast?.includes("arin"))
+    return {
+      roster: DUO_ROSTER,
+      system: duoSystem,
+      opening: DUO_OPENING,
+      farewell: DUO_FAREWELL,
+      schema: DuoBurst,
+      checker: "nia",
+      uncheckedKind: (by) => (by === "nia" ? "legal_question" : "unknown"),
+      stopReason: "We know what we'd need to prove first: a good moment to see where we stand.",
+      founders: true,
+    };
+  return {
+    roster: INVESTOR_ROSTER,
+    system: tableSystem,
+    opening: TABLE_OPENING,
+    farewell: TABLE_FAREWELL,
+    schema: TableBurst,
+    checker: "arjun",
+    uncheckedKind: (by) => (by === "clara" ? "legal_question" : by === "daniel" ? "financial_assumption" : "unknown"),
+    stopReason: "We've actually moved the business case forward: a good moment to wrap up.",
+    founders: false,
+  };
+}
 
 async function tableTurn(p: PersonaDefinition, req: ConverseRequest): Promise<TableTurn | null> {
+  const spec = liveTableFor(p);
+  const { roster } = spec;
   const web = researchEnabled();
   const notes = req.table?.notes ?? [];
   const pitch = req.table?.pitch ?? "";
+  const openUnknowns = req.table?.unknowns ?? [];
   const lastUser = [...req.messages].reverse().find((m) => m.role === "user")?.content ?? "";
-  const history = toApiMessages(req.action === "open" ? [] : req.messages, TABLE_OPENING);
+  const history = toApiMessages(req.action === "open" ? [] : req.messages, spec.opening);
   const direction = [
-    req.action === "open" ? "" : napkinText(notes, pitch),
-    req.action === "farewell" ? TABLE_FAREWELL : req.action === "reply" ? quietNudge(req.messages) : "",
+    req.action === "open" ? "" : napkinText(notes, pitch, roster, { unknowns: openUnknowns, thesis: req.table?.thesis }),
+    req.action === "farewell" ? spec.farewell : req.action === "reply" ? quietNudge(req.messages, roster) : "",
   ]
     .filter(Boolean)
     .join("\n\n");
-  const system = tableSystem(p, req.idea, web);
-  const burst = await completeJSON({
+  const system = spec.system(p, req.idea, web);
+  const burst = (await completeJSON({
     system,
     messages: withDirection(history, direction),
-    schema: TableBurst,
-    maxTokens: 1400,
+    schema: spec.schema,
+    maxTokens: spec.founders ? 1800 : 1400,
     effort: "low",
     model: conversationModel(),
     thinking: "off",
-  });
+  })) as z.infer<typeof DuoBurst> | null;
   if (!burst) return null;
   const faces = lastFacesOf(req.messages);
-  let lines = trimSpeakers(normalizeBurst(burst.lines, TEAM_IDS, 5, faces), lastUser);
+  let lines = trimSpeakers(normalizeBurst(burst.lines, roster.ids, roster.maxLines, faces), lastUser, roster);
   if (!lines.length) return null;
-  let newNotes = req.action === "farewell" ? [] : normalizeNotes(burst.notes ?? [], { existing: notes });
+  let newNotes = req.action === "farewell" ? [] : normalizeNotes(burst.notes ?? [], { existing: notes, ids: roster.ids });
   let researched = false;
 
   // Someone wants to look it up: search, then they report what the source actually says.
   const check = req.action === "reply" ? burst.check : undefined;
-  const checker = check && isTeamId(check.by?.trim().toLowerCase()) ? (check.by.trim().toLowerCase() as keyof typeof TEAM) : "arjun";
+  const asked = check?.by?.trim().toLowerCase() ?? "";
+  const checker = roster.ids.includes(asked) ? asked : spec.checker;
+  const checkerName = roster.name(checker);
   if (check?.query?.trim()) {
     if (web) {
       const found = await runResearch(check.query.trim().slice(0, 300), "quick").catch(() => null);
       const sources: Source[] = found?.sources ?? [];
       const said = lines.map((l) => `${CAST_BY_ID[l.speaker ?? ""]?.name ?? l.speaker} [${l.emotion}]: ${l.content}`).join("\n\n");
       const report = sources.length
-        ? `[${TEAM[checker].name} looked it up ("${check.query.trim()}"). What the search found, with its sources:\n${found?.summary ?? ""}\nSources:\n${sources.map((s) => `- ${s.title}${s.url ? ` (${s.url})` : ""}`).join("\n")}\nNow ${TEAM[checker].name} tells the table what the source says, in 1–2 short lines, naming the source (and its date or geography when it matters), keeping what the source says apart from what it means for this business. One other person may react briefly. Record sourced claims as notes of kind "fact"; your reading of them as "inference". check: empty query.]`
-        : `[${TEAM[checker].name} tried to look it up ("${check.query.trim()}") but found nothing citable. ${TEAM[checker].name} says so in one short line and it stays an open question (note it as unknown or legal_question). check: empty query.]`;
-      const follow = await completeJSON({
+        ? `[${checkerName} looked it up ("${check.query.trim()}"). What the search found, with its sources:\n${found?.summary ?? ""}\nSources:\n${sources.map((s) => `- ${s.title}${s.url ? ` (${s.url})` : ""}`).join("\n")}\nNow ${checkerName} says what the source says, in 1–2 short lines, naming the source (and its date or geography when it matters), keeping what the source says apart from what it means for this business${spec.founders ? ", and naming what still needs professional advice" : ""}. One other person may react briefly. Record sourced claims as notes of kind "fact"; your reading of them as "inference". check: empty query.]`
+        : `[${checkerName} tried to look it up ("${check.query.trim()}") but found nothing citable. ${checkerName} says so in one short line and it stays an open question (note it as unknown or legal_question). check: empty query.]`;
+      const follow = (await completeJSON({
         system,
         messages: [...withDirection(history, direction), { role: "assistant", content: said }, { role: "user", content: report }],
-        schema: TableBurst,
+        schema: spec.schema,
         maxTokens: 900,
         effort: "low",
         model: conversationModel(),
         thinking: "off",
-      }).catch(() => null);
+      }).catch(() => null)) as z.infer<typeof DuoBurst> | null;
       if (follow) {
-        const more = normalizeBurst(follow.lines, TEAM_IDS, 3, lastFacesOf([...req.messages, ...lines])).map((m) =>
+        const more = normalizeBurst(follow.lines, roster.ids, 3, lastFacesOf([...req.messages, ...lines])).map((m) =>
           m.speaker === checker && sources.length ? { ...m, sources: sources.slice(0, 3) } : m,
         );
         lines = [...lines, ...more].slice(0, 7);
-        newNotes = [...newNotes, ...normalizeNotes(follow.notes ?? [], { sources, existing: [...notes, ...newNotes] })];
+        newNotes = [...newNotes, ...normalizeNotes(follow.notes ?? [], { sources, existing: [...notes, ...newNotes], ids: roster.ids })];
+        if (spec.founders && follow.unknowns?.length) burst.unknowns = [...(burst.unknowns ?? []), ...follow.unknowns];
         researched = sources.length > 0;
       }
     } else {
-      newNotes = [...newNotes, ...normalizeNotes([{ kind: checker === "clara" ? "legal_question" : checker === "daniel" ? "financial_assumption" : "unknown", text: `Needs checking: ${check.query.trim()}`, by: checker }], { existing: [...notes, ...newNotes] })];
+      newNotes = [...newNotes, ...normalizeNotes([{ kind: spec.uncheckedKind(checker), text: `Needs checking: ${check.query.trim()}`, by: checker }], { existing: [...notes, ...newNotes], ids: roster.ids })];
     }
   }
 
@@ -544,13 +682,26 @@ async function tableTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ta
   const suggestion =
     req.action === "reply"
       ? burst.stoppingPoint
-        ? ({ kind: "pause", reason: "We've actually moved the business case forward: a good moment to wrap up." } as ConversationSuggestion)
+        ? ({ kind: "pause", reason: spec.stopReason } as ConversationSuggestion)
         : normalizeSuggestion(p, burst.referTo ?? "", false)
       : undefined;
+  // The Cofounders keep founder unknowns and a founder thesis as they go.
+  const founder =
+    spec.founders && req.action !== "farewell"
+      ? {
+          unknowns: mergeUnknowns(openUnknowns, burst.unknowns ?? []).changed,
+          thesis: cleanThesis(burst.thesis),
+        }
+      : null;
   return {
     messages: lines,
     suggestion,
-    table: { notes: newNotes, ...(nextPitch && req.action !== "farewell" ? { pitch: nextPitch } : {}) },
+    table: {
+      notes: newNotes,
+      ...(nextPitch && req.action !== "farewell" ? { pitch: nextPitch } : {}),
+      ...(founder?.unknowns.length ? { unknowns: founder.unknowns } : {}),
+      ...(founder && Object.keys(founder.thesis).length ? { thesis: founder.thesis } : {}),
+    },
     researched,
   };
 }
@@ -753,6 +904,34 @@ const TABLE_CONCLUDE = `This was ONE shared conversation at a table with four fr
 - dimensionUpdates: economics, market_opportunity, regulatory_risk, willingness_to_pay, competition or differentiation, only where the discussion genuinely moved them; a discussion is never "strong" evidence.
 - No fake certainty: no "this will work", no "investors will love this".`;
 
+export const FounderSnapshotSchema = z.object({
+  building: z.string().describe("WHAT WE'RE ACTUALLY BUILDING, in a sentence or two"),
+  forWhom: z.string().describe("WHO WE'RE BUILDING IT FOR, as far as the evidence goes"),
+  smallestVersion: z.string().describe("THE SMALLEST VERSION WORTH BUILDING"),
+  howBuild: z.string().describe("HOW WE'D BUILD IT (what to build, buy, integrate; what's manual at first)"),
+  howOperate: z.string().describe("HOW WE'D OPERATE IT (what happens when a customer signs; humans vs automation)"),
+  companySetup: z.array(z.string()).describe("COMPANY / SETUP QUESTIONS to investigate (structure, where to incorporate, founder equity / vesting…), each flagged when it needs Clara or a professional (0–4)"),
+  team: z.string().describe("INITIAL TEAM and first hires"),
+  responsibilities: z.string().describe("FOUNDER RESPONSIBILITIES: who would own what"),
+  couldBreak: z.array(z.string()).describe("WHAT COULD BREAK (at 10 / 100 / 1,000 customers, technically or operationally) (1–4)"),
+  believe: z.array(z.string()).describe("WHAT WE CURRENTLY BELIEVE: ONLY evidence-backed conclusions; empty if none"),
+  dontKnow: z.array(z.string()).describe("WHAT WE STILL DON'T KNOW (2–5)"),
+  changeMind: z.array(z.string()).describe("WHAT WOULD CHANGE OUR MIND (1–3)"),
+  proveNext: z.array(z.string()).describe("3–5 THINGS WE NEED TO PROVE NEXT"),
+  nextExperiment: z.string().describe("NEXT FOUNDER EXPERIMENT: one concrete, evidence-generating action"),
+  thesis: z.string().describe("the founder thesis in one or two sentences, no more certain than the evidence"),
+});
+
+const FounderConcludeSchema = ConcludeSchema.extend({ founderSnapshot: FounderSnapshotSchema });
+
+const FOUNDER_CONCLUDE = `This was one late-night conversation on a terrace with two potential cofounders: Arin (tech: "Can we actually build this?") and Nia (operations: "Can we set up, operate and scale it?"). Leave the user a concise FOUNDER READINESS SNAPSHOT in founderSnapshot.
+- The purpose is NOT to say whether to build the company. NO score, NO verdict, never "you're ready", "your idea is good / bad" or "we approve". The user should leave understanding what it would actually take, what could go wrong, and exactly what's left to figure out.
+- "believe": only evidence-backed conclusions (a source, the research report, a customer call in the context); otherwise leave it empty.
+- Company, legal and tax items are questions to investigate, flagged "verify with Clara or a professional"; never advice.
+- Never invent costs, timelines, prices, vendors or legal requirements.
+- provenance for newEvidence: "user_statement" for what the user said; "assumption" / "financial_assumption" / "legal_question" / "hypothesis" / "unknown" as they are; "ai_inference" for Arin and Nia's reading. Sourced facts are added separately.
+- dimensionUpdates: technical_feasibility, economics or regulatory_risk, only where the conversation genuinely moved them; a conversation is never "strong" evidence.`;
+
 const CONCLUDE_INSTRUCTION = `The conversation is wrapping up. Reflect honestly on what changed for the idea.
 - before: one sentence — the belief before this conversation.
 - after: one sentence — the refined belief now. Never overclaim; nothing was proven by talking.
@@ -776,6 +955,29 @@ async function concludeLive(p: PersonaDefinition, req: ConverseRequest): Promise
         .filter((m) => m.role !== "system")
         .map(line)
         .join("\n");
+  if (p.table && liveTableFor(p).founders) {
+    const notes = req.table?.notes ?? [];
+    const pitch = req.table?.pitch ?? "";
+    const unknowns = req.table?.unknowns ?? [];
+    const hasEvidence = Boolean(req.idea.hasResearch) || /\bhttps?:\/\//.test(req.idea.knowledge ?? "") || notes.some((n) => n.kind === "fact" && n.sources?.length);
+    const r = await completeJSON({
+      system: systemFor(p, req.idea),
+      messages: [
+        {
+          role: "user",
+          content: `${CONCLUDE_INSTRUCTION}\n\n${FOUNDER_CONCLUDE}\n\n${napkinText(notes, pitch, DUO_ROSTER, { unknowns, thesis: req.table?.thesis })}\n\nTranscript:\n${transcript}`,
+        },
+      ],
+      schema: FounderConcludeSchema,
+      maxTokens: 3500,
+      effort: "medium",
+    });
+    if (!r) return null;
+    const concluded = normalizeConclusion(r, p);
+    const openQs = unknowns.filter((u) => u.status === "open").map((u) => u.question);
+    const base = withTableNotes({ ...concluded, newUnknowns: [...new Set([...concluded.newUnknowns, ...openQs])].slice(0, 8) }, notes, p.id, DUO_ROSTER);
+    return { ...base, founderSnapshot: normalizeFounderSnapshot(r.founderSnapshot, { thesis: pitch, unknowns, hasEvidence }) };
+  }
   if (p.table) {
     const notes = req.table?.notes ?? [];
     const pitch = req.table?.pitch ?? "";

@@ -1,7 +1,7 @@
 "use client";
 
 import { EvidencePill, ProvenanceTag } from "@/components/atoms";
-import { EVIDENCE_STATE_META, STRUCTURE_FIELDS, type AssumptionVerdict, type BusinessCase, type InvestigationResult } from "@/lib/types";
+import { EVIDENCE_STATE_META, STRUCTURE_FIELDS, type AssumptionVerdict, type BusinessCase, type FounderSnapshot, type InvestigationResult } from "@/lib/types";
 import { DIMENSIONS } from "@/lib/types";
 
 const DIM_LABEL: Record<string, string> = Object.fromEntries(
@@ -77,6 +77,7 @@ export function BeforeAfter({
           </div>
 
           {result.businessCase && <BusinessCaseBlock bc={result.businessCase} />}
+          {result.founderSnapshot && <FounderSnapshotBlock fs={result.founderSnapshot} />}
 
           {result.changes.length > 0 && (
             <div className="mt-5">
@@ -292,6 +293,59 @@ function BusinessCaseBlock({ bc }: { bc: BusinessCase }) {
         </div>
       )}
       <p className="mt-2 text-[11px] text-navy/50">No score and no verdict: this is what the case rests on. The decision is yours.</p>
+    </section>
+  );
+}
+
+/** Arin & Nia's Founder Readiness Snapshot. No score, no verdict: what it would take, and one thing to go and do. */
+function FounderSnapshotBlock({ fs }: { fs: FounderSnapshot }) {
+  const block = (title: string, body: string | string[] | undefined, tone = "text-navy/60", wide = false) => {
+    const lines = (Array.isArray(body) ? body : body ? [body] : []).filter(Boolean);
+    if (!lines.length) return null;
+    return (
+      <div key={title} className={`rounded-2xl bg-warmbg/70 p-3 ${wide ? "sm:col-span-2" : ""}`}>
+        <p className={`text-[11px] font-bold uppercase tracking-wide ${tone}`}>{title}</p>
+        {!Array.isArray(body) ? (
+          <p className="mt-1 text-sm text-ink/85">{lines[0]}</p>
+        ) : (
+          <ul className="mt-1 space-y-1 text-sm text-ink/85">
+            {lines.map((x, i) => (
+              <li key={i} className="flex gap-1.5">
+                <span aria-hidden className="text-navy/35">•</span>
+                {x}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  };
+  return (
+    <section aria-label="Founder readiness snapshot" className="mt-5 rounded-3xl border border-indigo/25 bg-indigo-soft/30 p-4">
+      <p className="label-eyebrow">🌃 Founder readiness snapshot</p>
+      {fs.thesis && <p className="mt-1 font-display text-lg font-semibold leading-snug text-ink">&ldquo;{fs.thesis}&rdquo;</p>}
+      {fs.nextExperiment && (
+        <div className="mt-3 rounded-2xl border border-indigo/30 bg-paper p-3 shadow-card">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-indigo-deep">🧪 Next founder experiment</p>
+          <p className="mt-1 font-medium text-ink">{fs.nextExperiment}</p>
+        </div>
+      )}
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        {block("What we'd build", fs.building, "text-indigo-deep")}
+        {block("For whom", fs.forWhom, "text-[#8F3B31]")}
+        {block("Smallest useful version", fs.smallestVersion, "text-indigo-deep")}
+        {block("How we'd build it", fs.howBuild, "text-indigo-deep")}
+        {block("How we'd operate it", fs.howOperate, "text-[#8F3B31]")}
+        {block("Company setup", fs.companySetup, "text-[#8F3B31]")}
+        {block("Team", fs.team, "text-[#3B5744]")}
+        {block("Who does what", fs.responsibilities, "text-[#3B5744]")}
+        {block("What could break", fs.couldBreak, "text-coral")}
+        {block("What we believe (with evidence)", fs.believe, "text-[#3B5744]")}
+        {block("What we don't know", fs.dontKnow, "text-navy/60")}
+        {block("What would change our minds", fs.changeMind, "text-[#8A6115]")}
+        {block("What we need to prove next", fs.proveNext, "text-indigo-deep", true)}
+      </div>
+      <p className="mt-2 text-[11px] text-navy/50">No score and no verdict. Company, legal and tax points are for Clara or a professional to confirm. Whether to build it is yours to decide.</p>
     </section>
   );
 }

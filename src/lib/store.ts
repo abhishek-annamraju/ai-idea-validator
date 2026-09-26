@@ -19,6 +19,8 @@ import {
   type CustomerTrio,
   type TableNote,
   type PitchChange,
+  type FounderUnknown,
+  type FounderThesis,
   type SmePerspective,
 } from "./types";
 import { uid, now } from "./id";
@@ -53,7 +55,7 @@ interface IdeaState {
   setConversationSme: (ideaId: string, convId: string, sme: SmePerspective) => void;
   setConversationCustomers: (ideaId: string, convId: string, customers: CustomerTrio) => void;
   /** The Investor Team: what's been tracked at the table, and the pitch if it moved. */
-  appendTableState: (ideaId: string, convId: string, notes: TableNote[], pitch?: PitchChange) => void;
+  appendTableState: (ideaId: string, convId: string, notes: TableNote[], pitch?: PitchChange, founder?: { unknowns?: FounderUnknown[]; thesis?: FounderThesis }) => void;
   concludeConversation: (
     ideaId: string,
     convId: string,
@@ -211,19 +213,27 @@ export const useIdeaStore = create<IdeaState>()(
           return { ideas: { ...s.ideas, [ideaId]: { ...idea, conversations, updatedAt: now() } } };
         }),
 
-      appendTableState: (ideaId, convId, notes, pitch) =>
+      appendTableState: (ideaId, convId, notes, pitch, founder) =>
         set((s) => {
           const idea = s.ideas[ideaId];
-          if (!idea || (!notes.length && !pitch?.text)) return s;
-          const conversations = idea.conversations.map((c) =>
-            c.id === convId
-              ? {
-                  ...c,
-                  notes: [...(c.notes ?? []), ...notes],
-                  pitches: pitch?.text ? [...(c.pitches ?? []), { ...pitch, createdAt: now() }] : c.pitches,
-                }
-              : c,
-          );
+          if (!idea || (!notes.length && !pitch?.text && !founder?.unknowns?.length && !founder?.thesis)) return s;
+          const conversations = idea.conversations.map((c) => {
+            if (c.id !== convId) return c;
+            // Founder unknowns are updated in place (same id) or added.
+            const unknowns = [...(c.unknowns ?? [])];
+            for (const u of founder?.unknowns ?? []) {
+              const at = unknowns.findIndex((x) => x.id === u.id);
+              if (at >= 0) unknowns[at] = u;
+              else unknowns.push(u);
+            }
+            return {
+              ...c,
+              notes: [...(c.notes ?? []), ...notes],
+              pitches: pitch?.text ? [...(c.pitches ?? []), { ...pitch, createdAt: now() }] : c.pitches,
+              ...(founder?.unknowns?.length ? { unknowns } : {}),
+              ...(founder?.thesis ? { thesis: { ...(c.thesis ?? {}), ...founder.thesis } } : {}),
+            };
+          });
           return { ideas: { ...s.ideas, [ideaId]: { ...idea, conversations, updatedAt: now() } } };
         }),
 
@@ -249,7 +259,7 @@ export const useIdeaStore = create<IdeaState>()(
           // Apply evidence deltas via the engine.
           let updated = applyInvestigationResult(idea, personaId, result);
           // The Investor Team's pitch joins the idea's pitch history.
-          const pitch = result.businessCase?.pitch?.trim();
+          const pitch = (result.businessCase?.pitch ?? result.founderSnapshot?.thesis)?.trim();
           if (pitch && updated.pitchHistory?.[updated.pitchHistory.length - 1]?.text !== pitch) {
             // How it got here: the last step at the table that led to this pitch, if there was one.
             const step = [...(idea.conversations.find((c) => c.id === convId)?.pitches ?? [])].reverse().find((v) => v.text.trim() === pitch);

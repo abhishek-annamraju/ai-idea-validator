@@ -10,6 +10,7 @@ import type {
 import type { ConversationSuggestion, ConverseRequest, ConverseResponse, IdeaSnapshot } from "./contract";
 import type { Expression, IYER_FACES, REMY_FACES } from "../buddies";
 import { tableConclude, tableOffline } from "./tableOffline";
+import { duoConclude, duoOffline } from "./duoOffline";
 import { customerOffline } from "./customerOffline";
 
 /**
@@ -839,6 +840,12 @@ export function runFallback(req: ConverseRequest): ConverseResponse {
   // The customer panel: one private call at a time, each seeing only its own thread.
   if (persona.panel && req.action !== "conclude") return { messages: customerOffline(req), live: false, researched: false, notices };
   // The Investor Team: four friends at one table.
+  // The Potential Cofounders: Arin and Nia on the terrace.
+  if (persona.table && persona.cast?.includes("arin")) {
+    if (req.action === "conclude") return { result: duoConclude(req, persona.id), live: false, researched: false, notices };
+    const turn = duoOffline(req);
+    return { messages: turn.messages, table: turn.table, suggestion: turn.suggestion, live: false, researched: false, notices };
+  }
   if (persona.table) {
     if (req.action === "conclude") return { result: tableConclude(req, persona.id), live: false, researched: false, notices };
     const turn = tableOffline(req);

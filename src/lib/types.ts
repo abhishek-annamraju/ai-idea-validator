@@ -262,6 +262,8 @@ export interface InvestigationResult {
   testedAssumptions?: { statement: string; verdict: AssumptionVerdict; note: string }[];
   /** The Investor Team's synthesis of the business case, after a meaningful discussion. */
   businessCase?: BusinessCase;
+  /** The Potential Cofounders' Founder Readiness Snapshot. */
+  founderSnapshot?: FounderSnapshot;
 }
 
 /**
@@ -299,6 +301,56 @@ export interface BusinessCase {
   biggestAssumption?: string;
   biggestRisk?: string;
   nextTest?: string;
+}
+
+/** A founder-level question the Potential Cofounders keep open until it's answered (words, never scores). */
+export interface FounderUnknown {
+  id: string;
+  question: string;
+  /** Why it matters. */
+  why: string;
+  /** What we know so far. */
+  evidence: string;
+  /** What we currently believe. */
+  belief: string;
+  confidence: "low" | "some" | "fair";
+  /** What would change our mind. */
+  changeMind: string;
+  /** The cheapest / fastest way to find out. */
+  nextTest: string;
+  /** Who raised it (cast id) or "you". */
+  by: string;
+  status: "open" | "answered";
+  createdAt: number;
+}
+
+/** The living Founder Thesis, field by field (see lib/cofounders.ts THESIS_FIELDS). */
+export type FounderThesis = Partial<Record<
+  "building" | "forWhom" | "whyItMatters" | "mvp" | "howItWorks" | "tech" | "operating" | "company" | "geography" | "team" | "responsibilities" | "scaling" | "risks" | "assumptions" | "supporting" | "contradicting" | "unknowns",
+  string
+>>;
+
+/** Where you'd stand as founders after a night on the terrace. No score, no verdict. */
+export interface FounderSnapshot {
+  building: string;
+  forWhom: string;
+  smallestVersion: string;
+  howBuild: string;
+  howOperate: string;
+  companySetup: string[];
+  team: string;
+  responsibilities: string;
+  couldBreak: string[];
+  /** Only evidence-backed. */
+  believe: string[];
+  dontKnow: string[];
+  changeMind: string[];
+  /** 3–5 things we need to prove next. */
+  proveNext: string[];
+  /** One concrete, evidence-generating action. */
+  nextExperiment: string;
+  /** The founder thesis in a sentence or two. */
+  thesis: string;
 }
 
 /** What the Investor Team keeps track of at the table (never silently turned into facts). */
@@ -400,8 +452,12 @@ export interface ConversationRecord {
   customers?: CustomerTrio;
   /** For the Investor Team: what's been tracked at the table. */
   notes?: TableNote[];
-  /** For the Investor Team: the pitch, version by version. */
+  /** For the Investor Team: the pitch, version by version (the Cofounders: the founder thesis's one-liner). */
   pitches?: PitchVersion[];
+  /** For the Potential Cofounders: the founder unknowns they're keeping open. */
+  unknowns?: FounderUnknown[];
+  /** For the Potential Cofounders: the living founder thesis. */
+  thesis?: FounderThesis;
 }
 
 /** Who one customer is for this idea (their archetype is fixed; the rest comes from the idea and the evidence). */

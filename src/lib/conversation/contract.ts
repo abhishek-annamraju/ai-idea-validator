@@ -1,4 +1,4 @@
-import { DIMENSIONS, EVIDENCE_STATE_META, PROVENANCE_LABELS, type ChatMessage, type CustomerTrio, type Idea, type InvestigationResult, type PitchChange, type SmePerspective, type TableNote } from "../types";
+import { DIMENSIONS, EVIDENCE_STATE_META, PROVENANCE_LABELS, type ChatMessage, type CustomerTrio, type Idea, type InvestigationResult, type FounderThesis, type FounderUnknown, type PitchChange, type SmePerspective, type TableNote } from "../types";
 import { getPersona } from "../personas";
 import { topFindings } from "../research/director";
 import { caseHighlights } from "./table";
@@ -26,6 +26,9 @@ export interface TableState {
   notes: TableNote[];
   /** The pitch as it currently reads ("" before it's taken shape). */
   pitch: string;
+  /** The Potential Cofounders: open founder unknowns, and the founder thesis so far. */
+  unknowns?: FounderUnknown[];
+  thesis?: FounderThesis;
 }
 
 /** The minimal idea context a persona needs — never the whole store. */
@@ -71,7 +74,7 @@ export interface ConverseResponse {
    */
   suggestion?: ConversationSuggestion;
   /** The Investor Team: new notes this turn, and the pitch if it genuinely moved. */
-  table?: { notes: TableNote[]; pitch?: PitchChange };
+  table?: { notes: TableNote[]; pitch?: PitchChange; unknowns?: FounderUnknown[]; thesis?: FounderThesis };
 }
 
 export interface ConversationSuggestion {

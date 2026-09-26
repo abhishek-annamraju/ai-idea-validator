@@ -24,7 +24,7 @@ import { FIRST_LINE_PAUSE, beatAfter, speakDuration } from "@/lib/hangout";
 import { token } from "@/lib/palette";
 import { uid, now } from "@/lib/id";
 import { callName, getPersona, type PersonaDefinition, type PersonaEnvironment } from "@/lib/personas";
-import type { ChatMessage, Idea, InvestigationResult, PitchVersion, SmePerspective, Source, TableNote } from "@/lib/types";
+import type { ChatMessage, FounderThesis, FounderUnknown, Idea, InvestigationResult, PitchVersion, SmePerspective, Source, TableNote } from "@/lib/types";
 import { setUsageTag } from "@/lib/usageTags";
 
 /**
@@ -83,9 +83,15 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   const [tableNotes, setTableNotes] = useState<TableNote[]>(() => findOpenConversation(idea, persona)?.notes ?? []);
   const [pitches, setPitches] = useState<PitchVersion[]>(() => findOpenConversation(idea, persona)?.pitches ?? []);
   const appendTableState = useIdeaStore((s) => s.appendTableState);
-  const tableRef = useRef({ notes: tableNotes, pitch: pitches[pitches.length - 1]?.text ?? "" });
-  tableRef.current = { notes: tableNotes, pitch: pitches[pitches.length - 1]?.text ?? "" };
-  const tableState = () => (persona.table ? { notes: tableRef.current.notes, pitch: tableRef.current.pitch } : undefined);
+  // The Potential Cofounders also keep founder unknowns and a founder thesis.
+  const [unknowns, setUnknowns] = useState<FounderUnknown[]>(() => findOpenConversation(idea, persona)?.unknowns ?? []);
+  const [thesis, setThesis] = useState<FounderThesis>(() => findOpenConversation(idea, persona)?.thesis ?? {});
+  const tableRef = useRef({ notes: tableNotes, pitch: pitches[pitches.length - 1]?.text ?? "", unknowns, thesis });
+  tableRef.current = { notes: tableNotes, pitch: pitches[pitches.length - 1]?.text ?? "", unknowns, thesis };
+  const tableState = () =>
+    persona.table
+      ? { notes: tableRef.current.notes, pitch: tableRef.current.pitch, unknowns: tableRef.current.unknowns, thesis: tableRef.current.thesis }
+      : undefined;
 
   const started = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -206,11 +212,22 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
       const res = await converse({ action, personaId: persona.id, idea: snapshotNow(), messages: history, table: tableState() }, usageTag(id));
       if (res.notices?.length) setNotices((n) => [...new Set([...n, ...res.notices!])]);
       commit(res.messages ?? [], id);
-      if (res.table && (res.table.notes.length || res.table.pitch)) {
-        const { notes: added, pitch } = res.table;
+      if (res.table && (res.table.notes.length || res.table.pitch || res.table.unknowns?.length || res.table.thesis)) {
+        const { notes: added, pitch, unknowns: changed, thesis: filled } = res.table;
         setTableNotes((prev) => [...prev, ...added]);
         if (pitch?.text) setPitches((prev) => [...prev, { ...pitch, createdAt: now() }]);
-        if (id) appendTableState(idea.id, id, added, pitch);
+        if (changed?.length)
+          setUnknowns((prev) => {
+            const next = [...prev];
+            for (const u of changed) {
+              const at = next.findIndex((x) => x.id === u.id);
+              if (at >= 0) next[at] = u;
+              else next.push(u);
+            }
+            return next;
+          });
+        if (filled) setThesis((prev) => ({ ...prev, ...filled }));
+        if (id) appendTableState(idea.id, id, added, pitch, { unknowns: changed, thesis: filled });
       }
       setSuggestion(res.suggestion ?? null);
     } catch {
@@ -587,7 +604,7 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
   );
 
   // The Investor Team's napkin: beside the table on a laptop, a drawer under it on a phone.
-  const napkin = persona.table ? <TableNotes notes={tableNotes} pitches={pitches} awaiting={awaiting} original={idea.rawInput} /> : null;
+  const napkin = persona.table ? <TableNotes notes={tableNotes} pitches={pitches} awaiting={awaiting} original={idea.rawInput} cast={persona.cast ?? []} unknowns={unknowns} thesis={thesis} /> : null;
 
   // Your buddies are in the room: a stage, not a chat log.
   if (group) {
@@ -644,7 +661,15 @@ export function ConversationExperience({ idea, persona }: { idea: Idea; persona:
           {napkin && (
             <details className="group mt-3 rounded-2xl border border-white/50 bg-paper/90 shadow-card backdrop-blur lg:hidden">
               <summary className="cursor-pointer list-none rounded-2xl px-4 py-3 text-sm font-medium text-navy/75">
-                <span aria-hidden>📝</span> The napkin: your pitch &amp; what&apos;s tracked ({tableNotes.length}){" "}
+                {persona.cast?.includes("arin") ? (
+                  <>
+                    <span aria-hidden>🌃</span> The napkin: founder thesis &amp; unknowns ({unknowns.filter((u) => u.status === "open").length}){" "}
+                  </>
+                ) : (
+                  <>
+                    <span aria-hidden>📝</span> The napkin: your pitch &amp; what&apos;s tracked ({tableNotes.length}){" "}
+                  </>
+                )}
                 <span aria-hidden className="inline-block transition-transform group-open:rotate-180">⌄</span>
               </summary>
               <div className="border-t border-stone/60 p-3">{napkin}</div>

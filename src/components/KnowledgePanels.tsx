@@ -294,6 +294,7 @@ export function PitchCard({ idea }: { idea: Idea }) {
   const earlier = history.slice(0, -1).reverse();
   const bc = [...idea.conversations].reverse().find((c) => c.endedAt && c.result?.businessCase)?.result?.businessCase;
   const hl = bc ? caseHighlights(bc) : null;
+  const founder = [...idea.conversations].reverse().find((c) => c.endedAt && c.result?.founderSnapshot)?.result?.founderSnapshot;
   return (
     <div className="card overflow-hidden">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -325,6 +326,12 @@ export function PitchCard({ idea }: { idea: Idea }) {
                 </div>
               ))}
           </dl>
+        )}
+        {founder?.nextExperiment && (
+          <div className="mt-3 rounded-xl border border-indigo/25 bg-indigo-soft/40 p-3 text-sm">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-deep">🌃 Next founder experiment · Arin &amp; Nia</p>
+            <p className="mt-0.5 text-ink/85">{founder.nextExperiment}</p>
+          </div>
         )}
         {earlier.length > 0 && (
           <details className="group mt-3">
