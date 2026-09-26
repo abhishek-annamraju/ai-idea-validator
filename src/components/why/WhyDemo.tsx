@@ -508,16 +508,12 @@ function StageCard({ s, f }: { s: Stage; f: RightFrame }) {
         </div>
       )}
       {f.time && (
-        <div className="mt-2 flex animate-pop flex-col items-center sm:mt-3">
-          <p className="inline-flex items-center gap-1.5 rounded-full border border-amber/60 bg-[#2b2130]/85 px-2 py-0.5 text-[9px] font-semibold text-paper shadow-[0_0_16px_2px_rgba(229,168,75,0.35)] sm:px-4 sm:py-1.5 sm:text-base">
-            <span aria-hidden>⏱</span>
-            <span className="whitespace-nowrap text-paper/75">
-              Ideal time<span className="hidden sm:inline"> together</span>
-            </span>
-            <span className="whitespace-nowrap font-bold text-amber">{timeLabel(s)}</span>
-          </p>
-          <p className="mt-1 max-w-sm text-[9px] leading-tight text-paper/80 drop-shadow sm:text-sm">{s.focus}</p>
-        </div>
+        <p className="mt-2 inline-flex animate-pop items-center gap-1.5 rounded-full border border-amber/60 bg-[#2b2130]/85 px-2 py-0.5 text-[9px] font-semibold leading-tight text-paper shadow-[0_0_16px_2px_rgba(229,168,75,0.35)] sm:mt-3 sm:px-4 sm:py-1.5 sm:text-base">
+          <span aria-hidden>⏱</span>
+          <span>
+            In <span className="whitespace-nowrap font-bold text-amber">{timeLabel(s)}</span>, {s.promise}
+          </span>
+        </p>
       )}
     </div>
   );

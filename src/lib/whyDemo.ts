@@ -78,8 +78,8 @@ export interface Stage {
   minutes: [number, number];
   /** That time is per person (the customers). */
   each?: boolean;
-  /** What that time goes on. */
-  focus: string;
+  /** What you'll do in that time ("In 45–60 min, …"). */
+  promise: string;
 }
 
 export const RIGHT = {
@@ -105,7 +105,7 @@ export const STAGES: Stage[] = [
     lens: { icon: "💛", label: "Real problem" },
     trail: "Besties",
     minutes: [15, 20],
-    focus: "Reality check, the problem, first assumptions",
+    promise: "we'll reality-check it with you",
   },
   {
     key: "remy",
@@ -120,7 +120,7 @@ export const STAGES: Stage[] = [
     lens: { icon: "🧭", label: "Hidden assumptions" },
     trail: "Remy",
     minutes: [25, 30],
-    focus: "Reframing, hidden assumptions, the bigger picture",
+    promise: "I'll reframe it with you",
   },
   {
     key: "research",
@@ -135,7 +135,7 @@ export const STAGES: Stage[] = [
     lens: { icon: "🔬", label: "Market insights" },
     trail: "Research",
     minutes: [45, 60],
-    focus: "Users, market, competition, technology, evidence",
+    promise: "we'll research it with you",
   },
   {
     key: "sme",
@@ -150,7 +150,7 @@ export const STAGES: Stage[] = [
     lens: { icon: "🩺", label: "Clinical expertise" },
     trail: "Expert",
     minutes: [30, 45],
-    focus: "Industry reality, workflows, constraints",
+    promise: "I'll ground it in the real world",
   },
   {
     key: "customers",
@@ -166,7 +166,7 @@ export const STAGES: Stage[] = [
     trail: "Customers",
     minutes: [15, 20],
     each: true,
-    focus: "Alternatives, early adoption, who buys",
+    promise: "we'll tell you if we'd buy it",
   },
   {
     key: "investors",
@@ -181,7 +181,7 @@ export const STAGES: Stage[] = [
     lens: { icon: "📈", label: "Business viability" },
     trail: "Investors",
     minutes: [45, 60],
-    focus: "Business case, GTM, economics, legal, scale",
+    promise: "we'll stress-test the business with you",
   },
   {
     key: "cofounders",
@@ -196,7 +196,7 @@ export const STAGES: Stage[] = [
     lens: { icon: "🚀", label: "Next experiments" },
     trail: "Cofounders",
     minutes: [45, 60],
-    focus: "MVP, operations, company setup, team, scaling",
+    promise: "we'll plan the build with you",
   },
 ];
 

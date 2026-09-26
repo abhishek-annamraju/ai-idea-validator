@@ -135,7 +135,8 @@ describe("the script", () => {
       expect(s.tags).toHaveLength(3);
       expect(["We", "I"]).toContain(s.voice);
       expect(s.minutes[0]).toBeLessThan(s.minutes[1]);
-      expect(s.focus.length).toBeLessThanOrEqual(60);
+      expect(s.promise).toMatch(s.voice === "I" ? /^I'll / : /^we'll /);
+      expect(s.promise.length).toBeLessThanOrEqual(40);
     }
     expect(timeLabel(STAGES[4])).toBe("15–20 min each");
     expect(timeLabel(STAGES[2])).toBe("45–60 min");
