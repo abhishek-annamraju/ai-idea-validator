@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { BASE_RATE, LEFT_T, RIGHT_T, STAGES } from "./whyDemo";
-import { DURATION2, JOURNEYS, RUN_SECONDS2, T2, TOOLS, frame2, widths } from "./whyDemo2";
+import { DURATION2, JOURNEYS, PAUSE, RUN_SECONDS2, T2, TOOLS, frame2, widths } from "./whyDemo2";
 
 const real = (script: number) => script / BASE_RATE;
 
@@ -11,6 +11,11 @@ describe("Why this investigator? 2: three journeys", () => {
     const inv = T2.inv.end - T2.inv.start;
     expect(inv).toBeGreaterThan(2 * (T2.chat.end - T2.chat.start));
     expect(RUN_SECONDS2).toBeLessThanOrEqual(130);
+  });
+
+  it("a pause between journeys, so each ending can be read", () => {
+    expect(T2.tools.start - T2.chat.end).toBeGreaterThanOrEqual(2);
+    expect(T2.inv.start - T2.tools.end).toBeGreaterThanOrEqual(2);
   });
 
   it("they play one after the other", () => {
@@ -26,8 +31,7 @@ describe("Why this investigator? 2: three journeys", () => {
     const end = frame2(T2.chat.end - 0.05).chat;
     expect(end.end).toBe(true);
     expect(end.stickies).toBe(frame2(T2.chat.end).chat.stickies);
-    expect(frame2(T2.chat.end - 0.05).chat.dim).toBe(false);
-    expect(frame2(T2.chat.end).chat.dim).toBe(true);
+    expect(frame2(T2.chat.end + 0.1).phase).toBe("chat"); // its verdict holds through the pause
     expect(LEFT_T.end).toBeGreaterThan(T2.chatPlay); // it really is sped up
   });
 
@@ -42,6 +46,9 @@ describe("Why this investigator? 2: three journeys", () => {
       score = f.score;
     }
     expect(papers).toBe(TOOLS.papers.length);
+    expect(papers).toBeGreaterThanOrEqual(10); // too many reports
+    expect(frame2(T2.tools.end - 0.05).tools.stickies).toBe(TOOLS.stickies.length);
+    expect(frame2(T2.tools.end - 0.05).tools.scribbles).toBeGreaterThan(0);
     expect(score).toBe(62);
     expect(frame2(T2.tools.end - 0.05).tools.end).toBe(true);
   });
@@ -71,8 +78,13 @@ describe("Why this investigator? 2: three journeys", () => {
       "A perfectly slow-cooked biryani everyone wants.",
     ]);
     for (const j of JOURNEYS) expect(j.checks).toHaveLength(8);
-    expect(frame2(T2.final).checks).toBe(0);
-    expect(frame2(DURATION2).checks).toBe(8);
+    // Each list is up from the moment its journey ends: time to read it.
+    expect(frame2(T2.chat.end - 0.1).chatDone).toBe(false);
+    expect(frame2(T2.chat.end).chatDone).toBe(true);
+    expect(frame2(T2.tools.end).toolsDone).toBe(true);
+    expect(frame2(T2.inv.end).invEnd).toBe(true);
+    expect(T2.final - T2.inv.end).toBeGreaterThanOrEqual(PAUSE);
     expect(frame2(DURATION2).cta).toBe(true);
+    expect(DURATION2 - T2.final).toBeGreaterThanOrEqual(6);
   });
 });

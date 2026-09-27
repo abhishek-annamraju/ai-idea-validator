@@ -174,14 +174,14 @@ function UpNext({ j }: { j: Journey }) {
 /** A journey that has played: shrunk to how it ended. */
 function Shrunk({ j, scene, tone, narrow }: { j: Journey; scene: string; tone: "coral" | "amber"; narrow?: boolean }) {
   return (
-    <section aria-label={j.title} className="relative grid h-full animate-fadein place-items-center overflow-hidden p-2 text-center">
+    <section aria-label={j.title} className="relative grid h-full animate-fadein place-items-center overflow-hidden p-2 text-center [&>div]:max-h-full">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={scene} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover [filter:grayscale(0.7)_brightness(0.35)_blur(1px)]" />
       <div className="relative">
         <p className={`font-display text-[10px] font-semibold text-paper/80 sm:text-base ${narrow ? "hidden sm:block" : ""}`}>
           <span aria-hidden>{j.icon}</span> {j.title}
         </p>
-        <p className="mt-2 text-3xl sm:text-6xl" aria-hidden>
+        <p className="mt-1 text-3xl sm:text-5xl" aria-hidden>
           {j.end.emoji}
         </p>
         <p
@@ -191,12 +191,44 @@ function Shrunk({ j, scene, tone, narrow }: { j: Journey; scene: string; tone: "
         >
           {j.end.line}
         </p>
+        {/* What it was like: there to read from the moment it ends */}
+        <Checks j={j} className="mx-auto mt-2 hidden max-w-[20rem] text-left sm:block" />
       </div>
     </section>
   );
 }
 
+/** A journey's eight, compact: ✕ for the first two, ✓ for the investigation. */
+function Checks({ j, className = "" }: { j: Journey; className?: string }) {
+  const good = j.key === "investigator";
+  return (
+    <ul className={`animate-fadein divide-y divide-white/10 rounded-xl bg-[#10161f]/75 px-2 py-1 backdrop-blur ${className}`}>
+      {j.checks.map((c) => (
+        <li key={c.text} className="flex items-center gap-1.5 py-0.5 text-[10px] leading-tight text-paper/90 lg:text-xs">
+          <span aria-hidden className="w-3.5 shrink-0 text-center">
+            {c.icon}
+          </span>
+          <span className="min-w-0 flex-1">{c.text}</span>
+          <span aria-label={good ? "yes" : "no"} className={`grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full text-[8px] font-bold text-white ${good ? "bg-moss" : "bg-coral"}`}>
+            {good ? "✓" : "✕"}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // ——— The validation tool —————————————————————————————————————————————————
+
+/** Where its yellow notes land: over the reports, around you. */
+const TOOL_STICKY_SPOTS = [
+  { l: "4%", t: "62%", r: -6 },
+  { l: "72%", t: "22%", r: 5 },
+  { l: "40%", t: "52%", r: -3 },
+  { l: "2%", t: "78%", r: 4 },
+  { l: "66%", t: "30%", r: -5 },
+  { l: "26%", t: "70%", r: 6 },
+];
 
 function ToolsSide({ f }: { f: ToolsFrame }) {
   const done = f.papers >= TOOLS.papers.length;
@@ -235,6 +267,28 @@ function ToolsSide({ f }: { f: ToolsFrame }) {
           <Paper kind={p.kind} />
         </div>
       ))}
+
+      {/* What you go through with it */}
+      {TOOLS.stickies.slice(0, f.stickies).map((s, i) => {
+        const at = TOOL_STICKY_SPOTS[i % TOOL_STICKY_SPOTS.length];
+        return (
+          <span
+            key={s}
+            className="absolute z-30 w-[30%] animate-slap bg-[#F7DD84] px-1.5 py-1 text-center font-display text-[8px] font-bold uppercase italic leading-tight text-ink shadow-lift sm:w-[20%] sm:px-3 sm:py-2 sm:text-sm"
+            style={{ left: at.l, top: at.t, ["--r" as string]: `${at.r}deg`, transform: `rotate(${at.r}deg)` }}
+          >
+            {s}
+          </span>
+        );
+      })}
+      {/* …and the question marks, around you */}
+      <div aria-hidden className="pointer-events-none absolute bottom-[30%] left-1/2 z-[16] h-[16%] w-[34%] -translate-x-1/2">
+        {Array.from({ length: f.scribbles }).map((_, i) => (
+          <span key={i} className="absolute animate-pop font-display text-lg font-bold text-paper/70 sm:text-3xl" style={{ left: `${(i * 29) % 90}%`, top: `${(i * 37) % 70}%`, transform: `rotate(${((i * 23) % 40) - 20}deg)` }}>
+            ?
+          </span>
+        ))}
+      </div>
 
       {/* Stacks of paper, growing */}
       <div aria-hidden className="absolute bottom-[3%] left-[3%] z-10 flex items-end gap-1">
@@ -360,8 +414,11 @@ function InvestigatorExtras({ f }: { f: Frame2 }) {
         </div>
       )}
       {f.invEnd && (
-        <div className="absolute inset-x-[8%] bottom-[16%] z-40 animate-pop rounded-2xl border-2 border-white/40 bg-moss px-2 py-1.5 text-center font-display text-xs font-semibold leading-tight text-paper shadow-[0_0_34px_10px_rgba(100,140,114,0.5)] sm:inset-x-[16%] sm:rounded-3xl sm:py-3 sm:text-2xl">
-          {INV.end.emoji} {INV.end.line}
+        <div className="absolute inset-x-[5%] top-[24%] z-40 flex flex-col items-center gap-2 sm:inset-x-[14%] sm:gap-3">
+          <p className="w-full animate-pop rounded-2xl border-2 border-white/40 bg-moss px-2 py-1.5 text-center font-display text-xs font-semibold leading-tight text-paper shadow-[0_0_34px_10px_rgba(100,140,114,0.5)] sm:rounded-3xl sm:py-3 sm:text-2xl">
+            {INV.end.emoji} {INV.end.line}
+          </p>
+          <Checks j={INV} className="w-full max-w-md" />
         </div>
       )}
     </>
@@ -405,7 +462,7 @@ function Final({ f, onReplay }: { f: Frame2; onReplay: () => void }) {
                 </p>
                 <ul className="mt-1.5 divide-y divide-white/10 sm:mt-2">
                   {j.checks.map((c, i) => (
-                    <li key={c.text} className={`flex items-center gap-2 py-0.5 text-[10px] transition-all duration-300 sm:py-1 sm:text-sm ${i < f.checks ? "opacity-100" : "opacity-0"}`}>
+                    <li key={c.text} className="flex items-center gap-2 py-0.5 text-[10px] sm:py-1 sm:text-sm">
                       <span aria-hidden className="w-4 shrink-0 text-center text-[10px] sm:text-sm">
                         {c.icon}
                       </span>

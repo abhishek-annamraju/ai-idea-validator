@@ -87,13 +87,20 @@ export const TOOLS = {
   steps: ["Scanning the market", "Mapping competitors", "Scoring viability"],
   /** The reports, in the order they land (x/y in % of the scene, rotation in degrees). */
   papers: [
-    { key: "market", title: "Market Analysis", kind: "bars", x: 4, y: 20, r: -5 },
-    { key: "competitors", title: "Competitor Research", kind: "logos", x: 38, y: 17, r: 3 },
-    { key: "trends", title: "Industry Trends", kind: "line", x: 68, y: 19, r: 4 },
-    { key: "customers", title: "Customer Insights", kind: "faces", x: 8, y: 47, r: 3 },
-    { key: "report", title: "Long Reports", kind: "text", x: 58, y: 40, r: -3 },
-    { key: "swot", title: "SWOT Analysis", kind: "grid", x: 70, y: 52, r: 5 },
+    { key: "market", title: "Market Analysis", kind: "bars", x: 3, y: 12, r: -5 },
+    { key: "competitors", title: "Competitor Research", kind: "logos", x: 37, y: 9, r: 3 },
+    { key: "trends", title: "Industry Trends", kind: "line", x: 69, y: 11, r: 4 },
+    { key: "customers", title: "Customer Insights", kind: "faces", x: 6, y: 36, r: 3 },
+    { key: "report", title: "Long Reports", kind: "text", x: 60, y: 31, r: -3 },
+    { key: "swot", title: "SWOT Analysis", kind: "grid", x: 70, y: 47, r: 5 },
+    // …and they keep coming, piling on top of each other in the middle
+    { key: "sizing", title: "TAM · SAM · SOM", kind: "bars", x: 33, y: 29, r: -7 },
+    { key: "pricing", title: "Pricing Benchmarks", kind: "text", x: 22, y: 21, r: 6 },
+    { key: "personas", title: "Persona Deck", kind: "faces", x: 44, y: 40, r: -4 },
+    { key: "risks", title: "Risk Matrix", kind: "grid", x: 14, y: 50, r: 7 },
   ],
+  /** What you go through with it (the yellow notes). */
+  stickies: ["WHICH REPORT DO I TRUST?", "200 PAGES TO READ…", "IT'S GENERIC, NOT MY IDEA", "A SCORE… BUT WHY 62?", "SO WHAT DO I DO NEXT?", "STILL NO REAL CUSTOMERS"],
   score: 62,
   scoreLabel: "Viability Score",
 } as const;
@@ -113,27 +120,31 @@ export const TEAM_LINE = "We'll investigate this idea with you and find what rea
 /** Fifteen real seconds at most, each, for the first two. */
 export const SHORT_REAL = 15;
 const SHORT = SHORT_REAL * BASE_RATE;
+/** A breath between journeys: the ending stays up so you can read it. */
+export const PAUSE = 2.4;
 
 export const T2 = (() => {
   const chat = { start: 0, end: SHORT };
   // The regular chat plays its whole story, sped up to fit, and its verdict sits for the last second.
   const chatPlay = SHORT - 1;
-  const tools = { start: chat.end, end: chat.end + SHORT };
+  const tools = { start: chat.end + PAUSE, end: chat.end + PAUSE + SHORT };
   const t = tools.start;
   const toolsT = {
     prompt: t + 0.2,
-    running: t + 1.2,
-    papers: TOOLS.papers.map((_, i) => t + 2 + i * 0.8),
-    score: t + 2 + TOOLS.papers.length * 0.8 + 0.2,
-    face: t + 3.5,
-    end: tools.end - 1.6,
+    running: t + 1,
+    // Faster and faster: the reports keep coming.
+    papers: TOOLS.papers.map((_, i) => t + 1.6 + i * 0.55 - Math.min(i, 6) * 0.02 * i),
+    stickies: TOOLS.stickies.map((_, i) => t + 4.2 + i * 0.75),
+    score: t + 7.2,
+    face: t + 3.2,
+    end: tools.end - 1.4,
   };
   // The investigation: the first story's right side, from its start to its end, in the big window.
-  const inv = { start: tools.end, end: tools.end + (RIGHT_T.final - RIGHT_T.start) };
-  const final = inv.end + 1.4;
-  const checkEvery = 0.3;
-  const cta = final + 0.6 + 8 * checkEvery + 0.6;
-  return { chat, chatPlay, tools, toolsT, inv, final, checkEvery, cta, duration: cta + 3 };
+  const inv = { start: tools.end + PAUSE, end: tools.end + PAUSE + (RIGHT_T.final - RIGHT_T.start) };
+  // The biryani, and its list, get their moment before everything's side by side.
+  const final = inv.end + PAUSE + 1.6;
+  const cta = final + 1.2;
+  return { chat, chatPlay, tools, toolsT, inv, final, cta, duration: cta + 6 };
 })();
 export const DURATION2 = T2.duration;
 export const RUN_SECONDS2 = Math.round(DURATION2 / BASE_RATE);
@@ -148,6 +159,9 @@ export interface ToolsFrame {
   /** Which step of "Running your validation…" it's on (0–2). */
   step: number;
   papers: number;
+  stickies: number;
+  /** The "?" around you, as it all piles up. */
+  scribbles: number;
   /** The viability gauge, 0 → 62. */
   score: number;
   face: "think" | "unconvinced";
@@ -165,22 +179,23 @@ export interface Frame2 {
   /** The research team is at the desk (their topics show). */
   team: boolean;
   invEnd: boolean;
-  /** How many checklist rows are showing (per journey) on the final screen. */
-  checks: number;
+  /** Each journey's list shows under its ending, as soon as it has ended. */
+  chatDone: boolean;
+  toolsDone: boolean;
   cta: boolean;
 }
 
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 
 export function frame2(t: number): Frame2 {
-  const phase: Phase = t < T2.chat.end ? "chat" : t < T2.tools.end ? "tools" : t < T2.final ? "investigator" : "final";
+  // Each window keeps the floor through its pause, so its ending can be read.
+  const phase: Phase = t < T2.tools.start ? "chat" : t < T2.inv.start ? "tools" : t < T2.final ? "investigator" : "final";
 
   // The regular chat: its whole story, compressed to fit its window.
   const chatScript = clamp(t / T2.chatPlay, 0, 1) * LEFT_T.end;
-  const chat = { ...leftAt(t >= T2.chatPlay ? LEFT_T.end : chatScript), dim: t >= T2.chat.end };
+  const chat = { ...leftAt(t >= T2.chatPlay ? LEFT_T.end : chatScript), dim: false };
 
   const T = T2.toolsT;
-  const papers = TOOLS.papers.length;
   const scoreAt = clamp((t - T.score) / 1.6, 0, 1);
   const tools: ToolsFrame = {
     waiting: t < T2.tools.start,
@@ -188,17 +203,18 @@ export function frame2(t: number): Frame2 {
     running: t >= T.running,
     step: clamp(Math.floor((t - T.running) / 1.8), 0, TOOLS.steps.length - 1),
     papers: T.papers.filter((x) => x <= t).length,
+    stickies: T.stickies.filter((x) => x <= t).length,
+    scribbles: clamp(Math.floor((t - T.face) / 0.9), 0, 7),
     score: Math.round(scoreAt * TOOLS.score),
-    face: t < T.face + papers * 0.5 ? "think" : "unconvinced",
+    face: t < T.stickies[1] ? "think" : "unconvinced",
     end: t >= T.end,
-    dim: t >= T2.tools.end,
+    dim: false,
   };
 
   // The investigation: the first story's right side, played from its start.
   const invScript = RIGHT_T.start + Math.max(0, t - T2.inv.start);
   const investigator = { ...rightAt(Math.min(invScript, RIGHT_T.final + 0.5)), waiting: t < T2.inv.start };
   const research = STAGES.findIndex((s) => s.key === "research");
-  const checksFrom = T2.final + 0.6;
   return {
     phase,
     chat,
@@ -207,7 +223,8 @@ export function frame2(t: number): Frame2 {
     invOpen: t >= T2.inv.start,
     team: investigator.stage === research && investigator.local >= 1.2,
     invEnd: t >= T2.inv.end,
-    checks: t < checksFrom ? 0 : clamp(1 + Math.floor((t - checksFrom) / T2.checkEvery), 0, 8),
+    chatDone: t >= T2.chat.end,
+    toolsDone: t >= T2.tools.end,
     cta: t >= T2.cta,
   };
 }
