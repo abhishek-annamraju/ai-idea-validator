@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { buddySprite } from "./buddies";
-import { BASE_RATE, RUN_SECONDS, DEFAULT_SPEED, DURATION, IDEA_WORDS, FINAL, ILLUSTRATIVE, LEFT, LEFT_T, QUESTION_TIMES, RIGHT_T, STAGES, STAGE_STARTS, THINGS_LINES, FULL_STAGES, QUICK_STAGE, TOTAL, TOTAL_LABEL, leftAt, rightAt, stageLength, timeLabel } from "./whyDemo";
+import { COMPARE_T, DIFFERENCES, compareAt, BASE_RATE, RUN_SECONDS, DEFAULT_SPEED, DURATION, IDEA_WORDS, FINAL, ILLUSTRATIVE, LEFT, LEFT_T, QUESTION_TIMES, RIGHT_T, STAGES, STAGE_STARTS, THINGS_LINES, FULL_STAGES, QUICK_STAGE, TOTAL, TOTAL_LABEL, leftAt, rightAt, stageLength, timeLabel } from "./whyDemo";
 
 const sample = (from: number, to: number, step = 0.25) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
 
@@ -176,12 +176,32 @@ describe("the script", () => {
     });
   });
 
-  it("the three cards at the bottom and the subtitle are saved for the end", () => {
-    expect(rightAt(STAGE_STARTS[3]).band).toBe(false);
-    expect(rightAt(RIGHT_T.final - 0.1).band).toBe(false);
-    expect(rightAt(RIGHT_T.final).band).toBe(true);
-    expect(rightAt(RIGHT_T.final - 0.1).subtitle).toBe(false);
-    expect(rightAt(RIGHT_T.final).subtitle).toBe(true);
+  it("no summary at the end of the right side: straight to the comparison, one difference at a time", () => {
+    for (const t of [RIGHT_T.final - 0.1, RIGHT_T.final, RIGHT_T.final + 0.3]) {
+      expect(rightAt(t).band).toBe(false);
+    }
+    expect(compareAt(RIGHT_T.final).show).toBe(false);
+    expect(COMPARE_T.start - RIGHT_T.final).toBeLessThanOrEqual(1);
+    expect(compareAt(COMPARE_T.start).show).toBe(true);
+    let prev = 0;
+    for (let t = COMPARE_T.start; t <= DURATION; t += 0.1) {
+      const c = compareAt(t);
+      expect(c.rows).toBeGreaterThanOrEqual(prev);
+      expect(c.rows - prev).toBeLessThanOrEqual(1);
+      prev = c.rows;
+      if (c.line) expect(c.rows).toBe(DIFFERENCES.length);
+    }
+    expect(prev).toBe(DIFFERENCES.length);
+    expect(compareAt(DURATION).cta).toBe(true);
+    expect(COMPARE_T.each).toBeGreaterThanOrEqual(2);
+  });
+
+  it("the comparison: eight differences, each labelled, short on both sides", () => {
+    expect(DIFFERENCES.map((d) => d.label)).toEqual(["Context", "Questions", "Synthesis", "Structure", "Perspectives", "Focus", "Challenge", "Behavior"]);
+    for (const d of DIFFERENCES) {
+      expect(d.general.split(/\s+/).length).toBeLessThanOrEqual(5);
+      expect(d.investigator.split(/\s+/).length).toBeLessThanOrEqual(6);
+    }
   });
 
   it("your idea types itself out on both sides before anyone answers", () => {
@@ -207,8 +227,8 @@ describe("the script", () => {
     expect(DEFAULT_SPEED).toBe(1);
     expect(BASE_RATE).toBe(0.75);
     expect(RUN_SECONDS).toBe(Math.round(DURATION / 0.75));
-    expect(DURATION).toBeGreaterThanOrEqual(55);
-    expect(DURATION).toBeLessThanOrEqual(90);
+    expect(DURATION).toBeGreaterThanOrEqual(70);
+    expect(DURATION).toBeLessThanOrEqual(100);
     expect(ILLUSTRATIVE).toMatch(/Illustrative/);
     const all = JSON.stringify({ STAGES, FINAL });
     expect(all).not.toMatch(/\bvalidated\b/i);

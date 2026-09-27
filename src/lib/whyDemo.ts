@@ -216,15 +216,33 @@ export const FINAL = {
     right: ["Multiple perspectives", "4–6 focused hours, well spent", "Evidence", "Refined questions", "Contradictions", "An evolving thesis", "Clear unknowns", "A concrete next experiment"],
   },
   line: ["Regular AI gives you more answers.", "Entrepreneurial Investigator helps you figure out which questions actually matter."],
-  /** The structured result, as "Everything in 5 mins" shows it. */
-  structured: {
-    idea: "Guided bedtime support for parents of toddlers",
-    forWhom: "Working parents of 2–4 year olds",
-    problem: "Bedtime battles that take over an hour, most nights",
-    solution: "Chat guidance reviewed by a child psychologist",
-    learned: ["The pain is the nightly hour, not missing information", "Start with one segment: toddlers' bedtime", "Know when it's support and when it needs a professional"],
-  },
   alt: "From information overload → to investigation.",
+};
+
+// ——— The comparison (where the video ends) —————————————————————————————————
+
+export interface Difference {
+  key: "context" | "questions" | "synthesis" | "structure" | "perspectives" | "focus" | "challenge" | "behavior";
+  label: string;
+  general: string;
+  investigator: string;
+}
+
+/** In priority order: the first is the most fundamental. */
+export const DIFFERENCES: Difference[] = [
+  { key: "context", label: "Context", general: "Isolated conversations", investigator: "Accumulated context" },
+  { key: "questions", label: "Questions", general: "Answers your questions", investigator: "Finds the questions you should ask" },
+  { key: "synthesis", label: "Synthesis", general: "You connect the dots", investigator: "AI connects the perspectives" },
+  { key: "structure", label: "Structure", general: "A pile of conversations", investigator: "Structured understanding" },
+  { key: "perspectives", label: "Perspectives", general: "Random perspectives", investigator: "Structured perspectives" },
+  { key: "focus", label: "Focus", general: "You drive the AI", investigator: "You focus on the idea" },
+  { key: "challenge", label: "Challenge", general: "Confirmation", investigator: "Useful challenge" },
+  { key: "behavior", label: "Behavior", general: "AI tries to please", investigator: "AI follows its role" },
+];
+
+export const COMPARE_HEAD = {
+  general: { title: "Regular AI chat", line: "You ask, prompt and piece it together, one conversation at a time." },
+  investigator: { title: "Entrepreneurial Investigator", line: "Multiple perspectives, connected into one investigation that builds understanding." },
 };
 
 /** "45–60 min", or "15–20 min each". */
@@ -311,8 +329,17 @@ export const RIGHT_T = { start: START, user: START + 0.5, opener: START + 1 + ID
 /** When each stage starts. */
 export const STAGE_STARTS: number[] = STAGES.reduce<number[]>((out, s, i) => [...out, i ? out[i - 1] + stageLength(STAGES[i - 1]) : RIGHT_T.stages], []);
 RIGHT_T.final = STAGE_STARTS[STAGES.length - 1] + stageLength(STAGES[STAGES.length - 1]);
-RIGHT_T.done = RIGHT_T.final + 6;
-export const DURATION = RIGHT_T.done + 2;
+/** No summary at the end of the right side: straight to the comparison. */
+RIGHT_T.done = RIGHT_T.final + 0.6;
+/** The comparison: the eight differences, one at a time, then the point. */
+export const COMPARE_T = (() => {
+  const start = RIGHT_T.done;
+  const each = 2.2;
+  const rows = DIFFERENCES.map((_, i) => start + 0.9 + i * each);
+  const line = rows[rows.length - 1] + each;
+  return { start, each, rows, line, cta: line + 1.2 };
+})();
+export const DURATION = COMPARE_T.cta + 3;
 
 /** The pace the page opens at. */
 export const DEFAULT_SPEED = 1;
@@ -320,6 +347,19 @@ export const DEFAULT_SPEED = 1;
 export const BASE_RATE = 0.75;
 /** How long it runs at 1×, in real seconds. */
 export const RUN_SECONDS = Math.round(DURATION / BASE_RATE);
+
+export interface CompareFrame {
+  show: boolean;
+  /** How many of the eight rows are showing. */
+  rows: number;
+  line: boolean;
+  cta: boolean;
+}
+
+export function compareAt(t: number): CompareFrame {
+  const C = COMPARE_T;
+  return { show: t >= C.start, rows: C.rows.filter((x) => x <= t).length, line: t >= C.line, cta: t >= C.cta };
+}
 
 export interface LeftFrame {
   user: boolean;
@@ -435,8 +475,8 @@ export function rightAt(t: number): RightFrame {
     done,
     lenses: stage < 0 ? 0 : Math.min(STAGES.length, stage + 1),
     evolution: landed ? stage : done - 1,
-    band: t >= RIGHT_T.final,
-    subtitle: t >= RIGHT_T.final,
+    band: false,
+    subtitle: false,
     final: t >= RIGHT_T.final,
     finished: t >= RIGHT_T.done,
   };
