@@ -101,6 +101,8 @@ Style (this is read by a person, so make it a pleasure to read):
 
 Rules: ALWAYS address the user directly as "you" — never "they" or "the user". Never invent facts about the outside world. If something is unclear, leave it as an empty string rather than guessing. Be concise, honest, and a little warm.`;
 
+const GROWTH = `This is a growth idea: the raw text says what exists today (their product, service, business or system), then what they want to bring in new. The idea is the NEW part, read in the light of what exists: headline, solution and potentialValue are about the change; context says what exists today; problem is what the change addresses; assumptions and unknowns are about the change landing on what exists (fit, adoption by existing users, cannibalisation, constraints).`;
+
 async function structureLive(
   raw: string,
   mode: Mode,
@@ -108,7 +110,7 @@ async function structureLive(
   docs = "",
 ): Promise<{ structure: IdeaStructure; assumptions: string[]; unknowns: string[] } | null> {
   const r = await completeJSON({
-    system: `${SYSTEM}\n\nMode: ${mode}.`,
+    system: `${SYSTEM}\n\nMode: ${mode}.${mode === "growth" ? `\n${GROWTH}` : ""}`,
     messages: [{ role: "user", content: `Raw idea:\n${raw}${docs ? `\n\nDocuments they attached (digests; each was read in full). Read the idea through them: they may say far more than the description:\n${docs}` : ""}` }],
     schema: StructureSchema,
     maxTokens: 3000,

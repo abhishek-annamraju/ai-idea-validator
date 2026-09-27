@@ -18,6 +18,7 @@ import type { Mode } from "@/lib/types";
 import { AttachButton, DocChips, readingNote } from "@/components/Attach";
 import { useDocAttach } from "@/lib/useDocAttach";
 import { docsContext } from "@/lib/docs";
+import { composeGrowth } from "@/lib/growth";
 
 const MODES: {
   mode: Mode;
@@ -70,6 +71,8 @@ type Phase = "write" | "structuring" | "review";
 interface Draft {
   mode: Mode | null;
   text: string;
+  /** Growth ideas: what exists today (the text is then what's new). */
+  base?: string;
   result: StructureResponse | null;
   savedAt: number;
 }
@@ -96,6 +99,12 @@ function saveDraft(d: Draft | null) {
   }
 }
 
+const GROWTH_SPARKS = [
+  { label: "✨ A new feature or offering…", text: "I want to add " },
+  { label: "🌍 A new market or customer…", text: "I want to take it to " },
+  { label: "⚙️ A better way to run it…", text: "I want to change how we " },
+];
+
 /** Half-formed starters you can edit into your own idea. */
 const SPARKS = [
   { label: "😤 Something that annoys me…", text: "Something that keeps annoying me is " },
@@ -120,7 +129,13 @@ function NewIdeaInner() {
   const [mode, setMode] = useState<Mode | null>(null);
   const [phase, setPhase] = useState<Phase>("write");
   const [text, setText] = useState("");
+  const [base, setBase] = useState("");
   const [interim, setInterim] = useState("");
+  const growth = mode === "growth";
+  // Growth ideas have two boxes: your voice goes into the one you were last in (what exists, to begin with).
+  const [aim, setAim] = useState<"base" | "text">("base");
+  const aimRef = useRef<"base" | "text">("base");
+  aimRef.current = growth ? aim : "text";
   const [result, setResult] = useState<StructureResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const taRef = useRef<HTMLTextAreaElement | null>(null);
@@ -133,6 +148,7 @@ function NewIdeaInner() {
     if (d && (d.text || d.mode)) {
       setMode(d.mode);
       setText(d.text);
+      setBase(d.base ?? "");
       if (d.result) {
         setResult(d.result);
         setPhase("review");
@@ -143,14 +159,15 @@ function NewIdeaInner() {
   }, []);
   useEffect(() => {
     if (!draftLoaded) return;
-    saveDraft(mode || text ? { mode, text, result: phase === "review" ? result : null, savedAt: Date.now() } : null);
-  }, [draftLoaded, mode, text, result, phase]);
+    saveDraft(mode || text || base ? { mode, text, base, result: phase === "review" ? result : null, savedAt: Date.now() } : null);
+  }, [draftLoaded, mode, text, base, result, phase]);
 
   function startFresh() {
     saveDraft(null);
     setRestored(false);
     setMode(null);
     setText("");
+    setBase("");
     setResult(null);
     setPhase("write");
   }
@@ -159,7 +176,7 @@ function NewIdeaInner() {
   // draft, and only "Start" sends them on to Claude.
   const speech = useVoiceInput((t, isFinal) => {
     if (isFinal) {
-      setText((prev) => (prev ? `${prev} ${t}`.replace(/\s+/g, " ") : t));
+      (aimRef.current === "base" ? setBase : setText)((prev) => (prev ? `${prev} ${t}`.replace(/\s+/g, " ") : t));
       setInterim("");
     } else {
       setInterim(t);
@@ -175,12 +192,17 @@ function NewIdeaInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, speech.checked]);
 
-  const composed = (text + (interim ? ` ${interim}` : "")).trim();
+  const baseNow = growth ? (base + (interim && aimRef.current === "base" ? ` ${interim}` : "")).trim() : "";
+  const newNow = (text + (interim && aimRef.current === "text" ? ` ${interim}` : "")).trim();
+  const composed = growth ? composeGrowth(baseNow, newNow) : newNow;
   const pii = useMemo(() => summarizePii(detectPii(composed)), [composed]);
   // Documents: read in full as soon as they're picked; Start waits until every one has been.
   const docs = useDocAttach({ via: "idea", ideaText: composed });
   const readDocs = docs.all.filter((d) => d.status === "ready");
-  const ready = (composed.length >= 20 || (readDocs.length > 0 && composed.length >= 3)) && !speech.busy && !docs.reading;
+  const enough = growth
+    ? (baseNow.length >= 10 || readDocs.length > 0) && newNow.length >= 10
+    : composed.length >= 20 || (readDocs.length > 0 && composed.length >= 3);
+  const ready = enough && !speech.busy && !docs.reading;
 
   async function start() {
     if (!mode || !ready) return;
@@ -263,12 +285,14 @@ function NewIdeaInner() {
                 <div className="pt-1">
                   <Eyebrow>{mode} idea</Eyebrow>
                   <h1 className="font-display text-2xl font-semibold text-ink">
-                    {phase === "review" ? "Here's what I'm hearing." : "Tell me about your idea."}
+                    {phase === "review" ? "Here's what I'm hearing." : growth ? "What exists, and what's new?" : "Tell me about your idea."}
                   </h1>
                   <p className="text-sm text-navy/70">
                     {phase === "review"
                       ? "Have a look at how I've read it. If it feels right, step into your Observatory."
-                      : "Speak or type, naturally. Don't organise it — when you're ready, hit Start and I'll make sense of it."}
+                      : growth
+                        ? "First, what you already have. Then, what you want to bring in. Speak or type, naturally; I'll make sense of it."
+                        : "Speak or type, naturally. Don't organise it — when you're ready, hit Start and I'll make sense of it."}
                   </p>
                 </div>
               </div>
@@ -278,7 +302,7 @@ function NewIdeaInner() {
                   <span aria-hidden className="absolute left-2 top-1 font-display text-4xl leading-none text-indigo/30">
                     &ldquo;
                   </span>
-                  <blockquote className="scroll-slim max-h-32 overflow-y-auto pl-3 text-[15px] italic leading-relaxed text-ink/75">
+                  <blockquote className="scroll-slim max-h-32 overflow-y-auto whitespace-pre-line pl-3 text-[15px] italic leading-relaxed text-ink/75">
                     {composed}
                   </blockquote>
                   <figcaption className="mt-2 flex items-center justify-between pl-3 text-xs text-navy/50">
@@ -290,16 +314,39 @@ function NewIdeaInner() {
                 </figure>
               ) : (
               <div className="card p-4">
+                {growth && (
+                  <>
+                    <GrowthStep n={1} htmlFor="growth-base" title="What exists today?" hint="The product, service, business or system you already have." />
+                    <textarea
+                      id="growth-base"
+                      value={base}
+                      onChange={(e) => setBase(e.target.value)}
+                      onFocus={() => setAim("base")}
+                      readOnly={phase !== "write"}
+                      placeholder="e.g. We run a meal-kit subscription for busy families in two cities, about 3,000 active customers, mostly weekly boxes…"
+                      className="min-h-[110px] w-full resize-y bg-transparent p-2 text-ink outline-none placeholder:text-navy/35 read-only:opacity-70"
+                    />
+                    {interim && aim === "base" && <p className="px-2 pb-2 text-sm italic text-indigo">{interim}…</p>}
+                    <div aria-hidden className="mx-2 my-2 border-t border-dashed border-stone" />
+                    <GrowthStep n={2} htmlFor="growth-new" title="What are you trying to bring in new?" hint="The change: a feature, a new market, a new model, a transformation." />
+                  </>
+                )}
                 <textarea
+                  id={growth ? "growth-new" : undefined}
                   ref={taRef}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
+                  onFocus={() => setAim("text")}
                   readOnly={phase !== "write"}
-                  placeholder="e.g. I keep noticing that small manufacturers spend days chasing suppliers by email. What if an assistant handled the back-and-forth and flagged the best quotes…"
-                  className="min-h-[240px] w-full resize-y bg-transparent p-2 text-ink outline-none placeholder:text-navy/35 read-only:opacity-70"
-                  aria-label="Describe your idea"
+                  placeholder={
+                    growth
+                      ? "e.g. Add a kids' nutrition plan for families with allergies, planned with a dietitian and delivered in the same box…"
+                      : "e.g. I keep noticing that small manufacturers spend days chasing suppliers by email. What if an assistant handled the back-and-forth and flagged the best quotes…"
+                  }
+                  className={`${growth ? "min-h-[130px]" : "min-h-[240px]"} w-full resize-y bg-transparent p-2 text-ink outline-none placeholder:text-navy/35 read-only:opacity-70`}
+                  aria-label={growth ? undefined : "Describe your idea"}
                 />
-                {interim && (
+                {interim && aimRef.current === "text" && (
                   <p className="px-2 pb-2 text-sm italic text-indigo">{interim}…</p>
                 )}
                 {docs.all.length > 0 && (
@@ -318,8 +365,14 @@ function NewIdeaInner() {
                         perfectly.
                       </span>
                     ) : null}
-                    {phase === "write" && text && (
-                      <button onClick={() => setText("")} className="btn-quiet">
+                    {phase === "write" && (text || base) && (
+                      <button
+                        onClick={() => {
+                          setText("");
+                          setBase("");
+                        }}
+                        className="btn-quiet"
+                      >
                         Clear
                       </button>
                     )}
@@ -332,11 +385,11 @@ function NewIdeaInner() {
               </div>
               )}
 
-              {phase === "write" && !composed && (
+              {phase === "write" && !newNow && (!growth || baseNow) && (
                 <div className="mt-4">
                   <p className="text-xs font-semibold uppercase tracking-wide text-navy/50">Stuck? Start from a spark</p>
                   <div className="mt-2 flex flex-wrap gap-2">
-                    {SPARKS.map((sp) => (
+                    {(growth ? GROWTH_SPARKS : SPARKS).map((sp) => (
                       <button
                         key={sp.label}
                         onClick={() => {
@@ -429,6 +482,10 @@ function NewIdeaInner() {
                 <p className="mt-2 text-xs text-navy/50">
                   {speech.transcribing ? "Writing down what you said…" : "Tap the mic when you're done, then hit Start."}
                 </p>
+              ) : phase === "write" && growth && !ready && composed.length > 0 ? (
+                <p className="mt-2 text-xs text-navy/50">
+                  {baseNow.length < 10 && !readDocs.length ? "First, a line or two on what exists today." : "Now, what are you bringing in new? A sentence or two and you can hit Start."}
+                </p>
               ) : phase === "write" && !ready && composed.length > 0 ? (
                 <p className="mt-2 text-xs text-navy/50">
                   A couple more sentences and you can hit Start.
@@ -476,6 +533,20 @@ function NewIdeaInner() {
   );
 }
 
+function GrowthStep({ n, htmlFor, title, hint }: { n: number; htmlFor: string; title: string; hint: string }) {
+  return (
+    <label htmlFor={htmlFor} className="mb-2 flex items-start gap-2.5 px-2 pt-1">
+      <span aria-hidden className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-amber-soft text-xs font-bold text-amber">
+        {n}
+      </span>
+      <span>
+        <span className="block text-sm font-semibold text-ink">{title}</span>
+        <span className="block text-xs text-navy/55">{hint}</span>
+      </span>
+    </label>
+  );
+}
+
 function ModePicker({ onPick }: { onPick: (m: Mode) => void }) {
   return (
     <section className="flex min-h-[calc(100dvh-7rem)] flex-col justify-center py-6">
@@ -489,34 +560,39 @@ function ModePicker({ onPick }: { onPick: (m: Mode) => void }) {
         </div>
       </div>
 
-      <div className="grid gap-5 sm:grid-cols-3">
-        {MODES.map((m, i) => (
+      {/* The venture idea is the main road: its card is a little bigger. */}
+      <div className="grid gap-5 sm:grid-cols-[1fr_1.15fr_1fr] lg:grid-cols-[1fr_1.25fr_1fr] lg:items-center">
+        {MODES.map((m, i) => {
+          const big = m.mode === "venture";
+          return (
           <button
             key={m.mode}
             onClick={() => onPick(m.mode)}
-            className="card group flex animate-risein flex-col overflow-hidden text-left transition-all duration-200 hover:-translate-y-1.5 hover:shadow-lift focus-visible:-translate-y-1.5"
+            className={`card group flex h-full animate-risein flex-col overflow-hidden text-left transition-all duration-200 hover:-translate-y-1.5 hover:shadow-lift focus-visible:-translate-y-1.5 ${
+              big ? "shadow-lift ring-2 ring-indigo/25 lg:h-[calc(100%+2rem)]" : ""
+            }`}
             style={{ animationDelay: `${i * 0.08}s` }}
           >
             {/* A little scene for each mode: Nex in the matching mood */}
             <div
-              className="relative flex h-36 items-end justify-between px-6 pb-3"
+              className={`relative flex items-end justify-between px-6 pb-3 ${big ? "h-44" : "h-36"}`}
               style={{ background: `linear-gradient(160deg, ${m.token}33 0%, ${m.token}14 55%, transparent 100%)` }}
             >
-              <span className="mb-2 text-5xl drop-shadow-sm transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110" aria-hidden>
+              <span className={`mb-2 drop-shadow-sm ${big ? "text-6xl" : "text-5xl"} transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110`} aria-hidden>
                 {m.emoji}
               </span>
               <div className="transition-transform duration-300 group-hover:-translate-y-1">
-                <Nex size={104} emotion={m.nex} float={false} />
+                <Nex size={big ? 128 : 104} emotion={m.nex} float={false} />
               </div>
               {m.early && <span className="chip absolute right-4 top-4 bg-amber-soft text-amber">early</span>}
               <span aria-hidden className="absolute inset-x-0 top-0 h-1" style={{ backgroundColor: m.token }} />
             </div>
-            <div className="flex flex-1 flex-col gap-3 p-6 pt-4">
+            <div className={`flex flex-1 flex-col gap-3 p-6 ${big ? "pt-5" : "pt-4"}`}>
               <div>
-                <h2 className="font-display text-2xl font-semibold text-ink">{m.title}</h2>
-                <p className="mt-1 text-navy/70">{m.blurb}</p>
+                <h2 className={`font-display font-semibold text-ink ${big ? "text-3xl" : "text-2xl"}`}>{m.title}</h2>
+                <p className={`mt-1 text-navy/70 ${big ? "text-[17px]" : ""}`}>{m.blurb}</p>
               </div>
-              <ul className="space-y-1.5 border-t border-stone/70 pt-3 text-sm text-ink/75">
+              <ul className={`space-y-1.5 border-t border-stone/70 pt-3 text-ink/75 ${big ? "text-[15px]" : "text-sm"}`}>
                 {m.changes.map((c) => (
                   <li key={c} className="flex gap-2">
                     <span aria-hidden style={{ color: m.token }}>
@@ -538,7 +614,8 @@ function ModePicker({ onPick }: { onPick: (m: Mode) => void }) {
               </div>
             </div>
           </button>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

@@ -19,8 +19,8 @@ export interface Journey {
   title: string;
   subtitle: string;
   icon: string;
-  /** How it ends: something you can taste. */
-  end: { emoji: string; line: string };
+  /** How it ends: something you can taste (split: where it breaks on the last screen, so the lists start level). */
+  end: { emoji: string; line: string; split?: number };
   /** The final comparison: what it's like (✕ for the first two, ✓ for the investigation). */
   checks: { icon: string; text: string }[];
 }
@@ -65,7 +65,7 @@ export const JOURNEYS: Journey[] = [
     title: "Entrepreneurial Investigator",
     subtitle: "Deep investigation. Clear understanding.",
     icon: "✦",
-    end: { emoji: "🍛", line: "A perfectly slow-cooked biryani everyone wants." },
+    end: { emoji: "🍛", line: "A perfectly slow-cooked biryani everyone wants.", split: "A perfectly slow-cooked biryani".length },
     checks: [
       { icon: "🗄️", text: "Context accumulates across investigations" },
       { icon: "🤖", text: "Stays in its investigator role" },

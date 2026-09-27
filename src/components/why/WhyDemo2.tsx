@@ -462,24 +462,34 @@ function Final({ f, onReplay }: { f: Frame2; onReplay: () => void }) {
             ))}
           </p>
         </div>
-        <div className="mt-2 grid flex-1 gap-2 sm:mt-3 sm:grid-cols-[1fr_1fr_1.25fr] sm:gap-3">
+        {/* One row each for title, subtitle, ending and list, shared by all three, so the lists start level. */}
+        <div className="mt-2 grid flex-1 gap-2 sm:mt-3 sm:grid-cols-[1fr_1fr_1.25fr] sm:grid-rows-[auto_auto_auto_1fr] sm:gap-x-3 sm:gap-y-0">
           {JOURNEYS.map((j) => {
             const good = j.key === "investigator";
             return (
               <article
                 key={j.key}
-                className={`flex flex-col rounded-xl border p-2 sm:rounded-2xl sm:p-3 ${good ? "border-indigo/50 bg-[#1d2140]/90 shadow-[0_0_30px_6px_rgba(98,87,217,0.35)]" : "border-white/10 bg-[#161d28]/90"}`}
+                className={`flex flex-col rounded-xl border p-2 sm:row-span-4 sm:grid sm:grid-rows-subgrid sm:rounded-2xl sm:p-3 ${good ? "border-indigo/50 bg-[#1d2140]/90 shadow-[0_0_30px_6px_rgba(98,87,217,0.35)]" : "border-white/10 bg-[#161d28]/90"}`}
               >
                 <p className="font-display text-sm font-semibold sm:text-xl">
                   <span aria-hidden>{j.icon}</span> {j.title}
                 </p>
                 <p className="text-[10px] text-paper/60 sm:text-sm">{j.subtitle}</p>
                 <p
-                  className={`mt-1.5 rounded-lg px-2 py-1 text-[10px] font-semibold leading-snug sm:mt-2 sm:text-sm ${
+                  className={`mt-1.5 rounded-lg px-2 py-1 text-[10px] font-semibold leading-snug sm:mt-2 sm:flex sm:items-center sm:text-sm ${
                     good ? "bg-moss/90 text-paper" : j.key === "chat" ? "bg-coral/90 text-paper" : "bg-amber/90 text-ink"
                   }`}
                 >
-                  {j.end.emoji} {j.end.line}
+                  <span>
+                    {j.end.emoji}{" "}
+                    {j.end.split ? (
+                      <>
+                        {j.end.line.slice(0, j.end.split)} <span className="sm:block">{j.end.line.slice(j.end.split).trim()}</span>
+                      </>
+                    ) : (
+                      j.end.line
+                    )}
+                  </span>
                 </p>
                 <ul className="mt-1.5 divide-y divide-white/10 sm:mt-2">
                   {j.checks.map((c, i) => (
