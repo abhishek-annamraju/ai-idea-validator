@@ -94,8 +94,15 @@ export function FindingCard({
         style={{ borderColor: `${t.base}40` }}
       >
         <span aria-hidden className="absolute inset-y-3 left-0 w-1 rounded-r-full" style={{ backgroundColor: t.base }} />
-        <span className="block text-[15px] leading-snug text-ink">
-          <Inline text={f.statement} />
+        <span className="flex items-start gap-3">
+          {typeof rank === "number" && (
+            <span className="mt-0.5 font-display text-2xl font-semibold leading-none" style={{ color: t.base }}>
+              {rank}
+            </span>
+          )}
+          <span className="block min-w-0 text-[15px] leading-snug text-ink">
+            <Inline text={f.statement} />
+          </span>
         </span>
         <span aria-hidden className="absolute right-3 top-3 text-navy/40">
           ⌄

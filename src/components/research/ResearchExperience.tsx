@@ -917,42 +917,10 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
           </p>
           <p className="text-sm italic text-navy/70">&ldquo;{SIGNAL_SCAN.mission}&rdquo;</p>
         </div>
-        <ol className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
-          {SIGNAL_SCAN.questions.map((q, i) => {
-            const on = scanFindings.filter((f) => f.signal === q.key);
-            const hit = bestScanFinding(scanFindings, q.key);
-            const solid = Boolean(hit && hit.kind !== "gap");
-            const scanning = scanMission?.status === "running" || scanMission?.status === "pending";
-            const src = hit?.sourceIds.map((id) => session.sources.find((x) => x.id === id)).find((x) => x?.url);
-            return (
-              <li key={q.key} className={`rounded-xl border p-3 ${solid ? "border-moss/40 bg-moss-soft/40" : "border-stone/70 bg-warmbg/50"}`}>
-                <p className="text-xs font-semibold text-navy/70">
-                  <span aria-hidden>{solid ? "✓" : scanning ? "…" : "○"}</span> {i + 1}. {q.label}
-                </p>
-                {solid && hit ? (
-                  <>
-                    <p className="mt-1 text-sm text-ink/80">
-                      <Inline text={short(hit.statement, checkpoint ? 320 : 150)} />
-                    </p>
-                    {hit.quote && (
-                      <blockquote className="mt-2 border-l-2 border-moss/50 pl-2 text-xs italic text-navy/70">&ldquo;{short(hit.quote, 180)}&rdquo;</blockquote>
-                    )}
-                    <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[11px] text-navy/55">
-                      {src?.url && (
-                        <a href={src.url} target="_blank" rel="noreferrer" className="font-medium text-indigo underline-offset-2 hover:underline">
-                          {sourceLabel(src.url)} ↗
-                        </a>
-                      )}
-                      {hit.sourceTier && TIER_BADGE[hit.sourceTier] && <span>{TIER_BADGE[hit.sourceTier]}</span>}
-                      {on.length > 1 && <span>+{on.length - 1} more below</span>}
-                    </p>
-                  </>
-                ) : (
-                  <p className="mt-1 text-sm italic text-navy/45">{scanning || !scanMission || scanMission.status !== "done" ? q.question : "Still digging: nothing citable on this one yet."}</p>
-                )}
-              </li>
-            );
-          })}
+        <ol className="grid items-start gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
+          {SIGNAL_SCAN.questions.map((q, i) => (
+            <ScanItem key={q.key} q={q} n={i + 1} session={session} findings={scanFindings} running={scanMission?.status === "running" || scanMission?.status === "pending"} settled={Boolean(scanMission) && scanMission?.status === "done"} />
+          ))}
         </ol>
         {checkpoint && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone/60 bg-indigo-soft/50 px-5 py-3">
@@ -980,9 +948,9 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
           </button>
         </div>
         {top.length ? (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
             {top.map((f, i) => (
-              <FindingCard key={f.id} f={f} session={session} rank={i + 1} highlight={f.id === focusId} />
+              <FindingCard key={f.id} f={f} session={session} rank={i + 1} highlight={f.id === focusId} collapsible />
             ))}
           </div>
         ) : (
@@ -990,10 +958,12 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
             The top findings appear once the team has enough to say — {meaningfulFindings(session).length} of 6 so far. You don&apos;t need to wait here: they&apos;ll text you.
           </p>
         )}
-        {top.length > 0 && <p className="mt-2 text-xs text-navy/55">Ranked by how much they change what you know, not by who found them.</p>}
+        {top.length > 0 && <p className="mt-2 text-xs text-navy/55">Ranked by how much they change what you know, not by who found them. Click one to open it.</p>}
       </section>
 
       {full && <FullInvestigation session={session} focusId={focusId} tab={tab} onTab={setTab} onClose={() => setFull(false)} />}
+
+      {session.problemBrief && <ProblemBriefCard brief={session.problemBrief} session={session} />}
 
       {/* Each researcher's desk, side by side, each scrolling on its own */}
       <section aria-label="What each researcher is finding" className="grid gap-4 lg:grid-cols-3">
@@ -1001,8 +971,6 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
           <Desk key={r.id} id={r.id} session={session} focusId={focusId} onOpen={() => showFindings(r.id)} />
         ))}
       </section>
-
-      {session.problemBrief && <ProblemBriefCard brief={session.problemBrief} session={session} />}
 
       {/* At the bottom, closed until you open them: your call on the rabbit holes, and the team talking it through */}
       {session.rabbitHoles.length > 0 && <RabbitHoles session={session} set={set} />}
@@ -1277,6 +1245,67 @@ function FullInvestigation({
         )}
       </div>
     </section>
+  );
+}
+
+/** One signal-scan question: its headline until clicked, then the quote and the source. */
+function ScanItem({
+  q,
+  n,
+  session,
+  findings,
+  running,
+  settled,
+}: {
+  q: (typeof SIGNAL_SCAN.questions)[number];
+  n: number;
+  session: ResearchSession;
+  findings: ResearchFinding[];
+  running: boolean;
+  settled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const on = findings.filter((f) => f.signal === q.key);
+  const hit = bestScanFinding(findings, q.key);
+  const solid = Boolean(hit && hit.kind !== "gap");
+  const src = hit?.sourceIds.map((id) => session.sources.find((x) => x.id === id)).find((x) => x?.url);
+  const more = solid;
+  return (
+    <li className={`rounded-xl border ${solid ? "border-moss/40 bg-moss-soft/40" : "border-stone/70 bg-warmbg/50"}`}>
+      <button type="button" onClick={() => more && setOpen((o) => !o)} aria-expanded={more ? open : undefined} className={`block w-full p-3 text-left ${more ? "cursor-pointer" : "cursor-default"}`}>
+        <span className="flex items-start justify-between gap-2 text-xs font-semibold text-navy/70">
+          <span>
+            <span aria-hidden>{solid ? "✓" : running ? "…" : "○"}</span> {n}. {q.label}
+          </span>
+          {more && (
+            <span aria-hidden className="text-navy/40">
+              {open ? "⌃" : "⌄"}
+            </span>
+          )}
+        </span>
+        {solid && hit ? (
+          <span className={`mt-1 text-sm text-ink/80 ${open ? "block" : "line-clamp-2"}`}>
+            <Inline text={hit.statement} />
+          </span>
+        ) : (
+          <span className="mt-1 block text-sm italic text-navy/45">{running || !settled ? q.question : "Still digging: nothing citable on this one yet."}</span>
+        )}
+      </button>
+      {open && solid && hit && (
+        <div className="px-3 pb-3">
+          {hit.quote && <blockquote className="border-l-2 border-moss/50 pl-2 text-xs italic text-navy/70">&ldquo;{hit.quote}&rdquo;</blockquote>}
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[11px] text-navy/55">
+            {src?.url && (
+              <a href={src.url} target="_blank" rel="noreferrer" className="font-medium text-indigo underline-offset-2 hover:underline">
+                {sourceLabel(src.url)} ↗
+              </a>
+            )}
+            {hit.sourceTier && TIER_BADGE[hit.sourceTier] && <span>{TIER_BADGE[hit.sourceTier]}</span>}
+            {on.length > 1 && <span>+{on.length - 1} more below</span>}
+          </p>
+        </div>
+      )}
+    </li>
   );
 }
 
