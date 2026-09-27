@@ -121,6 +121,12 @@ const config: Config = {
           "0%": { opacity: "0", transform: "translateY(28%) rotate(-7deg) scale(0.7)" },
           "100%": { opacity: "1", transform: "translateY(0) rotate(0) scale(1)" },
         },
+        // A looping preview: things appear one by one, stay, then clear together.
+        loopin: {
+          "0%": { opacity: "0", transform: "translateY(3px) scale(0.9)" },
+          "10%, 88%": { opacity: "1", transform: "none" },
+          "100%": { opacity: "0" },
+        },
         kenburns: {
           "0%": { transform: "scale(1.02)" },
           "100%": { transform: "scale(1.09)" },
@@ -147,6 +153,7 @@ const config: Config = {
         wiggle: "wiggle 1.8s ease-in-out infinite",
         dropin: "dropin 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards",
         phoneup: "phoneup 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards",
+        loopin: "loopin 6s ease-out infinite backwards",
       },
     },
   },
