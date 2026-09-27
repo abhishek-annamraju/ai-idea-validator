@@ -100,7 +100,24 @@ export const TOOLS = {
     { key: "risks", title: "Risk Matrix", kind: "grid", x: 14, y: 50, r: 7 },
   ],
   /** What you go through with it (the yellow notes). */
-  stickies: ["WHICH REPORT DO I TRUST?", "200 PAGES TO READ…", "IT'S GENERIC, NOT MY IDEA", "A SCORE… BUT WHY 62?", "SO WHAT DO I DO NEXT?", "STILL NO REAL CUSTOMERS"],
+  stickies: [
+    "Which report do I trust?",
+    "200 pages to read…",
+    "It's generic, not my idea",
+    "A score… but why 62?",
+    "Which assumption matters most?",
+    "Scores = hollow evaluation",
+    "More research, more questions",
+    "Everything looks important",
+    "Contradictions get buried",
+    "You interpret the findings",
+    "More data, more noise",
+    "Snapshot, not evolution",
+    "So what do I do next?",
+    "What should I investigate next?",
+    "Still no real customers",
+    "Still no real-world signal",
+  ],
   score: 62,
   scoreLabel: "Viability Score",
 } as const;
@@ -134,7 +151,8 @@ export const T2 = (() => {
     running: t + 1,
     // Faster and faster: the reports keep coming.
     papers: TOOLS.papers.map((_, i) => t + 1.6 + i * 0.55 - Math.min(i, 6) * 0.02 * i),
-    stickies: TOOLS.stickies.map((_, i) => t + 4.2 + i * 0.75),
+    // …and the notes pile up faster than you can read them.
+    stickies: TOOLS.stickies.map((_, i) => t + 3 + Array.from({ length: i }, (_, k) => Math.max(0.3, 0.65 - k * 0.04)).reduce((a, b) => a + b, 0)),
     score: t + 7.2,
     face: t + 3.2,
     end: tools.end - 1.4,

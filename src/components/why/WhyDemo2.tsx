@@ -228,6 +228,16 @@ const TOOL_STICKY_SPOTS = [
   { l: "2%", t: "78%", r: 4 },
   { l: "66%", t: "30%", r: -5 },
   { l: "26%", t: "70%", r: 6 },
+  { l: "22%", t: "30%", r: 5 },
+  { l: "48%", t: "22%", r: -4 },
+  { l: "72%", t: "46%", r: 3 },
+  { l: "10%", t: "42%", r: -4 },
+  { l: "56%", t: "40%", r: 6 },
+  { l: "34%", t: "36%", r: -6 },
+  { l: "54%", t: "60%", r: -3 },
+  { l: "4%", t: "26%", r: 4 },
+  { l: "24%", t: "56%", r: -5 },
+  { l: "36%", t: "46%", r: -2 },
 ];
 
 function ToolsSide({ f }: { f: ToolsFrame }) {
@@ -274,7 +284,7 @@ function ToolsSide({ f }: { f: ToolsFrame }) {
         return (
           <span
             key={s}
-            className="absolute z-30 w-[30%] animate-slap bg-[#F7DD84] px-1.5 py-1 text-center font-display text-[8px] font-bold uppercase italic leading-tight text-ink shadow-lift sm:w-[20%] sm:px-3 sm:py-2 sm:text-sm"
+            className="absolute z-30 w-[26%] animate-slap bg-[#F7DD84] px-1 py-0.5 text-center font-display text-[7px] font-bold uppercase italic leading-tight text-ink shadow-lift sm:w-[18%] sm:px-2 sm:py-1.5 sm:text-xs"
             style={{ left: at.l, top: at.t, ["--r" as string]: `${at.r}deg`, transform: `rotate(${at.r}deg)` }}
           >
             {s}
