@@ -7,6 +7,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { BackLink } from "@/components/atoms";
+import { HighlightToNotes, MyNotes } from "@/components/Notes";
 import { Inline, BuddyFace, prefersReducedMotion } from "@/components/ChatBits";
 import { HangoutStage } from "@/components/HangoutStage";
 import { ArrivalScene, FarewellScene } from "@/components/ConversationExperience";
@@ -43,9 +44,9 @@ import {
 } from "@/lib/research/director";
 import { askTeam, concludeResearch, openMeeting, pullTogether, replyInMeeting, researchCapabilities, type Capabilities } from "@/lib/research/client";
 import { RESEARCH_TEAM, RESEARCHER_BY_ID, SIGNAL_SCAN, type ResearcherId } from "@/lib/research/team";
-import type { ResearchSession, TeamLine } from "@/lib/research/types";
+import type { ResearchContradiction, ResearchFinding, ResearchSession, TeamLine } from "@/lib/research/types";
 import { PAUSE_LINE, prioritiesFrom, RESEARCH_GOODBYES, RESUME_LINE, RETRY_SCAN_LINE, SPLIT_UP_LINE, type DraftLine } from "@/lib/research/fallback";
-import type { ChatMessage, Idea, InvestigationResult } from "@/lib/types";
+import { DIMENSIONS, type ChatMessage, type Idea, type InvestigationResult } from "@/lib/types";
 import { setUsageTag } from "@/lib/usageTags";
 import { ProblemBriefCard } from "@/components/research/ProblemBrief";
 
@@ -173,12 +174,21 @@ export function ResearchExperience({ idea }: { idea: Idea }) {
           <div className="inline-block rounded-full bg-paper/85 pr-3 shadow-card backdrop-blur">
             <BackLink href={`/idea/${idea.id}`}>Observatory</BackLink>
           </div>
-          <p className="hidden rounded-full bg-paper/80 px-3 py-1 text-xs text-navy/70 shadow-card backdrop-blur sm:block">
-            <span aria-hidden>{office.icon}</span> {office.name} · <span className="italic">{office.description}</span>
-          </p>
+          <div className="flex items-center gap-2">
+            <p className="hidden rounded-full bg-paper/80 px-3 py-1 text-xs text-navy/70 shadow-card backdrop-blur lg:block">
+              <span aria-hidden>{office.icon}</span> {office.name} · <span className="italic">{office.description}</span>
+            </p>
+            <MyNotes idea={idea} />
+          </div>
         </div>
         <h1 className="sr-only">The Research Triplets: {idea.structure.headline}</h1>
-        {session && arrived ? <Room idea={idea} session={session} /> : <div className="mt-6 h-64" />}
+        {session && arrived ? (
+          <HighlightToNotes ideaId={idea.id} from="Research team" href={`/idea/${idea.id}/research`}>
+            <Room idea={idea} session={session} />
+          </HighlightToNotes>
+        ) : (
+          <div className="mt-6 h-64" />
+        )}
       </div>
       {arrived && <ObservatoryPhone idea={idea} variant="pocket" />}
       {!arrived && office.arrival && <ArrivalScene arrival={office.arrival} onEnter={() => setArrived(true)} />}
@@ -1210,27 +1220,18 @@ function FullInvestigation({
           (mine.length ? (
             <>
               <p className="mb-2 text-sm text-navy/60">
-                {researcher.name} · {researcher.title}
+                {researcher.name} · {researcher.title} <span className="text-navy/45">· click a finding to open it</span>
               </p>
-              <div className="grid gap-2 md:grid-cols-2">
+              <div className="grid items-start gap-2 md:grid-cols-2">
                 {mine.map((f) => (
-                  <FindingCard key={f.id} f={f} session={session} highlight={f.id === focusId} />
+                  <FindingCard key={f.id} f={f} session={session} highlight={f.id === focusId} collapsible />
                 ))}
               </div>
             </>
           ) : (
             <p className="py-6 text-center text-sm italic text-navy/50">Nothing from {researcher.name} yet.</p>
           ))}
-        {tab === "open" && (
-          <div className="grid gap-5 md:grid-cols-2">
-            <Block title="⚖️ Where the evidence conflicts">
-              {session.contradictions.length ? session.contradictions.map((c) => <li key={c.id}>{c.summary}</li>) : <li className="italic text-navy/55">No conflicts so far.</li>}
-            </Block>
-            <Block title="❓ Still unknown">
-              {unknowns.length ? unknowns.map((f) => <li key={f.id}>{f.statement}</li>) : <li className="italic text-navy/55">Nothing flagged as unknown.</li>}
-            </Block>
-          </div>
-        )}
+        {tab === "open" && <ConflictsAndUnknowns session={session} unknowns={unknowns} />}
         {tab === "sources" && (
           <Block title={`🔗 Sources (${session.sources.length})`}>
             {session.sources.length ? (
@@ -1276,6 +1277,109 @@ function FullInvestigation({
         )}
       </div>
     </section>
+  );
+}
+
+/** A line of text you can click open: short until you want the rest. */
+function Clamp({ text, lines = 2 }: { text: string; lines?: 2 | 3 }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={open ? undefined : "Click to read it all"} className="block w-full text-left">
+      <span className={`text-sm leading-snug text-ink/85 ${open ? "block" : lines === 3 ? "line-clamp-3" : "line-clamp-2"}`}>
+        <Inline text={text} />
+      </span>
+    </button>
+  );
+}
+
+/** One side of a conflict: who found it and what they found. */
+function Side({ f, stance }: { f?: ResearchFinding; stance: "for" | "against" }) {
+  if (!f) return <div />;
+  const t = researcherColor(f.researcherId);
+  return (
+    <div className={`rounded-xl border p-3 ${stance === "for" ? "border-moss/30 bg-moss-soft/30" : "border-coral/30 bg-coral-soft/30"}`}>
+      <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold">
+        <span className={stance === "for" ? "text-moss" : "text-coral"}>{stance === "for" ? "▲ For the idea" : "▼ Against it"}</span>
+        <span className="text-navy/40">·</span>
+        <ResearcherAvatar id={f.researcherId} size={16} />
+        <span style={{ color: t.ink }}>{RESEARCHER_BY_ID[f.researcherId].name}</span>
+      </p>
+      <Clamp text={f.statement} lines={3} />
+    </div>
+  );
+}
+
+/** Conflicts, grouped by the part of the idea they're about; unknowns, by who flagged them. Short until clicked. */
+function ConflictsAndUnknowns({ session, unknowns }: { session: ResearchSession; unknowns: ResearchFinding[] }) {
+  const byId = (id: string) => session.findings.find((f) => f.id === id);
+  const label = (d?: string) => DIMENSIONS.find((x) => x.key === d)?.label ?? "Other";
+  const groups = new Map<string, ResearchContradiction[]>();
+  for (const c of session.contradictions) {
+    const d = label(byId(c.findingIds[0])?.dimension);
+    groups.set(d, [...(groups.get(d) ?? []), c]);
+  }
+  return (
+    <div className="space-y-6">
+      <section aria-label="Where the evidence conflicts">
+        <p className="mb-2 flex items-baseline gap-2 text-sm font-semibold text-ink">
+          ⚖️ Where the evidence conflicts <span className="text-xs font-normal text-navy/50">{session.contradictions.length} · click any side to read it all</span>
+        </p>
+        {groups.size ? (
+          <div className="space-y-4">
+            {[...groups].map(([dim, cs]) => (
+              <div key={dim}>
+                <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-navy/55">{dim}</p>
+                <ul className="space-y-2">
+                  {cs.map((c) => {
+                    const [a, b] = c.findingIds.map(byId);
+                    const pro = [a, b].find((f) => f?.polarity === "supporting") ?? a;
+                    const con = [a, b].find((f) => f && f !== pro) ?? b;
+                    return (
+                      <li key={c.id} className="grid gap-2 sm:grid-cols-2">
+                        <Side f={pro} stance="for" />
+                        <Side f={con} stance="against" />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm italic text-navy/55">No conflicts so far.</p>
+        )}
+      </section>
+      <section aria-label="Still unknown">
+        <p className="mb-2 flex items-baseline gap-2 text-sm font-semibold text-ink">
+          ❓ Still unknown <span className="text-xs font-normal text-navy/50">{unknowns.length} · by who flagged it</span>
+        </p>
+        {unknowns.length ? (
+          <div className="grid items-start gap-3 md:grid-cols-3">
+            {RESEARCH_TEAM.map((r) => {
+              const mine = unknowns.filter((f) => f.researcherId === r.id);
+              if (!mine.length) return null;
+              const t = researcherColor(r.id);
+              return (
+                <div key={r.id} className="rounded-xl border bg-paper/70 p-3" style={{ borderColor: `${t.base}40` }}>
+                  <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold" style={{ color: t.ink }}>
+                    <ResearcherAvatar id={r.id} size={18} /> {r.name} <span className="font-normal text-navy/45">· {mine.length}</span>
+                  </p>
+                  <ul className="space-y-2">
+                    {mine.map((f) => (
+                      <li key={f.id} className="border-t border-stone/50 pt-2 first:border-0 first:pt-0">
+                        <Clamp text={f.statement} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-sm italic text-navy/55">Nothing flagged as unknown.</p>
+        )}
+      </section>
+    </div>
   );
 }
 

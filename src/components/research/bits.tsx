@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { ProvenanceTag } from "@/components/atoms";
 import { Inline } from "@/components/ChatBits";
 import { token } from "@/lib/palette";
@@ -66,28 +67,60 @@ export function FindingCard({
   rank,
   highlight = false,
   compact = false,
+  collapsible = false,
 }: {
   f: ResearchFinding;
   session: ResearchSession;
   rank?: number;
   highlight?: boolean;
   compact?: boolean;
+  /** Just the headline until you click it (the full investigation: less to take in at once). */
+  collapsible?: boolean;
 }) {
   const r = RESEARCHER_BY_ID[f.researcherId];
   const t = token(r.token);
+  const [open, setOpen] = useState(!collapsible || highlight);
+  useEffect(() => {
+    if (highlight) setOpen(true);
+  }, [highlight]);
+  if (!open)
+    return (
+      <button
+        type="button"
+        id={`finding-${f.id}`}
+        onClick={() => setOpen(true)}
+        aria-expanded={false}
+        className="relative w-full scroll-mt-24 rounded-2xl border bg-paper py-3 pl-4 pr-9 text-left shadow-card transition-shadow hover:shadow-lift"
+        style={{ borderColor: `${t.base}40` }}
+      >
+        <span aria-hidden className="absolute inset-y-3 left-0 w-1 rounded-r-full" style={{ backgroundColor: t.base }} />
+        <span className="block text-[15px] leading-snug text-ink">
+          <Inline text={f.statement} />
+        </span>
+        <span aria-hidden className="absolute right-3 top-3 text-navy/40">
+          ⌄
+        </span>
+      </button>
+    );
   const sources = f.sourceIds.map((id) => session.sources.find((s) => s.id === id)).filter(Boolean);
   const conflict = session.contradictions.find((c) => c.findingIds.includes(f.id));
   const related = f.relatedFindingIds.map((id) => session.findings.find((x) => x.id === id)).filter(Boolean) as ResearchFinding[];
   return (
     <article
       id={`finding-${f.id}`}
+      data-note-from={`${r.name} · research`}
       className={`relative scroll-mt-24 rounded-2xl border bg-paper p-4 shadow-card transition-shadow ${
         highlight ? "animate-pop ring-2 ring-offset-2 ring-offset-warmbg" : ""
       }`}
       style={{ borderColor: `${t.base}40`, ...(highlight ? { ["--tw-ring-color" as string]: t.base } : {}) }}
     >
       <span aria-hidden className="absolute inset-y-3 left-0 w-1 rounded-r-full" style={{ backgroundColor: t.base }} />
-      <div className="flex items-start gap-3">
+      {collapsible && (
+        <button type="button" onClick={() => setOpen(false)} aria-expanded className="absolute right-3 top-3 rounded-full px-1 text-navy/40 hover:bg-stone/60 hover:text-ink" aria-label="Show just the headline">
+          ⌃
+        </button>
+      )}
+      <div className={`flex items-start gap-3 ${collapsible ? "pr-5" : ""}`}>
         {typeof rank === "number" && (
           <span className="mt-0.5 font-display text-2xl font-semibold leading-none" style={{ color: t.base }}>
             {rank}

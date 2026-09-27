@@ -548,6 +548,8 @@ export interface Idea {
   nexNote?: { key: string; text: string; emotion?: string };
   /** Documents shared about this idea (on the idea page or in any chat): 10 at most, read by everyone. */
   documents?: import("./docs").IdeaDocument[];
+  /** What you kept: passages you highlighted and summaries you saved, newest last. */
+  notes?: IdeaNote[];
   /** The Structured tab's model of the idea, and what it was built from (see lib/ideaModel.ts). */
   model?: { key: string; model: import("./ideaModel").IdeaModel; live: boolean; at: number; parts?: import("./ideaModel").Part[] };
   /** Texts from the people in your investigation, shown on the Observatory phone. */
@@ -605,4 +607,16 @@ export function makeEmptyDimensions(): Record<
     out[d.key] = { state: "unknown", evidenceCount: 0 };
   }
   return out;
+}
+
+/** Something you kept: a highlighted passage, or a quick summary from a conversation. */
+export interface IdeaNote {
+  id: string;
+  text: string;
+  kind: "highlight" | "summary";
+  /** Where it came from, e.g. "Naya · research" or "Remy · quick summary". */
+  from: string;
+  /** Where to find it again. */
+  href?: string;
+  createdAt: number;
 }

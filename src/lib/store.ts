@@ -12,6 +12,7 @@ import {
   type ConversationRecord,
   type Experiment,
   type Idea,
+  type IdeaNote,
   type IdeaStructure,
   type InvestigationMessage,
   type InvestigationResult,
@@ -56,6 +57,9 @@ interface IdeaState {
   addDocument: (ideaId: string, doc: IdeaDocument) => void;
   updateDocument: (ideaId: string, docId: string, patch: Partial<IdeaDocument>) => void;
   removeDocument: (ideaId: string, docId: string) => void;
+  /** Keep a highlighted passage or a summary in your notes (the same text twice is kept once). */
+  addNote: (ideaId: string, note: Omit<IdeaNote, "id" | "createdAt">) => void;
+  removeNote: (ideaId: string, noteId: string) => void;
   updateStructure: (id: string, structure: IdeaStructure) => void;
   deleteIdea: (id: string) => void;
 
@@ -193,6 +197,22 @@ export const useIdeaStore = create<IdeaState>()(
           const idea = s.ideas[ideaId];
           if (!idea?.documents) return s;
           return { ideas: { ...s.ideas, [ideaId]: withDocuments(idea, idea.documents.filter((d) => d.id !== docId)) } };
+        }),
+
+      addNote: (ideaId, note) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          const text = note.text.trim();
+          if (!idea || !text || (idea.notes ?? []).some((n) => n.text === text)) return s;
+          const notes = [...(idea.notes ?? []), { ...note, text: text.slice(0, 4000), id: uid("note"), createdAt: now() }];
+          return { ideas: { ...s.ideas, [ideaId]: { ...idea, notes, updatedAt: now() } } };
+        }),
+
+      removeNote: (ideaId, noteId) =>
+        set((s) => {
+          const idea = s.ideas[ideaId];
+          if (!idea?.notes) return s;
+          return { ideas: { ...s.ideas, [ideaId]: { ...idea, notes: idea.notes.filter((n) => n.id !== noteId), updatedAt: now() } } };
         }),
 
       updateStructure: (id, structure) =>

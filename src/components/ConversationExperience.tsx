@@ -5,6 +5,8 @@ import { useDocAttach } from "@/lib/useDocAttach";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BackLink } from "@/components/atoms";
+import { MyNotes } from "@/components/Notes";
+import { QuickSummary } from "@/components/QuickSummary";
 import { Nex } from "@/components/Companion";
 import { nexNotePose } from "@/lib/nex";
 import { BeforeAfter } from "@/components/BeforeAfter";
@@ -402,7 +404,7 @@ function Conversation({ idea, persona }: { idea: Idea; persona: PersonaDefinitio
 
   const composer = !applied ? (
     <div
-      className={`mt-4 rounded-2xl border p-3 ${
+      className={`relative mt-4 rounded-2xl border p-3 ${
         dark ? "border-white/15 bg-charcoal-light" : "border-stone bg-paper shadow-card"
       }`}
     >
@@ -436,6 +438,7 @@ function Conversation({ idea, persona }: { idea: Idea; persona: PersonaDefinitio
         <div className="flex items-center gap-2">
           <VoiceButton voice={speech} compact dark={dark} stopLabel={group ? "done, say it" : "done, send"} disabled={leaving !== "no"} />
           <AttachButton onPick={docs.pick} compact dark={dark} disabled={leaving !== "no" || docs.full || docs.pending.length >= 3} />
+          <QuickSummary idea={idea} persona={persona} messages={visible} dark={dark} disabled={awaiting || leaving !== "no"} />
           {farewell && canWrapUp && leaving === "no" && (
             <button
               onClick={() => void sayGoodbye()}
@@ -655,10 +658,13 @@ function Conversation({ idea, persona }: { idea: Idea; persona: PersonaDefinitio
             <div className="inline-block rounded-full bg-paper/85 pr-3 shadow-card backdrop-blur">
               <BackLink href={`/idea/${idea.id}`}>Observatory</BackLink>
             </div>
-            <p className="hidden rounded-full bg-paper/80 px-3 py-1 text-xs text-navy/70 shadow-card backdrop-blur sm:block">
-              {env.icon && <span aria-hidden>{env.icon} </span>}
-              {env.name} · <span className="italic">{env.description}</span>
-            </p>
+            <div className="flex items-center gap-2">
+              <p className="hidden rounded-full bg-paper/80 px-3 py-1 text-xs text-navy/70 shadow-card backdrop-blur lg:block">
+                {env.icon && <span aria-hidden>{env.icon} </span>}
+                {env.name} · <span className="italic">{env.description}</span>
+              </p>
+              <MyNotes idea={idea} />
+            </div>
           </div>
           <h1 className="sr-only">
             {persona.name}: {persona.role}
@@ -750,10 +756,13 @@ function Conversation({ idea, persona }: { idea: Idea; persona: PersonaDefinitio
       <div className="relative z-10 mx-auto grid max-w-6xl gap-6 px-4 pb-28 pt-6 sm:px-8 sm:pt-8 lg:grid-cols-[300px_1fr]">
         {/* Who you're with + where you are */}
         <aside className="lg:sticky lg:top-8 lg:self-start">
-          <div className={env.backdropImage ? "inline-block rounded-full bg-paper/85 pr-3 shadow-card backdrop-blur" : ""}>
-            <BackLink href={`/idea/${idea.id}`}>
-              <span className={dark ? "text-paper/80" : ""}>Observatory</span>
-            </BackLink>
+          <div className="flex items-center justify-between gap-2">
+            <div className={env.backdropImage ? "inline-block rounded-full bg-paper/85 pr-3 shadow-card backdrop-blur" : ""}>
+              <BackLink href={`/idea/${idea.id}`}>
+                <span className={dark ? "text-paper/80" : ""}>Observatory</span>
+              </BackLink>
+            </div>
+            <MyNotes idea={idea} />
           </div>
           <div className={`card mt-3 overflow-hidden ${dark ? "border-white/10 bg-charcoal-light text-paper" : ""}`}>
             <div className="p-4 text-center lg:p-5">

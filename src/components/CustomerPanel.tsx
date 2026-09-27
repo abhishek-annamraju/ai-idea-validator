@@ -1,6 +1,8 @@
 "use client";
 
 import { AttachButton, DocChips, readingNote } from "@/components/Attach";
+import { MyNotes } from "@/components/Notes";
+import { QuickSummary } from "@/components/QuickSummary";
 import { useDocAttach } from "@/lib/useDocAttach";
 import type { Attachment } from "@/lib/docs";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -296,6 +298,7 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
               </p>
             </div>
           </div>
+          <MyNotes idea={idea} className="ml-auto" />
           <div className="hidden items-center gap-1.5 rounded-full bg-white/10 py-1 pl-1 pr-3 text-xs text-paper/75 sm:flex">
             <Nex size={28} emotion={nexNotePose(lastLine?.emotion, lastLine?.id ?? "", anyBusy)} float={false} />
             Nex is taking notes <span aria-hidden>📝</span>
@@ -361,7 +364,7 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
 
         {/* ask all three, privately */}
         {!applied && leaving === "no" && (
-          <div className="rounded-2xl border border-white/15 bg-charcoal-light/90 p-3">
+          <div className="relative rounded-2xl border border-white/15 bg-charcoal-light/90 p-3">
             <label htmlFor="ask-all" className="block px-1 text-xs text-paper/45">
               <span className="font-semibold uppercase tracking-wide text-paper/60">
                 <span aria-hidden>🔒</span> Ask all three, separately
@@ -385,6 +388,7 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
               />
               <div className="flex items-center gap-2">
                 <AttachButton onPick={docs.pick} compact dark disabled={leaving !== "no" || docs.full || docs.pending.length >= 3} />
+                <QuickSummary idea={idea} persona={persona} messages={messages} dark disabled={anyBusy} />
                 <button onClick={askAll} disabled={(!allText.trim() && !docs.pending.length) || docs.reading || CUSTOMER_IDS.every((id) => state[id] !== "idle")} className="btn-primary flex-1 !py-2">
                   {docs.reading ? "Reading…" : "Ask each privately"}
                 </button>

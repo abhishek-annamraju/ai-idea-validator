@@ -12,6 +12,7 @@ import { ObservatoryGraph } from "@/components/ObservatoryGraph";
 import { ConfidenceMap } from "@/components/ConfidenceMap";
 import { StructuredTab } from "@/components/StructuredTab";
 import { DocumentsPanel } from "@/components/Attach";
+import { MyNotes, NotesSection } from "@/components/Notes";
 import { PersonaChooser } from "@/components/PersonaChooser";
 import { JourneyTrail } from "@/components/JourneyTrail";
 import { EvidenceLedger, OpenQuestions, PitchCard } from "@/components/KnowledgePanels";
@@ -94,6 +95,7 @@ export default function ObservatoryPage() {
         <div className="flex items-center justify-between">
           <BackLink href="/">All ideas</BackLink>
           <div className="flex items-center gap-2">
+            <MyNotes idea={idea} />
             <ModeBadge mode={idea.mode} />
             <DeleteIdea idea={idea} variant="text" onDeleted={() => router.push("/")} />
           </div>
@@ -159,6 +161,7 @@ export default function ObservatoryPage() {
             <StructuredHost idea={idea} show={tab === "structured"} onOpenDetailed={() => setTab("knowledge")} />
             {tab === "knowledge" && (
               <div className="space-y-6">
+                <NotesSection idea={idea} />
                 <DocumentsPanel idea={idea} />
                 <PitchCard idea={idea} />
                 <ConfidenceMap idea={idea} onPick={pickDimension} />
