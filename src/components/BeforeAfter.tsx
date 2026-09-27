@@ -1,5 +1,7 @@
 "use client";
 
+import { FeedbackCard, type FeedbackAbout } from "@/components/Feedback";
+
 import { EvidencePill, ProvenanceTag } from "@/components/atoms";
 import { EVIDENCE_STATE_META, STRUCTURE_FIELDS, type AssumptionVerdict, type BusinessCase, type FounderSnapshot, type InvestigationResult, type InvestigatorSnapshot } from "@/lib/types";
 import { DIMENSIONS } from "@/lib/types";
@@ -34,6 +36,7 @@ export function BeforeAfter({
   discardLabel = "Keep talking",
   eyebrow,
   footnote,
+  feedback,
 }: {
   result: InvestigationResult;
   personaName: string;
@@ -41,6 +44,8 @@ export function BeforeAfter({
   eyebrow?: string;
   /** Replaces the "what this conversation suggests" note. */
   footnote?: string;
+  /** Ask how useful the discussion was (logged for the admin). */
+  feedback?: FeedbackAbout;
   onApply: () => void;
   onDiscard: () => void;
   /** What "don't apply" means here ("Keep talking" in the room; something else once you've left). */
@@ -183,6 +188,8 @@ export function BeforeAfter({
               </ul>
             </div>
           )}
+
+          {feedback && <FeedbackCard about={feedback} />}
 
           <p className="mt-5 text-xs text-navy/50">
             {footnote ?? "Nothing here is treated as proof — it's what this conversation suggests, honestly labelled. You decide what to believe."}

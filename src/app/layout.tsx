@@ -3,6 +3,7 @@ import { Fraunces, Inter, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { ResearchRunner } from "@/components/research/ResearchRunner";
 import { SaveStatus } from "@/components/SaveStatus";
+import { TrialNotice } from "@/components/TrialNotice";
 
 const display = Fraunces({
   subsets: ["latin"],
@@ -54,6 +55,8 @@ export default function RootLayout({
         <ResearchRunner />
         {/* your ideas are saved to your account: say so when it matters */}
         <SaveStatus />
+        {/* the trial's been used up: say so once, plainly */}
+        <TrialNotice />
       </body>
     </html>
   );

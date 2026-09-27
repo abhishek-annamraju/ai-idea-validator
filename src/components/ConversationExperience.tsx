@@ -629,6 +629,7 @@ function Conversation({ idea, persona }: { idea: Idea; persona: PersonaDefinitio
         <BeforeAfter
           result={result}
           personaName={persona.name}
+          feedback={{ personaId: persona.id, personaName: persona.name, ideaId: idea.id, ideaTitle: idea.structure.headline, sessionId: convId ?? undefined }}
           onApply={applyResult}
           discardLabel={leaving !== "no" ? "Not now, don't update" : undefined}
           onDiscard={() => {

@@ -160,7 +160,7 @@ async function singleTurn(p: PersonaDefinition, req: ConverseRequest): Promise<C
     system: systemFor(p, req.idea),
     messages: withDirection(
       toApiMessages(req.action === "open" ? [] : req.messages, opening),
-      req.action === "farewell" ? FAREWELL_DIRECTION : req.action === "reply" ? leadDirection(req.messages) : "",
+      req.action === "farewell" ? FAREWELL_DIRECTION : req.action === "reply" ? leadDirection(req.messages, undefined, undefined, agendaOf(p)) : "",
     ),
     maxTokens: 1500,
     effort: "low",
@@ -287,7 +287,7 @@ async function groupTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ch
   const shape = req.action === "reply" ? pickTurnShape(req.messages, p.cast ?? []) : ({ kind: "both" } as const);
   const direction =
     req.action === "reply"
-      ? [turnDirection(shape, (id) => CAST_BY_ID[id]?.name ?? id), leadDirection(req.messages, "the friends", "ONE question from whoever speaks last (their own lane: Kai on behaviour, Maya on how it works)")].join("\n")
+      ? [turnDirection(shape, (id) => CAST_BY_ID[id]?.name ?? id), leadDirection(req.messages, "the friends", "ONE question from whoever speaks last (their own lane: Kai on behaviour, Maya on how it works)", agendaOf(p))].join("\n")
       : "";
   const burst = await completeJSON({
     system: groupSystem(p, req.idea),
@@ -364,8 +364,24 @@ function stageOf(p: PersonaDefinition): NonNullable<PersonaDefinition["stage"]> 
 }
 
 /** The SME's identity for this idea: who she is here, from lived experience. */
+/**
+ * Where the SME pushes: what the founder is MOST sure of, not their weakest
+ * point. They defend weak spots by instinct, but stop examining the parts that
+ * sound strong; "obviously", "everyone", "simply" mark where it hides.
+ */
+function confidentText(idea: IdeaSnapshot): string {
+  const claims = idea.confident ?? [];
+  return `WHERE YOU PUSH: question what the founder is MOST confident about, not what's weakest. Founders defend their weak points instinctively, but they've stopped examining the strong-sounding parts. Weight it toward claims in their own words that use words like "obviously", "everyone", "simply", "always", "just": that's usually where the unexamined assumption hides, not in the parts they already hedge on. Test those claims against how the work really happens.${
+    claims.length ? `\nTheir most certain claims, in their own words (start with these):\n${claims.map((c) => `- "${c}"`).join("\n")}` : ""
+  }`;
+}
+
 function smeText(p: PersonaDefinition, idea: IdeaSnapshot): string {
   if (!p.domainAdaptive) return "";
+  return [smeRole(p, idea), confidentText(idea)].filter(Boolean).join("\n\n");
+}
+
+function smeRole(p: PersonaDefinition, idea: IdeaSnapshot): string {
   if (idea.sme?.role)
     return `For this idea you are here as ${idea.sme.role}${idea.sme.experience ? ` (${idea.sme.experience})` : ""}. Speak from that lived reality: what the work is actually like, day to day. Say plainly where your experience runs out.`;
   return idea.domain
@@ -441,7 +457,7 @@ async function soloStageTurn(
     .join("\n\n");
   const history = withDirection(
     toApiMessages(req.action === "open" ? [] : req.messages, opening, p.castNames),
-    farewell || (req.action === "reply" ? leadDirection(req.messages, "you", "ONE sharp question that takes the conversation to the next angle worth exploring") : ""),
+    farewell || (req.action === "reply" ? leadDirection(req.messages, "you", "ONE sharp question that takes the conversation to the next angle worth exploring", agendaOf(p)) : ""),
   );
   const burst = (await completeJSON({
     system,
@@ -711,7 +727,7 @@ async function tableTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ta
   const direction = [
     req.action === "open" ? "" : napkinText(notes, pitch, roster, { unknowns: openUnknowns, thesis: req.table?.thesis }),
     req.action === "farewell" ? spec.farewell : req.action === "reply" ? quietNudge(req.messages, roster) : "",
-    req.action === "reply" ? leadDirection(req.messages, "the table", "ONE clear question from whoever speaks last, about the next business question worth settling") : "",
+    req.action === "reply" ? leadDirection(req.messages, "the table", "ONE clear question from whoever speaks last, about the next question worth settling", agendaOf(p)) : "",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -844,7 +860,7 @@ async function customerTurn(p: PersonaDefinition, req: ConverseRequest, id: Cust
       req.action === "farewell"
         ? CUSTOMER_FAREWELL
         : req.action === "reply"
-          ? leadDirection(own, "you", "ONE question of your own, the kind a real customer asks (how it would work for you, what it costs, who else is using it), or the next thing from your own situation you'd want to talk about")
+          ? leadDirection(own, "you", "ONE question of your own, the kind a real customer asks (how it would work for you, what it costs, who else is using it), or the next thing from your own situation you'd want to talk about", agendaOf(p))
           : "",
     ),
     schema: CustomerBurst,

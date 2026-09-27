@@ -63,7 +63,10 @@ export async function db(): Promise<Query> {
       created_at timestamptz not null default now(),
       last_login_at timestamptz
     )`,
-  ).then(
+  )
+    // Guests: a name, no password (see createGuest).
+    .then(() => q("alter table app_users add column if not exists guest_name text"))
+    .then(
     () => undefined,
     (err) => {
       schema = null; // try again next time

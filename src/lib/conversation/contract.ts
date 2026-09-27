@@ -4,6 +4,8 @@ import { DIMENSIONS, EVIDENCE_STATE_META, PROVENANCE_LABELS, type ChatMessage, t
 import { getPersona } from "../personas";
 import { topFindings } from "../research/director";
 import { caseHighlights } from "./table";
+import { confidentClaims } from "../confident";
+import { castAs } from "../buddies";
 
 /** Wire contract between the client, the API route, and the engines. */
 
@@ -58,6 +60,11 @@ export interface IdeaSnapshot {
   documents?: string;
   /** The research team has reported (so a persona can start from their report). */
   hasResearch?: boolean;
+  /**
+   * The founder's most certain claims, in their own words (from their idea and
+   * everything they've said in chats): where the unexamined assumptions hide.
+   */
+  confident?: string[];
   /** For the SME: whose lived experience she brings to this idea. */
   sme?: Pick<SmePerspective, "role" | "experience">;
 }
@@ -96,6 +103,11 @@ export function ideaToSnapshot(idea: Idea, opts: { withKnowledge?: boolean } = {
   return {
     ...(knowledge ? { knowledge, hasResearch: Boolean(latestResearch(idea)) } : {}),
     ...(docsContext(idea.documents) ? { documents: docsContext(idea.documents) } : {}),
+    ...(() => {
+      const yours = idea.conversations.flatMap((c) => c.messages.filter((m) => m.role === "user").map((m) => m.content));
+      const confident = confidentClaims([idea.rawInput, ...yours]).map((c) => c.claim);
+      return confident.length ? { confident } : {};
+    })(),
     mode: idea.mode,
     pitch: idea.rawInput,
     headline: idea.structure.headline,
@@ -117,7 +129,7 @@ function latestResearch(idea: Idea) {
 }
 
 /** Roughly 1,500 tokens: enough to carry what's known without flooding the conversation. */
-const KNOWLEDGE_LIMIT = 6000;
+const KNOWLEDGE_LIMIT = 8000;
 
 /**
  * What's known so far, compactly: how solid each part of the idea is, what
@@ -163,6 +175,25 @@ export function ideaKnowledge(idea: Idea): string {
   const talks = idea.conversations.filter((c) => c.endedAt && c.result?.after);
   if (talks.length)
     sections.push(`WHAT PAST CONVERSATIONS CHANGED:\n${talks.slice(-5).map((c) => `- With ${getPersona(c.personaId)?.name ?? c.personaName ?? c.personaId}: ${clip(c.result!.after, 200)}`).join("\n")}`);
+
+  // What was actually said, so people can disagree with each other (and with you) by name.
+  const said = idea.conversations.filter((c) => c.messages.some((m) => m.role === "persona")).slice(-5);
+  if (said.length) {
+    const lines = ["WHAT WAS SAID IN EARLIER CONVERSATIONS (their own words; you may disagree with any of it, by name):"];
+    for (const c of said) {
+      const who = getPersona(c.personaId)?.name ?? c.personaName ?? c.personaId;
+      const yours = c.messages.filter((m) => m.role === "user").map((m) => m.content);
+      const sure = confidentClaims(yours, 2).map((x) => x.claim);
+      const your = (sure.length ? sure : [...yours].sort((a, b) => b.length - a.length).slice(0, 1)).map((t) => `  - You said: "${clip(t, 180)}"`);
+      const theirs = c.messages
+        .filter((m) => m.role === "persona" && m.content.length >= 40)
+        .sort((a, b) => b.content.length - a.content.length)
+        .slice(0, 2)
+        .map((m) => `  - ${(m.speaker && castAs(m.speaker)?.name) || who}: "${clip(m.content, 200)}"`);
+      if (your.length || theirs.length) lines.push(`- With ${who}:`, ...your, ...theirs);
+    }
+    if (lines.length > 1) sections.push(lines.join("\n"));
+  }
 
   const r = latestResearch(idea);
   const brief = r?.problemBrief;

@@ -61,9 +61,15 @@ export async function contextFrom(req: NextRequest, agent: string, extra: Partia
   };
 }
 
-/** Run a route's work with its usage context. */
+/**
+ * Run a route's work with its usage context. Once a person's trial is used up
+ * (see limit.ts), the work doesn't run: they get the "trial reached" answer.
+ */
 export async function withUsage<T>(req: NextRequest, agent: string, fn: () => Promise<T>, extra: Partial<UsageContext> = {}): Promise<T> {
-  return als.run(await contextFrom(req, agent, extra), fn);
+  const ctx = await contextFrom(req, agent, extra);
+  const { trialUsedUp, trialResponse } = await import("./limit");
+  if (await trialUsedUp(ctx)) return trialResponse() as unknown as T;
+  return als.run(ctx, fn);
 }
 
 /** Run part of the work as a more specific agent (e.g. the search worker), inheriting the rest. */

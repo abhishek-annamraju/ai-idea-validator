@@ -17,6 +17,8 @@ export interface User {
   tokenVersion: number;
   createdAt: string;
   lastLoginAt: string | null;
+  /** A guest: the name they gave (no password; they can't log back in). */
+  guestName?: string | null;
 }
 
 export const MAX_ATTEMPTS = 5;
@@ -30,7 +32,41 @@ function toUser(r: Record<string, unknown>): User {
     tokenVersion: Number(r.token_version),
     createdAt: new Date(r.created_at as string).toISOString(),
     lastLoginAt: r.last_login_at ? new Date(r.last_login_at as string).toISOString() : null,
+    guestName: typeof r.guest_name === "string" && r.guest_name ? r.guest_name : null,
   };
+}
+
+/** How a person shows up for the admin: their username, or "Priya (guest)". */
+export function displayName(u: Pick<User, "username" | "guestName">): string {
+  return u.guestName ? `${u.guestName} (guest)` : u.username;
+}
+
+/** A guest's name, as typed: letters, spaces and a little punctuation, 1–40 characters. */
+export function cleanGuestName(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const t = raw.replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+  return t.length >= 1 ? t : null;
+}
+
+/**
+ * A guest: just a name, no password. They get their own account row (so their
+ * ideas, usage and feedback are theirs), with a password hash nothing can
+ * match, so a guest session can't be logged back into once it ends.
+ */
+export async function createGuest(rawName: unknown): Promise<User> {
+  const name = cleanGuestName(rawName);
+  if (!name) throw new AccountError("Tell us your name to continue as a guest.");
+  const slug = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "").slice(0, 14) || "guest";
+  const q = await db();
+  for (let i = 0; i < 5; i++) {
+    const username = `guest-${slug}-${crypto.randomUUID().replace(/-/g, "").slice(0, 6)}`;
+    const rows = await q(
+      "insert into app_users (username, password_hash, role, guest_name, last_login_at) values ($1, 'guest:no-password', 'member', $2, now()) on conflict (username) do nothing returning *",
+      [username, name],
+    );
+    if (rows.length) return toUser(rows[0]);
+  }
+  throw new AccountError("Couldn't start a guest session. Try again.", 503);
 }
 
 export async function userById(id: number): Promise<User | null> {

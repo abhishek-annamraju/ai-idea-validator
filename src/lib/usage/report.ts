@@ -177,9 +177,21 @@ export async function usageReport(range: Range): Promise<UsageReport> {
     ),
   ]);
 
+  // Guests show by the name they gave: "Priya (guest)".
+  const guests = new Map<string, string>();
+  try {
+    for (const r of await (await db())("select username, guest_name from app_users where guest_name is not null"))
+      guests.set(String(r.username), `${String(r.guest_name)} (guest)`);
+  } catch {
+    /* no accounts table yet: plain usernames */
+  }
+  const who = (u: unknown) => (typeof u === "string" ? guests.get(u) ?? u : u);
+  for (const g of byUser) g.label = String(who(g.label));
+  for (const g of byLoginSession) g.label = String(who(g.label));
+
   const recent = (await q(`select * from usage_events where ${WHERE[range]} order by at desc limit 50`)).map((r) => ({
     at: iso(r.at)!,
-    username: (r.username as string) ?? null,
+    username: (who(r.username) as string) ?? null,
     ideaTitle: (r.idea_title as string) ?? (r.idea_id as string) ?? null,
     persona: (r.persona as string) ?? null,
     agent: String(r.agent),

@@ -23,6 +23,32 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [guest, setGuest] = useState(false);
+  const [guestName, setGuestName] = useState("");
+
+  async function enterAsGuest(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || !guestName.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/auth/guest", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: guestName }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setError(data.error ?? "Couldn't start a guest session. Try again.");
+        setBusy(false);
+        return;
+      }
+      window.location.assign(safeNext(params.get("next")));
+    } catch {
+      setError("Couldn't reach the server. Check your connection and try again.");
+      setBusy(false);
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -110,7 +136,23 @@ function LoginForm() {
             {busy ? "Logging in…" : "Log in"}
           </button>
         </form>
-        <p className="mt-4 text-center text-xs text-navy/55">No account? Ask whoever runs this app to add you.</p>
+        {/* No account: come in as a guest, with just your name */}
+        {guest ? (
+          <form onSubmit={enterAsGuest} className="card mt-3 space-y-3 bg-paper/95 p-5 backdrop-blur" noValidate>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium text-ink">Your name</span>
+              <input className="field" name="guest-name" autoComplete="name" value={guestName} onChange={(e) => setGuestName(e.target.value)} maxLength={40} autoFocus />
+            </label>
+            <button type="submit" disabled={busy || !guestName.trim()} className="btn-primary w-full">
+              {busy ? "Opening…" : "Continue as a guest"}
+            </button>
+          </form>
+        ) : (
+          <button type="button" onClick={() => setGuest(true)} className="btn-ghost mt-3 w-full">
+            👋 Continue as a guest
+          </button>
+        )}
+        <p className="mt-4 text-center text-xs text-navy/55">No account? Continue as a guest, or ask whoever runs this app to add you.</p>
         <Link href="/need" className="mt-4 inline-flex w-full items-center justify-center gap-3 rounded-full bg-gradient-to-r from-indigo via-[#7B6FE0] to-teal px-5 py-3 text-base font-semibold text-paper shadow-[0_8px_30px_-6px_rgba(98,87,217,0.6)] ring-2 ring-indigo/30 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_36px_-6px_rgba(98,87,217,0.75)]">
           <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-paper/90 text-sm text-indigo-deep">
             ▶

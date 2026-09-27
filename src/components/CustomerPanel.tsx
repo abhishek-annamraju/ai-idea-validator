@@ -464,6 +464,7 @@ export function CustomerPanel({ idea, persona }: { idea: Idea; persona: PersonaD
         <BeforeAfter
           result={result}
           personaName="the customer trio"
+          feedback={{ personaId: persona.id, personaName: "the customer trio", ideaId: idea.id, ideaTitle: idea.structure.headline, sessionId: convId ?? undefined }}
           onApply={applyResult}
           discardLabel={leaving !== "no" ? "Not now, don't update" : "Keep talking"}
           onDiscard={() => {

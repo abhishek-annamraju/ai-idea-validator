@@ -290,6 +290,7 @@ function ResearchFarewell({ idea, session }: { idea: Idea; session: ResearchSess
         <BeforeAfter
           result={result}
           personaName="the research triplets"
+          feedback={{ personaId: "researcher", personaName: "the research team", ideaId: idea.id, ideaTitle: idea.structure.headline, sessionId: session.id }}
           eyebrow="After the research"
           footnote="Everything here comes from the team's findings and their sources, honestly labelled. Nothing is treated as proof; you decide what to believe."
           discardLabel="Not now, don't update"

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { agendaText, HAND_OVER_EVERY, leadDirection, leadsThisTurn } from "./lead";
+import { agendaText, HAND_OVER_EVERY, leadDirection, leadsThisTurn, nextTopic } from "./lead";
 import type { ChatMessage } from "../types";
 
 const said = (n: number): ChatMessage[] =>
@@ -25,5 +25,14 @@ describe("who drives the conversation", () => {
     expect(t).toContain("- why now");
     expect(t).toMatch(/Cover the ground/);
     expect(agendaText([])).toBe("");
+  });
+  it("they raise their agenda themselves: the next topic moves on every two of your replies, and wraps round", () => {
+    const agenda = ["funding", "equity", "GTM"];
+    expect(nextTopic(said(1), agenda)).toBe("funding");
+    expect(nextTopic(said(2), agenda)).toBe("equity");
+    expect(nextTopic(said(4), agenda)).toBe("GTM");
+    expect(nextTopic(said(6), agenda)).toBe("funding");
+    expect(leadDirection(said(2), "the table", "ONE question", agenda)).toContain("open this one yourselves next");
+    expect(nextTopic(said(2), [])).toBeNull();
   });
 });

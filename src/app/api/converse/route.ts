@@ -50,7 +50,8 @@ async function handle(req: NextRequest) {
     users: scrub(body.idea.users),
     openUnknowns: (body.idea.openUnknowns || []).map(scrub),
     openAssumptions: (body.idea.openAssumptions || []).map(scrub),
-    knowledge: typeof body.idea.knowledge === "string" ? scrub(body.idea.knowledge.slice(0, 8000)) : undefined,
+    knowledge: typeof body.idea.knowledge === "string" ? scrub(body.idea.knowledge.slice(0, 9000)) : undefined,
+    confident: Array.isArray(body.idea.confident) ? body.idea.confident.filter((c): c is string => typeof c === "string").slice(0, 4).map((c) => scrub(c.slice(0, 320))) : undefined,
     documents: typeof body.idea.documents === "string" ? scrub(body.idea.documents.slice(0, 14000)) : undefined,
     hasResearch: body.idea.hasResearch === true,
     sme:

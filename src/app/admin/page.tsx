@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Group, Range, UsageReport } from "@/lib/usage/report";
+import type { FeedbackEntry } from "@/lib/feedback";
 
 /**
  * Hidden admin page (not linked anywhere; admins only): what the app spends on
@@ -120,8 +121,70 @@ export default function AdminPage() {
             )}
           </div>
         )}
+
+        <Feedback />
       </div>
     </main>
+  );
+}
+
+const FACES = ["😞", "😕", "😐", "🙂", "🤩"];
+
+/** What people said after each finished discussion, newest first. */
+function Feedback() {
+  const [rows, setRows] = useState<FeedbackEntry[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    fetch("/api/admin/feedback")
+      .then(async (r) => {
+        if (!r.ok) throw new Error(r.status === 404 ? "Not found." : `Couldn't load feedback (${r.status}).`);
+        return ((await r.json()) as { feedback: FeedbackEntry[] }).feedback;
+      })
+      .then(setRows)
+      .catch((e: Error) => setError(e.message));
+  }, []);
+  const avg = rows?.length ? rows.reduce((a, r) => a + r.rating, 0) / rows.length : null;
+  return (
+    <section aria-label="Feedback" className="card mt-6 overflow-hidden">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-4">
+        <h2 className="font-display text-lg font-semibold text-ink">Feedback after discussions</h2>
+        <p className="text-xs text-navy/55">{rows ? `${rows.length} response${rows.length === 1 ? "" : "s"}${avg ? ` · average ${avg.toFixed(1)} / 5` : ""}` : error ?? "Loading…"}</p>
+      </div>
+      {rows && rows.length > 0 ? (
+        <div className="scroll-slim mt-3 max-h-[26rem] overflow-auto overscroll-contain">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead className="sticky top-0 z-10 bg-paper text-[11px] uppercase tracking-wider text-navy/55">
+              <tr>
+                <th className="px-3 py-2 font-semibold">When</th>
+                <th className="px-3 py-2 font-semibold">Who</th>
+                <th className="px-3 py-2 font-semibold">Discussion</th>
+                <th className="px-3 py-2 font-semibold">Idea</th>
+                <th className="px-3 py-2 font-semibold">Rating</th>
+                <th className="px-3 py-2 font-semibold">Comment</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={i} className="border-t border-stone/60 align-top">
+                  <td className="whitespace-nowrap px-3 py-2 text-xs text-navy/60">{new Date(r.at).toLocaleString()}</td>
+                  <td className="px-3 py-2">{r.guestName ? `${r.guestName} (guest)` : r.username ?? "—"}</td>
+                  <td className="px-3 py-2">{r.personaName ?? r.persona}</td>
+                  <td className="max-w-[12rem] truncate px-3 py-2" title={r.ideaTitle ?? ""}>
+                    {r.ideaTitle ?? "—"}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2" title={`${r.rating} / 5`}>
+                    {FACES[r.rating - 1]} {r.rating}
+                  </td>
+                  <td className="max-w-[22rem] whitespace-pre-wrap px-3 py-2 text-ink/80">{r.comment ?? <span className="text-navy/40">—</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="px-5 pb-4 pt-2 text-sm text-navy/60">{rows ? "No feedback yet." : ""}</p>
+      )}
+    </section>
   );
 }
 
