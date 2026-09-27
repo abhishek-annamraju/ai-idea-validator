@@ -3,6 +3,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod/v4";
 import { getPersona, UNIVERSAL_RULES, type PersonaDefinition } from "../personas";
 import { applyTurnShape, pickTurnShape, turnDirection } from "./turnShape";
+import { agendaText, leadDirection } from "./lead";
 import { BUDDY_CAST, CAST_BY_ID, castAs, EXPRESSIONS, EXPRESSION_NAMES, hasFace, inferFace, varyFace } from "../buddies";
 import { completeJSON, completeText, conversationModel } from "../ai/claude";
 import { uid, now } from "../id";
@@ -70,12 +71,18 @@ function systemFor(p: PersonaDefinition, idea: IdeaSnapshot): string {
     p.research
       ? "You care about evidence. If you cannot verify an external fact from a real source in this turn, mark it clearly as UNKNOWN. Never invent sources, numbers or competitors."
       : "",
+    agendaText(agendaOf(p)),
     UNIVERSAL_RULES,
     "\nThe idea under discussion:\n" + ideaContext(idea),
     "\nWrite like you're texting in a chat: short paragraphs, and put a blank line between separate thoughts so each lands as its own message.",
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+/** What a persona leads the conversation through. */
+function agendaOf(p: PersonaDefinition): string[] {
+  return p.agenda ?? p.investigates;
 }
 
 function speakerName(m: ChatMessage, names?: PersonaDefinition["castNames"]): string | null {
@@ -151,7 +158,10 @@ async function singleTurn(p: PersonaDefinition, req: ConverseRequest): Promise<C
     : "[Stage direction: the user just walked in to talk through their idea with you. Open the conversation naturally, in character. If you're a simulated or research persona, say so honestly in one short clause.]";
   const text = await completeText({
     system: systemFor(p, req.idea),
-    messages: withDirection(toApiMessages(req.action === "open" ? [] : req.messages, opening), req.action === "farewell" ? FAREWELL_DIRECTION : ""),
+    messages: withDirection(
+      toApiMessages(req.action === "open" ? [] : req.messages, opening),
+      req.action === "farewell" ? FAREWELL_DIRECTION : req.action === "reply" ? leadDirection(req.messages) : "",
+    ),
     maxTokens: 1500,
     effort: "low",
     model: conversationModel(),
@@ -254,12 +264,13 @@ Maya: I said you had one useful point.`,
     `How to write this turn:
 - Not everyone answers every time. Usually just ONE of them replies while the other listens; sometimes the other only chips in with a tiny reaction ("fair 😂", "oh no 😬", "🙄", "ok that's actually good 👀"); only now and then do both make a point. No fixed order, no taking turns. Follow any "[This turn: …]" direction exactly.
 - 1–3 short messages in total, each 1–2 sentences, like texts.
-- React to what you just heard and to each other. Opinions, jokes and quick stories beat questions. At most ONE question in the whole turn — often none.
+- React to what you just heard and to each other: opinions, jokes and quick stories, not an interview. At most ONE question in the whole turn, and the "[This turn: …]" direction says when they lead with it (usually: the last line moves the conversation on).
 - They're allowed to be wrong. They don't know market facts, statistics or industry numbers — when they don't know, they say so ("I don't know. We should check."). Never invent facts, numbers, companies or quotes.
 - Talk to the user as "you" and to each other by name. Sarcasm is fine; cruelty isn't.
 - Emojis: use them the way close friends do — most messages carry one that fits (🍳 😏 🙄 👀 💡 🔥 🤔 😂), never a pile.
 - Faces: vary them. Use the whole range (smug, sideeye, nerd, dreamy, nervous, hype, awkward, cool, laugh…), pick what fits THIS line's beat, and don't give the same person the same face twice in a row. In the conversation so far, the word in [brackets] after a name is the face they wore then: it isn't part of what they said, so never write it in the text.`,
     `For every message, pick the facial expression that fits its emotional beat:\n${faces}`,
+    agendaText(agendaOf(p)),
     UNIVERSAL_RULES,
     "The idea being discussed:\n" + ideaContext(idea),
   ].join("\n\n");
@@ -274,7 +285,10 @@ async function groupTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ch
       : "";
   // On an ordinary reply, decide who talks (often just one of them) and hold them to it.
   const shape = req.action === "reply" ? pickTurnShape(req.messages, p.cast ?? []) : ({ kind: "both" } as const);
-  const direction = req.action === "reply" ? turnDirection(shape, (id) => CAST_BY_ID[id]?.name ?? id) : "";
+  const direction =
+    req.action === "reply"
+      ? [turnDirection(shape, (id) => CAST_BY_ID[id]?.name ?? id), leadDirection(req.messages, "the friends", "ONE question from whoever speaks last (their own lane: Kai on behaviour, Maya on how it works)")].join("\n")
+      : "";
   const burst = await completeJSON({
     system: groupSystem(p, req.idea),
     messages: withDirection(toApiMessages(req.action === "open" ? [] : req.messages, opening), [farewell, direction].filter(Boolean).join("\n\n")),
@@ -374,10 +388,11 @@ function soloSystem(p: PersonaDefinition, idea: IdeaSnapshot, castId: string): s
       : "",
     profileText(p),
     referralText(p),
+    agendaText(agendaOf(p)),
     `How to write this turn:
 - What you say out loud, as ${st.lines} (each a sentence or two).
 - ${st.point}
-- At most ONE question in the whole turn, and only a sharp one; sometimes none.
+- At most ONE question in the whole turn, and a sharp one; the "[This turn: …]" direction says when you lead with it.
 - Stage directions only as a word or two in asterisks, rarely (*small smile*).`,
     `For every line, pick the face that fits its beat. Vary them: use the whole set, and don't wear the face you wore last (in the conversation so far, the word in [brackets] after your name is the face you wore then; never write it in your text):\n${faces}`,
     UNIVERSAL_RULES,
@@ -424,7 +439,10 @@ async function soloStageTurn(
   ]
     .filter(Boolean)
     .join("\n\n");
-  const history = withDirection(toApiMessages(req.action === "open" ? [] : req.messages, opening, p.castNames), farewell);
+  const history = withDirection(
+    toApiMessages(req.action === "open" ? [] : req.messages, opening, p.castNames),
+    farewell || (req.action === "reply" ? leadDirection(req.messages, "you", "ONE sharp question that takes the conversation to the next angle worth exploring") : ""),
+  );
   const burst = (await completeJSON({
     system,
     messages: history,
@@ -575,6 +593,7 @@ function duoSystem(p: PersonaDefinition, idea: IdeaSnapshot, web: boolean): stri
       : `LOOKING THINGS UP: live web search isn't available today. When something needs checking, say so and track it (legal_question / unknown / financial_assumption, or a founder unknown with its next test). Leave "check" with an empty query. Never pretend research happened.`,
     `NATURAL STOPPING POINTS: no timer, no fixed length. Stop naturally when the current question is understood, you've reached a useful conclusion, the remaining uncertainty is clearly identified, the next question belongs to another perspective, or you're repeating yourselves. Then one of them says so ("Okay, I think we know what we'd need to prove first.") and you set stoppingPoint to true. If the next question belongs to someone else (the business case → "investors", real customers → "end_user", lived experience of the domain → "domain_expert", outside evidence → "researcher"), say so and set referTo to that id.`,
     `${FACES_RULE}\n\n${faceList(DUO_IDS)}`,
+    agendaText(agendaOf(p)),
     UNIVERSAL_RULES,
     "Where the universal rules and the terrace differ on style, follow the terrace: talking out loud late at night, an emoji only rarely, and a whole turn is 1–4 short lines.",
     "Everything the investigation has established so far (the Observatory, the research, the SME, the customer calls, the Investor Team's business case). Build on it; don't rediscover it:\n" + ideaContext(idea),
@@ -605,6 +624,7 @@ function tableSystem(p: PersonaDefinition, idea: IdeaSnapshot, web: boolean): st
       : `LOOKING THINGS UP: live web search isn't available today. When something needs checking (a current regulation, a benchmark, a competitor), say it needs verifying and track it (legal_question / unknown / financial_assumption). Leave "check" with an empty query.`,
     `NATURAL STOPPING POINTS: there's no timer and no fixed number of messages. Stop naturally when the current business question has been explored, the team is repeating itself, a meaningful contradiction has emerged, the major assumptions have surfaced, the user has materially clarified the pitch, or the next question belongs to another perspective. Then Arjun (or whoever) says so naturally ("Okay. I think we've actually moved this forward.") and you set stoppingPoint to true. If the next open question belongs to someone else (real customers → "end_user", outside evidence → "researcher", lived experience of the domain → "domain_expert", what to build first → "cofounder"), say so in your own words and set referTo to that id. The user can always keep talking.`,
     `${FACES_RULE}\n\n${faces}`,
+    agendaText(agendaOf(p)),
     UNIVERSAL_RULES,
     "Where the universal rules and the table differ on style, follow the table: you're talking out loud over dinner, so an emoji only rarely, and a whole turn is 1–5 short lines.",
     "The idea under discussion, and everything learned about it so far (the Observatory, the research, the SME, the customer calls):\n" + ideaContext(idea),
@@ -691,6 +711,7 @@ async function tableTurn(p: PersonaDefinition, req: ConverseRequest): Promise<Ta
   const direction = [
     req.action === "open" ? "" : napkinText(notes, pitch, roster, { unknowns: openUnknowns, thesis: req.table?.thesis }),
     req.action === "farewell" ? spec.farewell : req.action === "reply" ? quietNudge(req.messages, roster) : "",
+    req.action === "reply" ? leadDirection(req.messages, "the table", "ONE clear question from whoever speaks last, about the next business question worth settling") : "",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -800,6 +821,7 @@ function customerSystem(p: PersonaDefinition, req: ConverseRequest, id: Customer
     archetypeText(id),
     identityText(id, req.customers?.[id]),
     `For every line, pick the face that fits its beat (you're on camera). Vary them; in the conversation so far, the word in [brackets] after your name is the face you wore then (never write it in your text):\n${faces}`,
+    agendaText(agendaOf(p)),
     UNIVERSAL_RULES,
     "Where the universal rules and your character differ on style, follow your character: you're speaking on a video call, so an emoji only rarely.",
     "What the user shared with you before the call (their idea and what their investigation has established so far; not anything said in other conversations):\n" + ideaContext(req.idea),
@@ -817,7 +839,14 @@ async function customerTurn(p: PersonaDefinition, req: ConverseRequest, id: Cust
   const own = req.action === "open" ? [] : ownThread(req.messages, id);
   const burst = await completeJSON({
     system: customerSystem(p, req, id),
-    messages: withDirection(toApiMessages(own, CUSTOMER_OPENING), req.action === "farewell" ? CUSTOMER_FAREWELL : ""),
+    messages: withDirection(
+      toApiMessages(own, CUSTOMER_OPENING),
+      req.action === "farewell"
+        ? CUSTOMER_FAREWELL
+        : req.action === "reply"
+          ? leadDirection(own, "you", "ONE question of your own, the kind a real customer asks (how it would work for you, what it costs, who else is using it), or the next thing from your own situation you'd want to talk about")
+          : "",
+    ),
     schema: CustomerBurst,
     maxTokens: 400,
     effort: "low",

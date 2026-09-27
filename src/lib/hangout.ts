@@ -138,7 +138,7 @@ function momentFace(id: string, table: Record<string, string[]>, usual: string, 
 export interface CastOnStage {
   id: string;
   face: string;
-  /** This person's lines in the current exchange (since you last spoke), newest last, ≤2. */
+  /** This person's lines in the current exchange (since you last spoke), newest last (the stage scrolls them). */
   lines: ChatMessage[];
   /** They said the most recent line. */
   speaking: boolean;
@@ -173,7 +173,8 @@ export function stageState(
   const lastLine = latest ?? [...visible].reverse().find((m) => m.role === "persona" && m.speaker);
 
   const cast = castIds.map((id): CastOnStage => {
-    const lines = spoken.filter((m) => m.speaker === id).slice(-2);
+    // Everything they've said since you last spoke: the bubbles scroll, so nothing is lost.
+    const lines = spoken.filter((m) => m.speaker === id);
     const speaking = Boolean(latest && latest.speaker === id);
     const moods = CAST_BY_ID[id]?.moods ?? { usual: "grin", pondering: "think", listening: "sip", greeting: "wave" };
     let face: string;

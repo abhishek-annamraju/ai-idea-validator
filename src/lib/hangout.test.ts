@@ -58,9 +58,9 @@ describe("hangout stage", () => {
     expect(typing.every((c) => !c.thinking && c.face !== "think")).toBe(true);
   });
 
-  it("keeps at most two lines per person in view", () => {
+  it("keeps every line each person said since you last spoke, oldest first (the bubbles scroll)", () => {
     const s = stageState(cast, [line("kai", "a", "grin"), line("kai", "b", "smug"), line("kai", "c", "laugh")], idle);
-    expect(s.cast[0].lines.map((m) => m.content)).toEqual(["b", "c"]);
+    expect(s.cast[0].lines.map((m) => m.content)).toEqual(["a", "b", "c"]);
   });
 
   it("has a valid reaction for every expression, for both buddies", () => {

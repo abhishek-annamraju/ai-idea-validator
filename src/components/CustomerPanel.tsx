@@ -646,7 +646,7 @@ function CallCard({
             )}
             {note && <p className="rounded-xl bg-paper/85 px-3 py-1.5 text-xs text-navy/70">{note.content}</p>}
             {lines.map((m) => (
-              <SpeechBubble key={m.id} message={m} active={m === newest} faded={m !== newest} tail="down" compact={!focused} />
+              <SpeechBubble key={m.id} message={m} active={m === newest} earlier={m !== newest} tail="down" compact={!focused} />
             ))}
           </div>
           </div>

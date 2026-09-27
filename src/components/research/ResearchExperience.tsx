@@ -985,27 +985,6 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
 
       {full && <FullInvestigation session={session} focusId={focusId} tab={tab} onTab={setTab} onClose={() => setFull(false)} />}
 
-      {/* Your call: rabbit holes, next to the team connecting the dots */}
-      {(session.rabbitHoles.length > 0 || session.moments.length > 0) && (
-        <div className={`grid gap-4 ${session.rabbitHoles.length > 0 && session.moments.length > 0 ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}>
-          {session.rabbitHoles.length > 0 && <RabbitHoles session={session} set={set} />}
-          {session.moments.length > 0 && (
-            <section aria-label="The team talking it through" className="card flex flex-col bg-paper/90 backdrop-blur">
-              <p className="label-eyebrow px-5 pt-4">🧵 At the board</p>
-              <div className="scroll-slim mt-2 max-h-[26rem] flex-1 space-y-4 overflow-y-auto px-5 pb-4">
-                {session.moments.slice(-3).map((mo) => (
-                  <div key={mo.id} className="space-y-2">
-                    {mo.lines.map((l, i) => (
-                      <MeetingLine key={i} line={{ id: `${mo.id}-${i}`, speaker: l.researcherId, text: l.text, emotion: l.emotion, createdAt: mo.createdAt }} />
-                    ))}
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
-      )}
-
       {/* Each researcher's desk, side by side, each scrolling on its own */}
       <section aria-label="What each researcher is finding" className="grid gap-4 lg:grid-cols-3">
         {RESEARCH_TEAM.map((r) => (
@@ -1014,7 +993,48 @@ function Workspace({ idea, session, caps }: { idea: Idea; session: ResearchSessi
       </section>
 
       {session.problemBrief && <ProblemBriefCard brief={session.problemBrief} session={session} />}
+
+      {/* At the bottom, closed until you open them: your call on the rabbit holes, and the team talking it through */}
+      {session.rabbitHoles.length > 0 && <RabbitHoles session={session} set={set} />}
+      {session.moments.length > 0 && (
+        <Fold id="at-the-board" title="🧵 At the board" hint="The team connecting each other's findings">
+          <div className="scroll-slim max-h-[26rem] space-y-4 overflow-y-auto px-5 pb-4">
+            {session.moments.slice(-3).map((mo) => (
+              <div key={mo.id} className="space-y-2">
+                {mo.lines.map((l, i) => (
+                  <MeetingLine key={i} line={{ id: `${mo.id}-${i}`, speaker: l.researcherId, text: l.text, emotion: l.emotion, createdAt: mo.createdAt }} />
+                ))}
+              </div>
+            ))}
+          </div>
+        </Fold>
+      )}
     </div>
+  );
+}
+
+/** A section that stays closed until you open it (or arrive at it by its link). */
+function Fold({ id, title, hint, children }: { id: string; title: string; hint?: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const check = () => {
+      if (window.location.hash === `#${id}`) setOpen(true);
+    };
+    check();
+    window.addEventListener("hashchange", check);
+    return () => window.removeEventListener("hashchange", check);
+  }, [id]);
+  return (
+    <details id={id} open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="card group scroll-mt-20 bg-paper/90 backdrop-blur">
+      <summary className="flex cursor-pointer list-none flex-wrap items-baseline justify-between gap-2 px-5 py-4 [&::-webkit-details-marker]:hidden">
+        <span className="label-eyebrow">{title}</span>
+        <span className="flex items-center gap-2 text-xs text-navy/55">
+          {hint}
+          <span aria-hidden className="transition-transform group-open:rotate-180">⌄</span>
+        </span>
+      </summary>
+      {children}
+    </details>
   );
 }
 
@@ -1038,12 +1058,8 @@ function RabbitHoles({ session, set }: { session: ResearchSession; set: (change:
   const holes = [...session.rabbitHoles].sort((a, b) => rank(a.status) - rank(b.status));
   const open = holes.filter((h) => h.status === "open" || h.status === "later").length;
   return (
-    <section id="rabbit-holes" aria-label="Rabbit holes" className="card scroll-mt-20 flex flex-col bg-paper/90 backdrop-blur">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-4">
-        <p className="label-eyebrow">🕳️ Rabbit holes · your call</p>
-        <p className="text-xs text-navy/55">{open ? `${open} waiting on you` : "All decided"}</p>
-      </div>
-      <div className="scroll-slim mt-2 grid max-h-[26rem] flex-1 gap-2 overflow-y-auto px-4 pb-4 sm:grid-cols-2">
+    <Fold id="rabbit-holes" title="🕳️ Rabbit holes · your call" hint={open ? `${open} waiting on you` : "All decided"}>
+      <div className="scroll-slim grid max-h-[26rem] gap-2 overflow-y-auto px-4 pb-4 sm:grid-cols-2 lg:grid-cols-3">
         {holes.map((rh) => {
           const t = researcherColor(rh.researcherId);
           const decided = rh.status === "investigating" || rh.status === "done";
@@ -1084,7 +1100,7 @@ function RabbitHoles({ session, set }: { session: ResearchSession; set: (change:
           );
         })}
       </div>
-    </section>
+    </Fold>
   );
 }
 

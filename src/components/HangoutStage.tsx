@@ -2,7 +2,7 @@
 
 import { AttachmentChips } from "@/components/Attach";
 import type { Attachment } from "@/lib/docs";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Nex } from "@/components/Companion";
 import { Inline, prefersReducedMotion, parseInline } from "@/components/ChatBits";
 import { useCastLookup } from "@/components/CastNames";
@@ -36,10 +36,8 @@ export function HangoutStage({
   const trio = castIds.length >= 3;
   const quad = castIds.length >= 4;
   const stage = stageState(castIds, visible, { awaiting, userTyping });
-  const latestLines = stage.cast
-    .flatMap((c) => c.lines)
-    .sort((a, b) => visible.indexOf(a) - visible.indexOf(b))
-    .slice(-2);
+  // Everything said since you last spoke, in order (the phone strip scrolls through it).
+  const latestLines = stage.cast.flatMap((c) => c.lines).sort((a, b) => visible.indexOf(a) - visible.indexOf(b));
   const newest = latestLines[latestLines.length - 1];
   const cast = useCastLookup();
   const names = castIds.map((id) => cast(id)?.name ?? id).join(" and ");
@@ -68,8 +66,8 @@ export function HangoutStage({
             : ""}
       </p>
 
-      {/* Phones: one bubble strip above both of them, tail pointing at whoever spoke */}
-      <div className="flex min-h-[132px] flex-col justify-end gap-2 pt-12 sm:hidden" aria-hidden>
+      {/* Phones: one bubble strip above both of them, tail pointing at whoever spoke; it scrolls, so nothing said is lost */}
+      <BubbleScroll count={latestLines.length} className="mt-12 max-h-[42vh] sm:hidden">
         {stage.lastUser && (
           <div className="flex justify-end">
             <YouBubble text={stage.lastUser.content} dim={latestLines.length > 0} attachments={stage.lastUser.attachments} />
@@ -90,9 +88,10 @@ export function HangoutStage({
                     : "center"
             }
             compact
+            earlier={m !== newest}
           />
         ))}
-      </div>
+      </BubbleScroll>
 
       {/* With three of them, what you said sits above them (there's no gap between them to put it in). */}
       {trio && stage.lastUser && (
@@ -110,21 +109,22 @@ export function HangoutStage({
       >
         {stage.cast.map((c) => (
           <div key={c.id} className="flex min-w-0 flex-col items-center justify-end">
-            {/* Wider screens: a bubble over each head */}
-            <div
-              className={`mb-3 hidden w-full flex-col items-center gap-2 sm:flex ${solo ? "max-w-[620px]" : quad ? "max-w-[270px]" : trio ? "max-w-[320px]" : "max-w-[400px]"}`}
-              aria-hidden
+            {/* Wider screens: a bubble over each head; earlier ones stay, and the column scrolls */}
+            <BubbleScroll
+              count={c.lines.length}
+              className={`mb-3 hidden w-full max-h-[min(44vh,420px)] sm:block ${solo ? "max-w-[620px]" : quad ? "max-w-[270px]" : trio ? "max-w-[320px]" : "max-w-[400px]"}`}
+              center
             >
               {c.lines.map((m, i) => (
                 <SpeechBubble
                   key={m.id}
                   message={m}
                   active={m === newest}
-                  faded={i < c.lines.length - 1}
+                  earlier={i < c.lines.length - 1}
                   tail="down"
                 />
               ))}
-            </div>
+            </BubbleScroll>
             <Figure member={c} large={solo} small={trio} tiny={quad} />
           </div>
         ))}
@@ -235,16 +235,47 @@ export function ThoughtCloud() {
   );
 }
 
+/**
+ * A column of speech bubbles that scrolls: everything said since you last
+ * spoke stays readable, and the newest line is kept in view as it arrives
+ * (unless you've scrolled up to reread something).
+ */
+function BubbleScroll({ count, className = "", center = false, children }: { count: number; className?: string; center?: boolean; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (el && pinned.current) el.scrollTo({ top: el.scrollHeight, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }, [count]);
+  return (
+    <div
+      ref={ref}
+      aria-hidden
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+      }}
+      className={`scroll-slim overflow-y-auto overscroll-contain ${className}`}
+    >
+      <div className={`flex min-h-full flex-col justify-end gap-2 pb-3 ${center ? "items-center" : ""}`}>{children}</div>
+    </div>
+  );
+}
+
 export function SpeechBubble({
   message,
   active,
   faded = false,
+  earlier = false,
   tail,
   compact = false,
 }: {
   message: ChatMessage;
   active: boolean;
+  /** Quieter, clamped to two lines (hover to read): for side views. */
   faded?: boolean;
+  /** Said earlier in this exchange: quieter, but whole. */
+  earlier?: boolean;
   tail: "down" | "left" | "right" | "center";
   compact?: boolean;
 }) {
@@ -259,7 +290,9 @@ export function SpeechBubble({
       } ${
         faded
           ? "group/bubble z-10 cursor-default text-sm opacity-60 hover:scale-[1.02] hover:opacity-100 hover:shadow-lift"
-          : active
+          : earlier
+            ? "text-[15px] opacity-75 hover:opacity-100"
+            : active
             ? "opacity-100"
             : "opacity-80 hover:opacity-100"
       } ${
@@ -277,10 +310,12 @@ export function SpeechBubble({
         <span className="line-clamp-2 group-hover/bubble:line-clamp-none">
           <Inline text={message.content} />
         </span>
+      ) : earlier ? (
+        <Inline text={message.content} />
       ) : (
         <SpokenText text={message.content} />
       )}
-      {!faded && (
+      {!faded && !earlier && (
         <span
           aria-hidden
           className={`absolute -bottom-[9px] h-4 w-4 rotate-45 border-b-2 border-r-2 bg-paper ${tailPos}`}
