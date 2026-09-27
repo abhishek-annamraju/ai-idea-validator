@@ -15,7 +15,7 @@ import { SESSION_COOKIE, authSecret, verifySession } from "@/lib/auth/token";
  * Locally, without them, the app runs open, as before.
  */
 
-const PUBLIC = [/^\/login$/, /^\/why2?$/, /^\/api\/auth\/(login|logout|me)$/];
+const PUBLIC = [/^\/login$/, /^\/(why2?|need)$/, /^\/api\/auth\/(login|logout|me)$/];
 
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

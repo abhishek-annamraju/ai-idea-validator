@@ -231,22 +231,22 @@ function Checks({ j, className = "" }: { j: Journey; className?: string }) {
 
 // ——— The validation tool —————————————————————————————————————————————————
 
-/** Where its yellow notes land: over the reports, around you. */
+/** Where its yellow notes land: over the reports, around you (never over your request or the progress card). */
 const TOOL_STICKY_SPOTS = [
   { l: "4%", t: "62%", r: -6 },
-  { l: "72%", t: "22%", r: 5 },
+  { l: "1%", t: "52%", r: 5 },
   { l: "40%", t: "52%", r: -3 },
   { l: "2%", t: "78%", r: 4 },
   { l: "66%", t: "30%", r: -5 },
   { l: "26%", t: "70%", r: 6 },
   { l: "22%", t: "30%", r: 5 },
-  { l: "48%", t: "22%", r: -4 },
+  { l: "46%", t: "31%", r: -4 },
   { l: "72%", t: "46%", r: 3 },
   { l: "10%", t: "42%", r: -4 },
   { l: "56%", t: "40%", r: 6 },
   { l: "34%", t: "36%", r: -6 },
   { l: "54%", t: "60%", r: -3 },
-  { l: "4%", t: "26%", r: 4 },
+  { l: "4%", t: "34%", r: 4 },
   { l: "24%", t: "56%", r: -5 },
   { l: "36%", t: "46%", r: -2 },
 ];
@@ -282,7 +282,8 @@ function ToolsSide({ f }: { f: ToolsFrame }) {
         <div
           key={p.key}
           className="absolute z-10 w-[28%] animate-slap rounded-md bg-[#f7f3ea] px-1.5 py-1 text-ink shadow-[0_6px_18px_rgba(0,0,0,0.35)] sm:rounded-lg sm:px-2.5 sm:py-2"
-          style={{ left: `${p.x}%`, top: `${p.y + 12}%`, transform: `rotate(${p.r}deg)` }}
+          // They land below your request and the progress card (which sit at 20%), not under them.
+          style={{ left: `${p.x}%`, top: `${31 + p.y * 0.75}%`, transform: `rotate(${p.r}deg)` }}
         >
           <p className="truncate text-[8px] font-semibold sm:text-xs">{p.title}</p>
           <Paper kind={p.kind} />

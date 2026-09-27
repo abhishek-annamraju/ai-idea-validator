@@ -44,7 +44,7 @@ export default function HomePage() {
             <span className="font-display text-lg font-semibold tracking-tight">Nex</span>
           </div>
           <div className="flex items-center gap-1">
-            <Link href="/why2" className="btn hidden border border-amber/60 bg-amber-soft text-[#7A5418] shadow-card hover:bg-amber/30 sm:inline-flex">
+            <Link href="/need" className="btn hidden border border-amber/60 bg-amber-soft text-[#7A5418] shadow-card hover:bg-amber/30 sm:inline-flex">
               ▶ Why do you need this?
             </Link>
             <AccountChip />
@@ -100,7 +100,7 @@ export default function HomePage() {
               </button>
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <Link href="/why2" className="inline-flex items-center gap-3 rounded-full bg-gradient-to-r from-amber via-[#E8905A] to-coral px-5 py-3 text-base font-semibold text-ink shadow-[0_8px_30px_-6px_rgba(217,108,95,0.65)] ring-2 ring-amber/40 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_36px_-6px_rgba(217,108,95,0.8)]">
+              <Link href="/need" className="inline-flex items-center gap-3 rounded-full bg-gradient-to-r from-amber via-[#E8905A] to-coral px-5 py-3 text-base font-semibold text-ink shadow-[0_8px_30px_-6px_rgba(217,108,95,0.65)] ring-2 ring-amber/40 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_36px_-6px_rgba(217,108,95,0.8)]">
                 <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-ink/85 text-sm text-amber">
                   ▶
                 </span>

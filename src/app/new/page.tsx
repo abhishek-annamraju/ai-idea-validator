@@ -431,7 +431,7 @@ function NewIdeaInner() {
                     <button onClick={() => setMode(null)} className="btn-quiet">
                       Change idea type
                     </button>
-                    <Link href="/why2" className="ml-auto text-sm text-navy/60 hover:text-indigo hover:underline">
+                    <Link href="/need" className="ml-auto text-sm text-navy/60 hover:text-indigo hover:underline">
                       Not sure where to start? Why do you need this? →
                     </Link>
                   </>
