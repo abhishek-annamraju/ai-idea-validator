@@ -12,6 +12,8 @@ import { parseInvestigator, resolvePersona, type InvestigatorSpec } from "@/lib/
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Live replies and wrap-ups have their own budgets (70s / 60s) and fall back to the offline engine after.
+export const maxDuration = 90;
 
 /**
  * Conversation endpoint. Uses the live model when configured, otherwise the

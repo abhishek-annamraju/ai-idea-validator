@@ -20,7 +20,7 @@ export interface Totals {
   audioSeconds: number;
   /** Estimated US$ for the calls whose model price is known. */
   cost: number;
-  /** Some calls had no price (unknown model or OpenAI), so `cost` is a lower bound. */
+  /** Some calls had no price (unknown model), so `cost` is a lower bound. */
   costPartial: boolean;
   first: string | null;
   last: string | null;
@@ -97,6 +97,7 @@ function add(t: Totals, r: Raw) {
     cacheReadTokens: Number(r.cache_read_tokens),
     cacheWriteTokens: Number(r.cache_write_tokens),
     webSearches: Number(r.web_searches),
+    audioSeconds: Number(r.audio_seconds),
   };
   t.calls += Number(r.calls);
   t.inputTokens += c.inputTokens;
@@ -142,6 +143,7 @@ async function grouped(
         cacheReadTokens: Number(r.cache_read_tokens),
         cacheWriteTokens: Number(r.cache_write_tokens),
         webSearches: Number(r.web_searches),
+        audioSeconds: Number(r.audio_seconds),
       }),
     });
     if (!g.detail && detail) g.detail = detail(r);
@@ -207,6 +209,7 @@ export async function usageReport(range: Range): Promise<UsageReport> {
       cacheReadTokens: Number(r.cache_read_tokens),
       cacheWriteTokens: Number(r.cache_write_tokens),
       webSearches: Number(r.web_searches),
+      audioSeconds: Number(r.audio_seconds),
     }),
   }));
 

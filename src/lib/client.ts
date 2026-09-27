@@ -18,6 +18,8 @@ export async function converse(req: ConverseRequest, tag?: UsageTag): Promise<Co
     method: "POST",
     headers: { "content-type": "application/json", ...usageHeaders(tag) },
     body: JSON.stringify({ ...req, idea, messages }),
+    // The server answers within ~90s (live or offline); past that, stop waiting so the chat never hangs.
+    signal: AbortSignal.timeout(100_000),
   });
   if (!res.ok) throw new Error(`converse failed: ${res.status}`);
   return (await res.json()) as ConverseResponse;

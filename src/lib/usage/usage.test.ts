@@ -24,7 +24,11 @@ describe("counting a Claude response", () => {
     // Sonnet 5: $2 in + $1 out + $0.20 cache read + $0.10 searches
     expect(estimateCost("claude-sonnet-5", c)).toBeCloseTo(3.3, 5);
     expect(estimateCost("claude-opus-5-5", { ...c, cacheReadTokens: 0, webSearches: 0 })).toBeCloseTo(6, 5);
-    expect(estimateCost("gpt-transcribe", c)).toBeNull();
+    // Voice transcription: by the minute when OpenAI reports seconds, else by its tokens.
+    expect(estimateCost("gpt-transcribe", { ...c, audioSeconds: 120 })).toBeCloseTo(0.012, 6);
+    expect(estimateCost("gpt-4o-mini-transcribe", { ...c, audioSeconds: 60 })).toBeCloseTo(0.003, 6);
+    expect(estimateCost("gpt-transcribe", { inputTokens: 1_000_000, outputTokens: 100_000, cacheReadTokens: 0, cacheWriteTokens: 0, webSearches: 0 })).toBeCloseTo(7, 5);
+    expect(estimateCost("some-unknown-model", c)).toBeNull();
   });
 });
 

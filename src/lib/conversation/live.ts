@@ -1005,7 +1005,6 @@ export const BusinessCaseSchema = z.object({
   pitch: z.string().describe("the pitch as it now reads, one or two sentences, no more certain than the evidence"),
 });
 
-const TableConcludeSchema = ConcludeSchema.extend({ businessCase: BusinessCaseSchema });
 
 const TABLE_CONCLUDE = `This was ONE shared conversation at a table with four friends: Arjun (investor: the business case), Leela (go-to-market), Daniel (finance & economics) and Clara (legal & regulatory). They'd wrap up naturally ("Okay. I think we've actually moved this forward.") and leave the user a concise BUSINESS CASE SNAPSHOT in businessCase: business thesis, target customer, value proposition, business model, go-to-market, market (known / estimates / unknowns), economics, competition, legal / regulatory (constraints / to verify), key assumptions, contradictions, biggest risks, what we now believe, what we don't know, next experiments, and the pitch as it now reads.
 - NO score and NO verdict. The snapshot informs the user's decision; it never makes it.
@@ -1035,7 +1034,6 @@ export const FounderSnapshotSchema = z.object({
   thesis: z.string().describe("the founder thesis in one or two sentences, no more certain than the evidence"),
 });
 
-const FounderConcludeSchema = ConcludeSchema.extend({ founderSnapshot: FounderSnapshotSchema });
 
 const FOUNDER_CONCLUDE = `This was one late-night conversation on a terrace with two potential cofounders: Arin (tech: "Can we actually build this?") and Nia (operations: "Can we set up, operate and scale it?"). Leave the user a concise FOUNDER READINESS SNAPSHOT in founderSnapshot.
 - The purpose is NOT to say whether to build the company. NO score, NO verdict, never "you're ready", "your idea is good / bad" or "we approve". The user should leave understanding what it would actually take, what could go wrong, and exactly what's left to figure out.
@@ -1052,6 +1050,22 @@ const CONCLUDE_INSTRUCTION = `The conversation is wrapping up. Reflect honestly 
 - newEvidence: only what this conversation actually produced. Simulated personas use provenance "simulated".
 - dimensionUpdates: only dimensions this conversation genuinely moved, with a short note.
 Address the user as "you".`;
+
+/**
+ * A table's wrap-up in two calls at once: what changed (the usual conclusion)
+ * and the snapshot (business case / founder readiness). Each is half the
+ * size, so the whole thing finishes in about half the time.
+ */
+async function concludeInParts<K extends string, S>(system: string, content: string, snapshot: z.ZodType<{ [k in K]: S }>, key: K) {
+  const ask = <T,>(schema: z.ZodType<T>, extra: string) =>
+    completeJSON({ system, messages: [{ role: "user", content: `${content}\n\n${extra}` }], schema, maxTokens: 3000, effort: "medium" });
+  const [conclusion, snap] = await Promise.all([
+    ask(ConcludeSchema, `Fill in only what changed for the idea (the snapshot is written separately).`),
+    ask(snapshot, `Fill in only ${key}: the snapshot described above.`),
+  ]);
+  if (!conclusion || !snap) return null;
+  return { ...conclusion, [key]: snap[key] } as z.infer<typeof ConcludeSchema> & { [k in K]: S };
+}
 
 async function concludeLive(p: PersonaDefinition, req: ConverseRequest): Promise<InvestigationResult | null> {
   const line = (m: ChatMessage) => `${m.role === "user" ? "USER" : speakerName(m, p.castNames) ?? p.name}: ${m.content}`;
@@ -1085,18 +1099,9 @@ async function concludeLive(p: PersonaDefinition, req: ConverseRequest): Promise
     const pitch = req.table?.pitch ?? "";
     const unknowns = req.table?.unknowns ?? [];
     const hasEvidence = Boolean(req.idea.hasResearch) || /\bhttps?:\/\//.test(req.idea.knowledge ?? "") || notes.some((n) => n.kind === "fact" && n.sources?.length);
-    const r = await completeJSON({
-      system: systemFor(p, req.idea),
-      messages: [
-        {
-          role: "user",
-          content: `${CONCLUDE_INSTRUCTION}\n\n${FOUNDER_CONCLUDE}\n\n${napkinText(notes, pitch, DUO_ROSTER, { unknowns, thesis: req.table?.thesis })}\n\nTranscript:\n${transcript}`,
-        },
-      ],
-      schema: FounderConcludeSchema,
-      maxTokens: 3500,
-      effort: "medium",
-    });
+    // Two smaller calls side by side: one big schema was slow enough to leave the terrace "thinking".
+    const content = `${CONCLUDE_INSTRUCTION}\n\n${FOUNDER_CONCLUDE}\n\n${napkinText(notes, pitch, DUO_ROSTER, { unknowns, thesis: req.table?.thesis })}\n\nTranscript:\n${transcript}`;
+    const r = await concludeInParts(systemFor(p, req.idea), content, z.object({ founderSnapshot: FounderSnapshotSchema }), "founderSnapshot");
     if (!r) return null;
     const concluded = normalizeConclusion(r, p);
     const openQs = unknowns.filter((u) => u.status === "open").map((u) => u.question);
@@ -1108,13 +1113,8 @@ async function concludeLive(p: PersonaDefinition, req: ConverseRequest): Promise
     const pitch = req.table?.pitch ?? "";
     // What the table can honestly "believe": only with evidence (sources, the research report, customer calls).
     const hasEvidence = Boolean(req.idea.hasResearch) || /\bhttps?:\/\//.test(req.idea.knowledge ?? "") || /customer perspective/i.test(req.idea.knowledge ?? "");
-    const r = await completeJSON({
-      system: systemFor(p, req.idea),
-      messages: [{ role: "user", content: `${CONCLUDE_INSTRUCTION}\n\n${TABLE_CONCLUDE}\n\n${napkinText(notes, pitch)}\n\nTranscript:\n${transcript}` }],
-      schema: TableConcludeSchema,
-      maxTokens: 3500,
-      effort: "medium",
-    });
+    const content = `${CONCLUDE_INSTRUCTION}\n\n${TABLE_CONCLUDE}\n\n${napkinText(notes, pitch)}\n\nTranscript:\n${transcript}`;
+    const r = await concludeInParts(systemFor(p, req.idea), content, z.object({ businessCase: BusinessCaseSchema }), "businessCase");
     if (!r) return null;
     const base = withTableNotes(normalizeConclusion(r, p), notes, p.id);
     return { ...base, businessCase: normalizeBusinessCase(r.businessCase, pitch, { notes, hasEvidence }) };
@@ -1131,15 +1131,33 @@ async function concludeLive(p: PersonaDefinition, req: ConverseRequest): Promise
 
 // ---- Entry ------------------------------------------------------------------
 
+/** How long a live reply or wrap-up may take before the honest offline one stands in (the route allows 90s). */
+export const TURN_BUDGET_MS = 70_000;
+export const CONCLUDE_BUDGET_MS = 60_000;
+
+/** The value, or null if it isn't ready in time (so nobody is left "thinking" forever). */
+export async function withBudget<T>(work: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), ms)));
+  try {
+    return await Promise.race([work.catch(() => null), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function runLive(req: ConverseRequest): Promise<ConverseResponse> {
   const persona = resolvePersona(req.personaId, req.investigator);
   if (!persona) return runFallback(req);
-  const cast = persona.cast ?? [];
-
   if (req.action === "conclude") {
-    const result = await concludeLive(persona, req);
+    const result = await withBudget(concludeLive(persona, req), CONCLUDE_BUDGET_MS);
     return result ? { result, live: true, researched: false } : runFallback(req);
   }
+  return (await withBudget(liveTurn(persona, req), TURN_BUDGET_MS)) ?? runFallback(req);
+}
+
+async function liveTurn(persona: PersonaDefinition, req: ConverseRequest): Promise<ConverseResponse> {
+  const cast = persona.cast ?? [];
 
   if (persona.panel) {
     if (!isCustomerId(req.thread)) return runFallback(req);

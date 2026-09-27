@@ -66,6 +66,8 @@ export async function db(): Promise<Query> {
   )
     // Guests: a name, no password (see createGuest).
     .then(() => q("alter table app_users add column if not exists guest_name text"))
+    // A person's own trial limit in US$, when an admin has raised it (null: the default).
+    .then(() => q("alter table app_users add column if not exists usage_limit_usd real"))
     .then(
     () => undefined,
     (err) => {

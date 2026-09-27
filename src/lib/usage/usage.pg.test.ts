@@ -55,7 +55,8 @@ try {
     expect(r.totals.calls).toBe(5);
     expect(r.totals.inputTokens).toBe(1000 + 1500 + 4000 + 800 + 50);
     expect(r.totals.webSearches).toBe(2);
-    expect(r.totals.costPartial).toBe(true); // the OpenAI call has no price
+    expect(r.totals.costPartial).toBe(false); // voice transcription is priced too (12s at $0.006/min)
+    expect(r.byModel.find((g) => g.key === "gpt-transcribe")?.cost).toBeCloseTo(0.0012, 6);
 
     const byUser = Object.fromEntries(r.byUser.map((g) => [g.key, g]));
     expect(byUser.maya.calls).toBe(3);
@@ -76,7 +77,7 @@ try {
     expect(byUser.maya.cost).toBeCloseTo((6500 * 2 + 1000 * 10) / 1e6 + 0.02, 6);
     // Which models each group's calls went to.
     expect(byUser.kai.models.map((m) => m.model).sort()).toEqual(["claude-opus-5", "gpt-transcribe"]);
-    expect(byUser.kai.models.find((m) => m.model === "gpt-transcribe")?.cost).toBeNull();
+    expect(byUser.kai.models.find((m) => m.model === "gpt-transcribe")?.cost).toBeCloseTo(0.0012, 6);
     expect(idea1.models).toEqual([{ model: "claude-sonnet-5", calls: 3, cost: expect.any(Number) }]);
     expect(r.recent).toHaveLength(5);
     expect(r.recent[0].agent).toBe("speech-to-text");

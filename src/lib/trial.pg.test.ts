@@ -26,7 +26,7 @@ try {
   const { saveFeedback, listFeedback, parseFeedback } = await import("./feedback");
   const { recordUsage } = await import("./usage/record");
   const { withUsage } = await import("./usage/context");
-  const { clearTrialCache, trialUsedUp, TRIAL_HEADER } = await import("./usage/limit");
+  const { clearTrialCache, trialUsedUp, TRIAL_HEADER, peopleUsage, setUsageLimit } = await import("./usage/limit");
   const { usageReport } = await import("./usage/report");
   const { signSession } = await import("./auth/token");
 
@@ -84,5 +84,27 @@ try {
     expect((await blocked.json()).error).toMatch(/trial usage has been reached/i);
     expect((await run(1, "user")).status).toBe(200);
     expect((await run(8, "kai")).status).toBe(200);
+  });
+
+  it("an admin sees everyone's spend against their limit, and can raise it (or put it back)", async () => {
+    const g = await createGuest("Priya");
+    // 600k Sonnet 5 output tokens ≈ $6, plus a 2-minute voice note ≈ $0.012.
+    await recordUsage({ provider: "anthropic", model: "claude-sonnet-5", inputTokens: 0, outputTokens: 600_000 }, { agent: "research", userId: g.id, username: g.username });
+    await recordUsage({ provider: "openai", model: "gpt-transcribe", audioSeconds: 120 }, { agent: "speech-to-text", userId: g.id, username: g.username });
+    const who = { userId: g.id, username: g.username };
+    expect(await trialUsedUp(who)).toBe(true);
+
+    let [p] = (await peopleUsage()).filter((x) => x.userId === g.id);
+    expect(p).toMatchObject({ guestName: "Priya", limit: 5, custom: false });
+    expect(p.spent).toBeCloseTo(6.012, 5);
+
+    expect(await setUsageLimit(g.id, 20)).toBe(true);
+    [p] = (await peopleUsage()).filter((x) => x.userId === g.id);
+    expect(p).toMatchObject({ limit: 20, custom: true });
+    expect(await trialUsedUp(who)).toBe(false);
+
+    await setUsageLimit(g.id, null);
+    expect(await trialUsedUp(who)).toBe(true);
+    expect(await setUsageLimit(99_999, 10)).toBe(false);
   });
 });

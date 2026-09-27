@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Group, Range, UsageReport } from "@/lib/usage/report";
 import type { FeedbackEntry } from "@/lib/feedback";
+import type { PersonUsage } from "@/lib/usage/limit";
 
 /**
  * Hidden admin page (not linked anywhere; admins only): what the app spends on
@@ -90,6 +91,7 @@ export default function AdminPage() {
             )}
           </div>
         )}
+        {!error && <People />}
         {!error && !data && <p className="mt-6 text-sm text-navy/60">Loading…</p>}
 
         {t && data && (
@@ -125,6 +127,149 @@ export default function AdminPage() {
         <Feedback />
       </div>
     </main>
+  );
+}
+
+/** Everyone (accounts and guests): what they've spent, all time, against their limit, and a way to raise it. */
+function People() {
+  const [rows, setRows] = useState<PersonUsage[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [draft, setDraft] = useState<Record<number, string>>({});
+  useEffect(() => {
+    fetch("/api/admin/people")
+      .then(async (r) => {
+        if (!r.ok) throw new Error(r.status === 404 ? "Not found." : `Couldn't load people (${r.status}).`);
+        return ((await r.json()) as { people: PersonUsage[] }).people;
+      })
+      .then(setRows)
+      .catch((e: Error) => setError(e.message));
+  }, []);
+
+  async function setLimit(userId: number, limitUsd: number | null) {
+    setBusy(userId);
+    setError(null);
+    try {
+      const r = await fetch("/api/admin/people", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ userId, limitUsd }) });
+      const body = (await r.json().catch(() => ({}))) as { people?: PersonUsage[]; error?: string };
+      if (!r.ok || !body.people) throw new Error(body.error ?? `Couldn't change the limit (${r.status}).`);
+      setRows(body.people);
+      setDraft((d) => ({ ...d, [userId]: "" }));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const reached = rows?.filter((p) => p.limit !== null && p.spent >= p.limit).length ?? 0;
+  return (
+    <section aria-label="People and limits" className="card mt-6 overflow-hidden">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-4">
+        <h2 className="font-display text-lg font-semibold text-ink">People &amp; limits</h2>
+        <p className="text-xs text-navy/55">
+          {rows ? `${rows.length} ${rows.length === 1 ? "person" : "people"} · all-time spend · default limit $5${reached ? ` · ${reached} at their limit` : ""}` : error ?? "Loading…"}
+        </p>
+      </div>
+      {error && rows && <p className="px-5 pt-2 text-sm text-coral">{error}</p>}
+      {rows && rows.length > 0 ? (
+        <div className="scroll-slim mt-3 max-h-[26rem] overflow-auto overscroll-contain">
+          <table className="w-full min-w-[760px] text-left text-sm">
+            <thead className="sticky top-0 z-10 bg-paper text-[11px] uppercase tracking-wider text-navy/55">
+              <tr>
+                <th className="px-3 py-2 font-semibold">Who</th>
+                <th className="px-3 py-2 text-right font-semibold">Spent</th>
+                <th className="px-3 py-2 font-semibold">Limit</th>
+                <th className="px-3 py-2 font-semibold">Last seen</th>
+                <th className="px-3 py-2 font-semibold">Raise the limit</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((p) => {
+                const share = p.limit ? Math.min(1, p.spent / p.limit) : 0;
+                const full = p.limit !== null && p.spent >= p.limit;
+                const typed = Number(draft[p.userId]);
+                return (
+                  <tr key={p.userId} className="border-t border-stone/60 align-middle">
+                    <td className="px-3 py-2">
+                      <p className="font-medium text-ink">{p.guestName ?? p.username}</p>
+                      <p className="text-[11px] text-navy/50">
+                        {p.guestName ? `guest · ${p.username}` : p.role === "admin" ? "admin" : "account"}
+                      </p>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums">{usd(p.spent)}</td>
+                    <td className="min-w-[10rem] px-3 py-2">
+                      {p.limit === null ? (
+                        <span className="text-xs text-navy/55">No limit</span>
+                      ) : (
+                        <>
+                          <p className="text-xs tabular-nums">
+                            <span className={full ? "font-semibold text-coral" : "text-ink"}>{usd(p.limit)}</span>
+                            <span className="text-navy/50"> {p.custom ? "· raised" : "· default"}{full ? " · reached" : ""}</span>
+                          </p>
+                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-stone/60">
+                            <div className={`h-full rounded-full ${full ? "bg-coral" : share > 0.8 ? "bg-[#E0A23A]" : "bg-teal"}`} style={{ width: `${share * 100}%` }} />
+                          </div>
+                        </>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-xs text-navy/60">{when(p.lastLoginAt)}</td>
+                    <td className="px-3 py-2">
+                      {p.limit === null ? (
+                        <span className="text-xs text-navy/40">—</span>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {[5, 20].map((n) => (
+                            <button
+                              key={n}
+                              type="button"
+                              disabled={busy === p.userId}
+                              onClick={() => void setLimit(p.userId, p.limit! + n)}
+                              className="rounded-full border border-stone bg-paper px-2.5 py-1 text-xs font-medium text-ink hover:border-indigo hover:text-indigo disabled:opacity-50"
+                            >
+                              +${n}
+                            </button>
+                          ))}
+                          <form
+                            className="flex items-center gap-1"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              if (Number.isFinite(typed) && draft[p.userId]?.trim()) void setLimit(p.userId, typed);
+                            }}
+                          >
+                            <input
+                              type="number"
+                              min={0}
+                              step={1}
+                              inputMode="decimal"
+                              aria-label={`New limit for ${p.guestName ?? p.username}, in US dollars`}
+                              placeholder="$"
+                              value={draft[p.userId] ?? ""}
+                              onChange={(e) => setDraft((d) => ({ ...d, [p.userId]: e.target.value }))}
+                              className="w-16 rounded-full border border-stone bg-paper px-2 py-1 text-xs tabular-nums"
+                            />
+                            <button type="submit" disabled={busy === p.userId || !draft[p.userId]?.trim()} className="rounded-full bg-indigo px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40">
+                              Set
+                            </button>
+                          </form>
+                          {p.custom && (
+                            <button type="button" disabled={busy === p.userId} onClick={() => void setLimit(p.userId, null)} className="px-1 text-xs text-navy/55 hover:text-ink hover:underline">
+                              Reset
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="px-5 pb-4 pt-2 text-sm text-navy/60">{rows ? "No one yet." : ""}</p>
+      )}
+    </section>
   );
 }
 
