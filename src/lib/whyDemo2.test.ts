@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { BASE_RATE, LEFT_T, RIGHT_T, STAGES } from "./whyDemo";
-import { DURATION2, JOURNEYS, PAUSE, RUN_SECONDS2, T2, TOOLS, frame2, widths } from "./whyDemo2";
+import { DURATION2, JOURNEYS, PAUSE, RUN_SECONDS2, SLOW_HOLD, T2, TOOLS, frame2, widths } from "./whyDemo2";
 
 const real = (script: number) => script / BASE_RATE;
 
@@ -57,7 +57,16 @@ describe("Why this investigator? 2: three journeys", () => {
     const start = frame2(T2.inv.start + 0.01).investigator;
     expect(start.waiting).toBe(false);
     expect(frame2(T2.inv.end).investigator.final).toBe(true);
-    expect(T2.inv.end - T2.inv.start).toBeCloseTo(RIGHT_T.final - RIGHT_T.start, 5);
+    expect(T2.inv.end - T2.inv.start).toBeCloseTo(RIGHT_T.final - RIGHT_T.start + SLOW_HOLD, 5);
+    // "Good ideas are slow-cooked…" lands after the opener, and the story holds while it's read.
+    expect(frame2(T2.inv.slow - 0.05).slowCooked).toBe(false);
+    const held = frame2(T2.inv.slow + 0.1);
+    expect(held.slowCooked && held.investigator.opener).toBe(true);
+    expect(frame2(T2.inv.slow + SLOW_HOLD - 0.1).investigator.stage).toBe(-1);
+    expect(SLOW_HOLD).toBeGreaterThanOrEqual(3);
+    let slowFor = 0;
+    for (let t = T2.inv.start; t < T2.inv.end; t += 0.1) if (frame2(t).slowCooked) slowFor += 0.1;
+    expect(slowFor).toBeGreaterThanOrEqual(SLOW_HOLD + 1);
     let team = false;
     for (let t = T2.inv.start; t < T2.inv.end; t += 0.2) team ||= frame2(t).team;
     expect(team).toBe(true);

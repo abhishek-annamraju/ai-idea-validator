@@ -8,6 +8,7 @@ import {
   DURATION2,
   JOURNEYS,
   SCRIBBLE,
+  SLOW_COOKED,
   T2,
   TEAM_TOPICS,
   TITLE,
@@ -125,7 +126,17 @@ export function WhyDemo2() {
           </Window>
           <Window active={f.phase === "investigator"}>
             {f.invOpen ? (
-              <RightSide f={f.investigator}>
+              <RightSide
+                f={f.investigator}
+                afterOpener={
+                  f.slowCooked && (
+                    <div className="mt-1 max-w-lg animate-fadein rounded-2xl bg-[#1b1410]/55 px-3 py-2 backdrop-blur-sm sm:mt-2 sm:rounded-3xl sm:px-6 sm:py-4">
+                      <p className="font-display text-xs font-semibold text-amber sm:text-2xl">{SLOW_COOKED[0]}</p>
+                      <p className="mt-0.5 text-[10px] leading-snug text-paper/90 sm:mt-1 sm:text-lg">{SLOW_COOKED[1]}</p>
+                    </div>
+                  )
+                }
+              >
                 <InvestigatorExtras f={f} />
               </RightSide>
             ) : (

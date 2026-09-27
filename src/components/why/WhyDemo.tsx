@@ -600,7 +600,7 @@ function Clock({ f }: { f: LeftFrame }) {
 // ——— Right: the investigation ——————————————————————————————————————————
 
 /** Shared with "Why this investigator? 2" (which layers its extra details on top via `children`). */
-export function RightSide({ f, children }: { f: RightFrame; children?: React.ReactNode }) {
+export function RightSide({ f, children, afterOpener }: { f: RightFrame; children?: React.ReactNode; afterOpener?: React.ReactNode }) {
   const stage = f.stage >= 0 && f.stage < STAGES.length ? STAGES[f.stage] : undefined;
   return (
     <section aria-label={RIGHT.title} className="relative flex flex-col overflow-hidden">
@@ -649,6 +649,7 @@ export function RightSide({ f, children }: { f: RightFrame; children?: React.Rea
               </div>
             )}
             {f.opener && <p className="animate-fadein font-display text-sm font-semibold text-paper drop-shadow sm:text-2xl">{RIGHT.opener}</p>}
+            {f.opener && afterOpener}
           </div>
         )}
       </div>

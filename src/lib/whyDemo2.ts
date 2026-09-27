@@ -131,6 +131,8 @@ export const TEAM_TOPICS = [
   { icon: "💡", text: "Opportunities & next steps" },
 ];
 export const TEAM_LINE = "We'll investigate this idea with you and find what really matters.";
+/** Right after "Let's investigate it.": what the investigation is about. */
+export const SLOW_COOKED = ["Good ideas are slow-cooked.", "They get better when you bring different perspectives to the table."] as const;
 
 // ——— Timeline ——————————————————————————————————————————————————————————
 
@@ -139,6 +141,10 @@ export const SHORT_REAL = 15;
 const SHORT = SHORT_REAL * BASE_RATE;
 /** A breath between journeys: the ending stays up so you can read it. */
 export const PAUSE = 2.4;
+/** The slow-cooked line lands just after "Let's investigate it." (seconds into the investigation)… */
+const SLOW_AT = RIGHT_T.opener - RIGHT_T.start + 0.6;
+/** …and the investigation holds this long so it can be read. */
+export const SLOW_HOLD = 3.2;
 
 export const T2 = (() => {
   const chat = { start: 0, end: SHORT };
@@ -158,7 +164,8 @@ export const T2 = (() => {
     end: tools.end - 1.4,
   };
   // The investigation: the first story's right side, from its start to its end, in the big window.
-  const inv = { start: tools.end + PAUSE, end: tools.end + PAUSE + (RIGHT_T.final - RIGHT_T.start) };
+  const invStart = tools.end + PAUSE;
+  const inv = { start: invStart, slow: invStart + SLOW_AT, end: invStart + (RIGHT_T.final - RIGHT_T.start) + SLOW_HOLD };
   // The biryani, and its list, get their moment before everything's side by side.
   const final = inv.end + PAUSE + 1.6;
   const cta = final + 1.2;
@@ -194,6 +201,8 @@ export interface Frame2 {
   investigator: RightFrame;
   /** The investigation has started (its window is open). */
   invOpen: boolean;
+  /** "Good ideas are slow-cooked…", under the opener. */
+  slowCooked: boolean;
   /** The research team is at the desk (their topics show). */
   team: boolean;
   invEnd: boolean;
@@ -229,8 +238,9 @@ export function frame2(t: number): Frame2 {
     dim: false,
   };
 
-  // The investigation: the first story's right side, played from its start.
-  const invScript = RIGHT_T.start + Math.max(0, t - T2.inv.start);
+  // The investigation: the first story's right side, played from its start, holding on the slow-cooked line.
+  const elapsed = Math.max(0, t - T2.inv.start);
+  const invScript = RIGHT_T.start + (elapsed < SLOW_AT ? elapsed : Math.max(SLOW_AT, elapsed - SLOW_HOLD));
   const investigator = { ...rightAt(Math.min(invScript, RIGHT_T.final + 0.5)), waiting: t < T2.inv.start };
   const research = STAGES.findIndex((s) => s.key === "research");
   return {
@@ -239,6 +249,7 @@ export function frame2(t: number): Frame2 {
     tools,
     investigator,
     invOpen: t >= T2.inv.start,
+    slowCooked: t >= T2.inv.slow && investigator.stage < 0,
     team: investigator.stage === research && investigator.local >= 1.2,
     invEnd: t >= T2.inv.end,
     chatDone: t >= T2.chat.end,
