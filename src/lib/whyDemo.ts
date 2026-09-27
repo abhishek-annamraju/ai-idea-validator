@@ -316,6 +316,10 @@ export const DURATION = RIGHT_T.done + 2;
 
 /** The pace the page opens at. */
 export const DEFAULT_SPEED = 1;
+/** What "1×" actually plays at: the timeline is written a little fast, so 1× is 0.75 of it. */
+export const BASE_RATE = 0.75;
+/** How long it runs at 1×, in real seconds. */
+export const RUN_SECONDS = Math.round(DURATION / BASE_RATE);
 
 export interface LeftFrame {
   user: boolean;

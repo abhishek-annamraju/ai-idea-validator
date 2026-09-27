@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { buddySprite } from "./buddies";
-import { DEFAULT_SPEED, DURATION, IDEA_WORDS, FINAL, ILLUSTRATIVE, LEFT, LEFT_T, QUESTION_TIMES, RIGHT_T, STAGES, STAGE_STARTS, THINGS_LINES, FULL_STAGES, QUICK_STAGE, TOTAL, TOTAL_LABEL, leftAt, rightAt, stageLength, timeLabel } from "./whyDemo";
+import { BASE_RATE, RUN_SECONDS, DEFAULT_SPEED, DURATION, IDEA_WORDS, FINAL, ILLUSTRATIVE, LEFT, LEFT_T, QUESTION_TIMES, RIGHT_T, STAGES, STAGE_STARTS, THINGS_LINES, FULL_STAGES, QUICK_STAGE, TOTAL, TOTAL_LABEL, leftAt, rightAt, stageLength, timeLabel } from "./whyDemo";
 
 const sample = (from: number, to: number, step = 0.25) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
 
@@ -203,8 +203,10 @@ describe("the script", () => {
   });
 
   it("is short, labelled as a demo, and never claims validation", () => {
-    // At the default pace (1x), a little over a minute.
+    // "1×" plays the script at 0.75, a calmer pace to read along.
     expect(DEFAULT_SPEED).toBe(1);
+    expect(BASE_RATE).toBe(0.75);
+    expect(RUN_SECONDS).toBe(Math.round(DURATION / 0.75));
     expect(DURATION).toBeGreaterThanOrEqual(55);
     expect(DURATION).toBeLessThanOrEqual(90);
     expect(ILLUSTRATIVE).toMatch(/Illustrative/);

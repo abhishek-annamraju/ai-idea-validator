@@ -106,7 +106,7 @@ export default function HomePage() {
                 </span>
                 <span className="text-left leading-tight">
                   Why this investigator?
-                  <span className="block text-xs font-medium text-ink/70">Regular AI chat vs. an investigation, in about a minute</span>
+                  <span className="block text-xs font-medium text-ink/70">Regular AI chat vs. an investigation, in under 2 minutes</span>
                 </span>
               </Link>
               {ideas.length > 0 && (

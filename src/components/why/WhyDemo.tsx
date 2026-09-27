@@ -14,6 +14,8 @@ import {
   STAGES,
   THINGS_LINES,
   DEFAULT_SPEED,
+  BASE_RATE,
+  RIGHT_T,
   TOTAL_LABEL,
   leftAt,
   timeLabel,
@@ -24,6 +26,12 @@ import {
 } from "@/lib/whyDemo";
 
 const SPEEDS = [1, 1.5, 2];
+
+/** "1:05": a point in the timeline, in real time at 1×. */
+function clock(t: number): string {
+  const s = Math.round(t / BASE_RATE);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
 
 /** One clock for both sides, ticking about ten times a second. */
 function useClock() {
@@ -43,7 +51,8 @@ function useClock() {
     let raf = 0;
     let last = performance.now();
     const tick = (at: number) => {
-      now.current = Math.min(DURATION, now.current + ((at - last) / 1000) * speed);
+      // "1×" is BASE_RATE of the scripted timeline (a calmer pace to read along).
+      now.current = Math.min(DURATION, now.current + ((at - last) / 1000) * speed * BASE_RATE);
       last = at;
       setT((prev) => (Math.abs(prev - now.current) >= 0.1 || now.current >= DURATION ? now.current : prev));
       if (now.current >= DURATION) setPlaying(false);
@@ -58,8 +67,9 @@ function useClock() {
     };
   }, [playing, speed]);
   const seek = useCallback((to: number) => {
-    now.current = to;
-    setT(to);
+    const at = Math.max(0, Math.min(DURATION, to));
+    now.current = at;
+    setT(at);
   }, []);
   return { t, playing, setPlaying, speed, setSpeed, seek };
 }
@@ -123,8 +133,28 @@ export function WhyDemo() {
             Skip to the end
           </button>
         </div>
-        <div className="h-0.5 bg-white/10" aria-hidden>
-          <div className="h-full bg-gradient-to-r from-coral via-amber to-teal transition-[width] duration-100" style={{ width: `${(t / DURATION) * 100}%` }} />
+        {/* The timeline: drag to any moment (times are at 1×) */}
+        <div className="mx-auto flex max-w-[1400px] items-center gap-2 px-3 pb-1.5 sm:gap-3 sm:px-5">
+          <span className="w-9 shrink-0 text-right font-mono text-[10px] tabular-nums text-paper/55 sm:text-xs">{clock(t)}</span>
+          <div className="relative h-4 flex-1">
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/15">
+              <div className="h-full rounded-full bg-gradient-to-r from-coral via-amber to-teal" style={{ width: `${(t / DURATION) * 100}%` }} />
+            </div>
+            {/* Where the investigation starts */}
+            <span aria-hidden className="pointer-events-none absolute top-1/2 h-2.5 w-0.5 -translate-y-1/2 rounded bg-paper/50" style={{ left: `${(RIGHT_T.start / DURATION) * 100}%` }} title="The investigation starts" />
+            <input
+              type="range"
+              min={0}
+              max={DURATION}
+              step={0.1}
+              value={t}
+              onChange={(e) => seek(Number(e.target.value))}
+              aria-label="Move to a point in the demo"
+              aria-valuetext={`${clock(t)} of ${clock(DURATION)}`}
+              className="why-scrub absolute inset-0 h-4 w-full cursor-pointer appearance-none bg-transparent"
+            />
+          </div>
+          <span className="w-9 shrink-0 font-mono text-[10px] tabular-nums text-paper/40 sm:text-xs">{clock(DURATION)}</span>
         </div>
       </div>
 

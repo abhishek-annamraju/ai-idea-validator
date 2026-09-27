@@ -98,3 +98,27 @@ body {
 .scroll-slim::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* The Why demo's timeline: a round, glowing thumb over the gradient track */
+.why-scrub::-webkit-slider-runnable-track { background: transparent; height: 1rem; }
+.why-scrub::-moz-range-track { background: transparent; height: 1rem; }
+.why-scrub::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 14px;
+  width: 14px;
+  margin-top: 1px;
+  border-radius: 9999px;
+  background: #fffdf8;
+  border: 2px solid #e5a84b;
+  box-shadow: 0 0 10px 2px rgba(229, 168, 75, 0.55);
+}
+.why-scrub::-moz-range-thumb {
+  height: 12px;
+  width: 12px;
+  border-radius: 9999px;
+  background: #fffdf8;
+  border: 2px solid #e5a84b;
+  box-shadow: 0 0 10px 2px rgba(229, 168, 75, 0.55);
+}
+.why-scrub:focus-visible { outline: 2px solid #e5a84b; outline-offset: 2px; border-radius: 9999px; }

@@ -117,7 +117,7 @@ function LoginForm() {
           </span>
           <span className="text-left leading-tight">
             Why this investigator?
-            <span className="block text-xs font-medium text-ink/70">See the difference in about a minute</span>
+            <span className="block text-xs font-medium text-ink/70">See the difference in under 2 minutes</span>
           </span>
         </Link>
       </div>
