@@ -152,7 +152,7 @@ export function DocumentsPanel({ idea }: { idea: Idea }) {
                       <span className="block text-[11px] text-navy/55">
                         {formatSize(d.size)}
                         {d.pages ? ` · ${d.pages} ${d.pages === 1 ? "page" : "pages"}` : ""} · {s === "ready" ? (d.live ? "read" : d.kind === "image" ? "saved (the AI reads images when it's on)" : "text extracted") : s === "reading" ? "reading…" : d.error ?? "couldn't read"}
-                        {d.via !== "idea" ? ` · shared in a chat` : ""}
+                        {d.via === "existing" ? " · about what exists today" : d.via !== "idea" ? " · shared in a chat" : ""}
                       </span>
                     </span>
                   </button>

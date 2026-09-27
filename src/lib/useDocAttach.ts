@@ -55,8 +55,9 @@ export function useDocAttach({ ideaId, via, perMessage = false, ideaText = "" }:
     [ideaId, update],
   );
 
+  /** `as`: where it belongs, when it isn't `via` (a growth idea's "existing" documents). */
   const pick = useCallback(
-    (files: FileList | File[] | null) => {
+    (files: FileList | File[] | null, as?: string) => {
       const list = Array.from(files ?? []);
       if (!list.length) return;
       const current = ideaId ? useIdeaStore.getState().ideas[ideaId]?.documents ?? [] : localRef.current;
@@ -76,7 +77,7 @@ export function useDocAttach({ ideaId, via, perMessage = false, ideaText = "" }:
       if (!known.length || perMessage) setError(null);
       if (perMessage) setPendingIds((ids) => [...ids, ...known.map((f) => same(f)!.id).filter((id) => !ids.includes(id))]);
       for (const file of fresh) {
-        const doc: IdeaDocument = { id: uid("doc"), name: file.name.slice(0, 120), kind: docKind(file.name, file.type)!, size: file.size, status: "reading", via, addedAt: now() };
+        const doc: IdeaDocument = { id: uid("doc"), name: file.name.slice(0, 120), kind: docKind(file.name, file.type)!, size: file.size, status: "reading", via: as ?? via, addedAt: now() };
         if (ideaId) add(ideaId, doc);
         else setLocal((xs) => [...xs, doc]);
         if (perMessage) setPendingIds((ids) => [...ids, doc.id]);

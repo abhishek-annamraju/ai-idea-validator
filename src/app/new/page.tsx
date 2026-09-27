@@ -327,6 +327,7 @@ function NewIdeaInner() {
                       className="min-h-[110px] w-full resize-y bg-transparent p-2 text-ink outline-none placeholder:text-navy/35 read-only:opacity-70"
                     />
                     {interim && aim === "base" && <p className="px-2 pb-2 text-sm italic text-indigo">{interim}…</p>}
+                    <PartDocs docs={docs} part="existing" label="Attach docs about it" live={phase === "write"} />
                     <div aria-hidden className="mx-2 my-2 border-t border-dashed border-stone" />
                     <GrowthStep n={2} htmlFor="growth-new" title="What are you trying to bring in new?" hint="The change: a feature, a new market, a new model, a transformation." />
                   </>
@@ -349,14 +350,15 @@ function NewIdeaInner() {
                 {interim && aimRef.current === "text" && (
                   <p className="px-2 pb-2 text-sm italic text-indigo">{interim}…</p>
                 )}
-                {docs.all.length > 0 && (
+                {growth && <PartDocs docs={docs} part="idea" label="Attach docs about the new part" live={phase === "write"} />}
+                {!growth && docs.all.length > 0 && (
                   <div className="px-2 pb-2">
                     <DocChips docs={docs.all} onRemove={phase === "write" ? docs.remove : undefined} />
                   </div>
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone/70 px-2 pt-3">
                   <div className="flex items-center gap-2">
-                    {phase === "write" && <AttachButton onPick={docs.pick} disabled={docs.full} />}
+                    {phase === "write" && !growth && <AttachButton onPick={docs.pick} disabled={docs.full} />}
                     {phase === "write" && speech.supported ? (
                       <VoiceButton voice={speech} />
                     ) : phase === "write" && speech.checked ? (
@@ -530,6 +532,18 @@ function NewIdeaInner() {
         )}
       </div>
     </main>
+  );
+}
+
+/** A growth idea's box keeps its own documents: about what exists, or about the new part. */
+function PartDocs({ docs, part, label, live }: { docs: ReturnType<typeof useDocAttach>; part: "existing" | "idea"; label: string; live: boolean }) {
+  const mine = docs.all.filter((d) => (part === "existing" ? d.via === "existing" : d.via !== "existing"));
+  if (!live && !mine.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 px-2 pb-2">
+      {live && <AttachButton onPick={(f) => docs.pick(f, part)} disabled={docs.full} label={label} />}
+      <DocChips docs={mine} onRemove={live ? docs.remove : undefined} />
+    </div>
   );
 }
 

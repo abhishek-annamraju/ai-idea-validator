@@ -38,7 +38,7 @@ export interface IdeaDocument {
   /** Read by the model (true) or only extracted (false: offline). */
   live?: boolean;
   error?: string;
-  /** Where it was attached: "idea" (the idea page) or the persona's chat. */
+  /** Where it was attached: "idea" (the idea page), "existing" (a growth idea's what-exists-today), or the persona's chat. */
   via: string;
   addedAt: number;
 }
@@ -126,7 +126,7 @@ export function docsContext(docs: IdeaDocument[] | undefined): string {
     .map((d, i) => {
       const g = d.digest!;
       return [
-        `[D${i + 1}] "${d.name}" (${d.kind}${d.pages ? `, ${d.pages} pages` : ""})`,
+        `[D${i + 1}] "${d.name}" (${d.kind}${d.pages ? `, ${d.pages} pages` : ""})${d.via === "existing" ? ": about what exists today" : ""}`,
         `Summary: ${g.summary}`,
         g.keyPoints.length ? `Key points: ${g.keyPoints.map((p) => `- ${p}`).join(" ")}` : "",
         g.numbers.length ? `Figures: ${g.numbers.join("; ")}` : "",

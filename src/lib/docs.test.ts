@@ -116,6 +116,11 @@ describe("docs in the AI's context", () => {
     expect(c).not.toContain("[D2]");
     expect(docsContext([])).toBe("");
   });
+  it("a growth idea's documents about what exists today say so", () => {
+    const c = docsContext([{ ...doc, via: "existing" }, { ...doc, id: "d2", name: "plan.pdf" }]);
+    expect(c).toContain('[D1] "deck.pdf" (pdf, 12 pages): about what exists today');
+    expect(c).toContain('[D2] "plan.pdf" (pdf, 12 pages)\n');
+  });
   it("a message with attachments tells the persona what just arrived", () => {
     const t = withAttachments("Here's our deck", [{ id: "d1", name: "deck.pdf", kind: "pdf" }], [doc]);
     expect(t).toMatch(/^Here's our deck/);
