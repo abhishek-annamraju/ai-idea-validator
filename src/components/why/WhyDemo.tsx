@@ -30,16 +30,16 @@ import {
   type Stage,
 } from "@/lib/whyDemo";
 
-const SPEEDS = [1, 1.5, 2];
+export const SPEEDS = [1, 1.5, 2];
 
 /** "1:05": a point in the timeline, in real time at 1×. */
-function clock(t: number): string {
+export function clock(t: number): string {
   const s = Math.round(t / BASE_RATE);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 /** One clock for both sides, ticking about ten times a second. */
-function useClock() {
+export function useClock(duration = DURATION) {
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(DEFAULT_SPEED);
@@ -47,20 +47,20 @@ function useClock() {
   useEffect(() => {
     // Reduced motion: open on the end state (you can still press play).
     if (prefersReducedMotion()) {
-      now.current = DURATION;
-      setT(DURATION);
+      now.current = duration;
+      setT(duration);
     } else setPlaying(true);
-  }, []);
+  }, [duration]);
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
     let last = performance.now();
     const tick = (at: number) => {
       // "1×" is BASE_RATE of the scripted timeline (a calmer pace to read along).
-      now.current = Math.min(DURATION, now.current + ((at - last) / 1000) * speed * BASE_RATE);
+      now.current = Math.min(duration, now.current + ((at - last) / 1000) * speed * BASE_RATE);
       last = at;
-      setT((prev) => (Math.abs(prev - now.current) >= 0.1 || now.current >= DURATION ? now.current : prev));
-      if (now.current >= DURATION) setPlaying(false);
+      setT((prev) => (Math.abs(prev - now.current) >= 0.1 || now.current >= duration ? now.current : prev));
+      if (now.current >= duration) setPlaying(false);
       else raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -70,12 +70,12 @@ function useClock() {
       cancelAnimationFrame(raf);
       document.removeEventListener("visibilitychange", hide);
     };
-  }, [playing, speed]);
+  }, [playing, speed, duration]);
   const seek = useCallback((to: number) => {
-    const at = Math.max(0, Math.min(DURATION, to));
+    const at = Math.max(0, Math.min(duration, to));
     now.current = at;
     setT(at);
-  }, []);
+  }, [duration]);
   return { t, playing, setPlaying, speed, setSpeed, seek };
 }
 
@@ -444,7 +444,8 @@ const STICKY_SPOTS = [
 
 const BOOK_TINTS = ["#2f4a73", "#3b5b52", "#6b3d3d", "#3f3f6e", "#5a4a2e", "#304a5a", "#51365c"];
 
-function LeftSide({ f }: { f: LeftFrame }) {
+/** Shared with "Why this investigator? 2" (which gives it its own ending line). */
+export function LeftSide({ f, end = LEFT.end }: { f: LeftFrame; end?: readonly [string, string] | readonly string[] }) {
   const shownQuestions = LEFT.questions.slice(0, f.questions);
   return (
     <section aria-label={LEFT.title} className="relative overflow-hidden">
@@ -572,9 +573,9 @@ function LeftSide({ f }: { f: LeftFrame }) {
       {/* The end */}
       {f.end && (
         <div className="absolute inset-x-[6%] bottom-[2%] z-40 animate-pop rounded-2xl border-2 border-white/40 bg-coral px-2 py-1.5 text-center font-display text-xs font-semibold leading-tight text-paper shadow-[0_0_30px_8px_rgba(217,108,95,0.45)] sm:inset-x-[18%] sm:rounded-3xl sm:py-3 sm:text-xl">
-          {LEFT.end[0]}
+          {end[0]}
           <br />
-          {LEFT.end[1]}
+          {end[1]}
         </div>
       )}
     </section>
@@ -598,7 +599,8 @@ function Clock({ f }: { f: LeftFrame }) {
 
 // ——— Right: the investigation ——————————————————————————————————————————
 
-function RightSide({ f }: { f: RightFrame }) {
+/** Shared with "Why this investigator? 2" (which layers its extra details on top via `children`). */
+export function RightSide({ f, children }: { f: RightFrame; children?: React.ReactNode }) {
   const stage = f.stage >= 0 && f.stage < STAGES.length ? STAGES[f.stage] : undefined;
   return (
     <section aria-label={RIGHT.title} className="relative flex flex-col overflow-hidden">
@@ -674,6 +676,7 @@ function RightSide({ f }: { f: RightFrame }) {
           </>
         )}
       </div>
+      {children}
     </section>
   );
 }
@@ -742,7 +745,7 @@ function StageCard({ s, f }: { s: Stage; f: RightFrame }) {
   );
 }
 
-function Title({ icon, title, subtitle, tone, children }: { icon: string; title: string; subtitle: string; tone: "cold" | "warm"; children?: React.ReactNode }) {
+export function Title({ icon, title, subtitle, tone, children }: { icon: string; title: string; subtitle: string; tone: "cold" | "warm"; children?: React.ReactNode }) {
   return (
     <div className="relative z-10 mx-auto flex flex-col items-center px-1.5 pt-2 text-center sm:pt-4">
       <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
@@ -784,7 +787,7 @@ const AVATAR = {
   lg: "h-14 w-14 sm:h-24 sm:w-24 lg:h-28 lg:w-28",
 } as const;
 
-function Avatar({ id, size }: { id: string; size: keyof typeof AVATAR }) {
+export function Avatar({ id, size }: { id: string; size: keyof typeof AVATAR }) {
   const c = CAST_BY_ID[id];
   return (
     <span className={`block overflow-hidden rounded-full border-2 border-paper/90 bg-gradient-to-b from-[#F6C9A4] to-[#FBE3CF] shadow-lift ${AVATAR[size]}`}>

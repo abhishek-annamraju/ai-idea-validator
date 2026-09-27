@@ -120,6 +120,15 @@ function LoginForm() {
             <span className="block text-xs font-medium text-ink/70">See the difference in under 2 minutes</span>
           </span>
         </Link>
+        <Link href="/why2" className="mt-2 inline-flex w-full items-center justify-center gap-3 rounded-full bg-gradient-to-r from-indigo via-[#7B6FE0] to-teal px-5 py-3 text-base font-semibold text-paper shadow-[0_8px_30px_-6px_rgba(98,87,217,0.6)] ring-2 ring-indigo/30 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_36px_-6px_rgba(98,87,217,0.75)]">
+          <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-paper/90 text-sm text-indigo-deep">
+            ▶
+          </span>
+          <span className="text-left leading-tight">
+            Why this investigator? 2
+            <span className="block text-xs font-medium text-paper/80">Chat vs. validation tools vs. an investigation</span>
+          </span>
+        </Link>
       </div>
       </div>
     </main>
