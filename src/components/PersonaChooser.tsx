@@ -21,6 +21,9 @@ import { Nex } from "@/components/Companion";
  * overwhelming a new user, only a few perspectives show at first — the rest
  * unlock behind "meet everyone".
  */
+/** Always in the list, never tucked behind "Meet everyone": the Investor Team and the Potential Cofounders. */
+const ALWAYS_SHOWN = ["investors", "cofounder"];
+
 export function PersonaChooser({ idea }: { idea: Idea }) {
   const [showAll, setShowAll] = useState(false);
   const [open, setOpen] = useState(false);
@@ -66,8 +69,10 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
 
   // Anyone you've already seen moves down the list (in the usual order otherwise).
   const others = all.filter((p) => p.id !== rec.primary.id).sort((a, b) => Number(visited.has(a.id)) - Number(visited.has(b.id)));
-  const curated = others.slice(0, 3);
-  const shown = showAll ? others : curated;
+  // Always in view: the first few, plus the Investor Team and the Potential Cofounders.
+  const curated = others.filter((p, i) => i < 3 || ALWAYS_SHOWN.includes(p.id));
+  // Behind "Meet everyone": the rest, and the investigators you create yourself.
+  const more = others.filter((p) => !curated.includes(p));
 
   return (
     <div className="space-y-5">
@@ -110,36 +115,76 @@ export function PersonaChooser({ idea }: { idea: Idea }) {
         {open && (
           <div id="other-perspectives" className="mt-3 animate-risein">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-              {shown.map((p) => (
+              {curated.map((p) => (
                 <PersonaRow key={p.id} persona={p} ideaId={idea.id} visited={visited.has(p.id)} research={research} />
               ))}
-              <CreateYourOwnRow ideaId={idea.id} />
-              {investigators.map((inv) => (
-                <Link
-                  key={inv.id}
-                  href={`/idea/${idea.id}/talk/${personaIdOf(inv)}`}
-                  className="flex items-center gap-3 rounded-2xl border border-teal/30 bg-paper/90 p-4 shadow-card transition-all hover:-translate-y-0.5 hover:shadow-lift"
-                >
-                  <span className="h-11 w-11 shrink-0 overflow-hidden rounded-full bg-teal-soft" aria-hidden>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={buddySprite("nox", "wink")} alt="" className="h-full w-full object-cover object-top" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-x-2">
-                      <span className="font-medium leading-tight text-ink">{inv.who.name || "Nox"}</span>
-                      <span className="chip bg-teal-soft text-[#276B68]">✨ Yours</span>
-                    </span>
-                    <span className="line-clamp-1 block text-sm text-navy/65">{titleOf(inv)}</span>
-                  </span>
-                </Link>
-              ))}
             </div>
-            {others.length > curated.length && (
-              <button onClick={() => setShowAll((v) => !v)} className="btn-quiet mt-3 w-full justify-center">
-                {showAll
-                  ? "Show fewer"
-                  : `Meet everyone — ${others.length - curated.length} more perspective${others.length - curated.length > 1 ? "s" : ""} →`}
-              </button>
+            <button
+              onClick={() => setShowAll((v) => !v)}
+              aria-expanded={showAll}
+              aria-controls="everyone-else"
+              className={`group mt-4 flex w-full items-center gap-3 rounded-2xl border-2 px-4 py-3.5 text-left transition-all duration-200 ${
+                showAll ? "border-stone bg-paper/80 hover:bg-paper" : "border-indigo/40 bg-indigo-soft/80 shadow-card hover:-translate-y-0.5 hover:border-indigo hover:shadow-lift"
+              }`}
+            >
+              {!showAll && (
+                <span aria-hidden className="flex shrink-0 -space-x-2">
+                  {more.slice(0, 3).map((p) => (
+                    <span key={p.id} className="grid h-9 w-9 place-items-center overflow-hidden rounded-full text-base ring-2 ring-paper" style={{ backgroundColor: token(p.token).soft }}>
+                      {p.cast?.length ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={buddySprite(p.cast[0], CAST_BY_ID[p.cast[0]]?.moods.greeting)} alt="" className="h-full w-full object-cover object-top" />
+                      ) : (
+                        p.emoji
+                      )}
+                    </span>
+                  ))}
+                  <span className="h-9 w-9 overflow-hidden rounded-full bg-teal-soft ring-2 ring-paper">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={buddySprite("nox", "idea")} alt="" className="h-full w-full object-cover object-top" />
+                  </span>
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-indigo-deep">{showAll ? "Show fewer" : "Meet everyone"}</span>
+                {!showAll && (
+                  <span className="block text-sm text-navy/70">
+                    {more.length > 0 ? `${more.length} more perspective${more.length > 1 ? "s" : ""}, ` : ""}
+                    {investigators.length ? `your ${investigators.length} investigator${investigators.length > 1 ? "s" : ""}, ` : ""}
+                    and create your own investigator
+                  </span>
+                )}
+              </span>
+              <span aria-hidden className={`shrink-0 text-lg text-indigo transition-transform ${showAll ? "rotate-180" : "group-hover:translate-x-0.5"}`}>
+                {showAll ? "⌃" : "→"}
+              </span>
+            </button>
+            {showAll && (
+              <div id="everyone-else" className="mt-3 grid animate-risein gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                {more.map((p) => (
+                  <PersonaRow key={p.id} persona={p} ideaId={idea.id} visited={visited.has(p.id)} research={research} />
+                ))}
+                {investigators.map((inv) => (
+                  <Link
+                    key={inv.id}
+                    href={`/idea/${idea.id}/talk/${personaIdOf(inv)}`}
+                    className="flex items-center gap-3 rounded-2xl border border-teal/30 bg-paper/90 p-4 shadow-card transition-all hover:-translate-y-0.5 hover:shadow-lift"
+                  >
+                    <span className="h-11 w-11 shrink-0 overflow-hidden rounded-full bg-teal-soft" aria-hidden>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={buddySprite("nox", "wink")} alt="" className="h-full w-full object-cover object-top" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-x-2">
+                        <span className="font-medium leading-tight text-ink">{inv.who.name || "Nox"}</span>
+                        <span className="chip bg-teal-soft text-[#276B68]">✨ Yours</span>
+                      </span>
+                      <span className="line-clamp-1 block text-sm text-navy/65">{titleOf(inv)}</span>
+                    </span>
+                  </Link>
+                ))}
+                <CreateYourOwnRow ideaId={idea.id} />
+              </div>
             )}
           </div>
         )}
