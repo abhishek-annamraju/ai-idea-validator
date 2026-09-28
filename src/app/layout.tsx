@@ -4,6 +4,7 @@ import "./globals.css";
 import { ResearchRunner } from "@/components/research/ResearchRunner";
 import { SaveStatus } from "@/components/SaveStatus";
 import { TrialNotice } from "@/components/TrialNotice";
+import { ContactFooter } from "@/components/ContactFooter";
 
 const display = Fraunces({
   subsets: ["latin"],
@@ -51,6 +52,8 @@ export default function RootLayout({
     >
       <body>
         {children}
+        {/* who to reach, at the bottom of every page */}
+        <ContactFooter />
         {/* your research team keeps working in the background, wherever you are */}
         <ResearchRunner />
         {/* your ideas are saved to your account: say so when it matters */}
