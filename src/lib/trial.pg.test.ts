@@ -62,6 +62,12 @@ try {
     expect(rows.map((r) => r.persona)).toEqual(["buddies", "mentor"]);
     expect(rows[1]).toMatchObject({ guestName: "Priya", personaName: "Remy", rating: 4, comment: "Sharp questions" });
     expect(parseFeedback({ persona: "mentor", rating: 9 })).toBeNull();
+    // An email is optional; when given it's kept (lower-cased) and shown to the admin, and a bad one is refused.
+    await saveFeedback(parseFeedback({ persona: "mentor", rating: 5, email: "  Priya@Example.COM " })!, { userId: 3 });
+    expect((await listFeedback())[0]).toMatchObject({ rating: 5, email: "priya@example.com" });
+    expect(rows[0].email).toBeNull();
+    expect(parseFeedback({ persona: "mentor", rating: 5, email: "not-an-email" })).toBeNull();
+    expect(parseFeedback({ persona: "mentor", rating: 5, email: "" })?.email).toBeNull();
   });
 
   it("once someone has spent the trial, AI routes answer 'trial reached'; the owner's 'user' account never does", async () => {

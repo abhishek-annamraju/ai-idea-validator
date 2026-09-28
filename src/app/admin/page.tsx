@@ -312,7 +312,14 @@ function Feedback() {
               {rows.map((r, i) => (
                 <tr key={i} className="border-t border-stone/60 align-top">
                   <td className="whitespace-nowrap px-3 py-2 text-xs text-navy/60">{new Date(r.at).toLocaleString()}</td>
-                  <td className="px-3 py-2">{r.guestName ? `${r.guestName} (guest)` : r.username ?? "—"}</td>
+                  <td className="px-3 py-2">
+                    {r.guestName ? `${r.guestName} (guest)` : r.username ?? "—"}
+                    {r.email && (
+                      <a href={`mailto:${r.email}`} className="block text-xs text-indigo hover:underline">
+                        {r.email}
+                      </a>
+                    )}
+                  </td>
                   <td className="px-3 py-2">{r.personaName ?? r.persona}</td>
                   <td className="max-w-[12rem] truncate px-3 py-2" title={r.ideaTitle ?? ""}>
                     {r.ideaTitle ?? "—"}

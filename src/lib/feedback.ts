@@ -3,7 +3,7 @@ import { createIfMissing, db } from "./auth/db";
 /**
  * Feedback after each finished discussion: how useful it was (1–5) and
  * anything they want to say, logged with who gave it (their username, or the
- * name a guest gave) so the admin can read it.
+ * name a guest gave, and an email if they left one) so the admin can read it.
  */
 
 export interface FeedbackEntry {
@@ -17,6 +17,8 @@ export interface FeedbackEntry {
   sessionId: string | null;
   rating: number;
   comment: string | null;
+  /** Optional: where to reach them. */
+  email: string | null;
 }
 
 let ready: Promise<void> | null = null;
@@ -39,7 +41,9 @@ async function table() {
       rating integer not null check (rating between 1 and 5),
       comment text
     )`,
-  ).then(
+  )
+    .then(() => q("alter table app_feedback add column if not exists email text"))
+    .then(
     () => undefined,
     (err) => {
       ready = null;
@@ -50,6 +54,13 @@ async function table() {
   return q;
 }
 
+/** A plausible email address (lower-cased), or null. */
+export function cleanEmail(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const e = v.trim().toLowerCase();
+  return e.length <= 254 && /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[a-z]{2,}$/.test(e) ? e : null;
+}
+
 const text = (v: unknown, n: number) => (typeof v === "string" && v.trim() ? v.replace(/\s+/g, " ").trim().slice(0, n) : null);
 
 /** What the browser sent, checked: null when it isn't usable. */
@@ -58,6 +69,9 @@ export function parseFeedback(body: unknown): Omit<FeedbackEntry, "at" | "userna
   const rating = Number(b.rating);
   const persona = text(b.persona, 60);
   if (!persona || !Number.isInteger(rating) || rating < 1 || rating > 5) return null;
+  // Optional, but if one was given it has to look like an email.
+  const email = cleanEmail(b.email);
+  if (text(b.email, 300) && !email) return null;
   return {
     persona,
     personaName: text(b.personaName, 80),
@@ -66,15 +80,16 @@ export function parseFeedback(body: unknown): Omit<FeedbackEntry, "at" | "userna
     sessionId: text(b.sessionId, 80),
     rating,
     comment: text(b.comment, 2000),
+    email,
   };
 }
 
 export async function saveFeedback(f: NonNullable<ReturnType<typeof parseFeedback>>, who: { userId?: number; username?: string; guestName?: string | null }) {
   const q = await table();
   await q(
-    `insert into app_feedback (user_id, username, guest_name, idea_id, idea_title, persona, persona_name, session_id, rating, comment)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-    [who.userId ?? null, who.username ?? null, who.guestName ?? null, f.ideaId, f.ideaTitle, f.persona, f.personaName, f.sessionId, f.rating, f.comment],
+    `insert into app_feedback (user_id, username, guest_name, idea_id, idea_title, persona, persona_name, session_id, rating, comment, email)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [who.userId ?? null, who.username ?? null, who.guestName ?? null, f.ideaId, f.ideaTitle, f.persona, f.personaName, f.sessionId, f.rating, f.comment, f.email],
   );
 }
 
@@ -92,5 +107,6 @@ export async function listFeedback(limit = 300): Promise<FeedbackEntry[]> {
     sessionId: (r.session_id as string) ?? null,
     rating: Number(r.rating),
     comment: (r.comment as string) ?? null,
+    email: (r.email as string) ?? null,
   }));
 }

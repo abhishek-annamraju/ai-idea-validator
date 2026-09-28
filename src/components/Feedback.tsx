@@ -27,6 +27,17 @@ const markAsked = (id: string) => {
   }
 };
 
+/** The email they gave last time, so they don't have to type it again (this browser only). */
+const EMAIL_KEY = "ei-feedback-email-v1";
+const savedEmail = () => {
+  try {
+    return localStorage.getItem(EMAIL_KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
+const looksLikeEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(e.trim());
+
 const FACES = ["😞", "😕", "😐", "🙂", "🤩"];
 const LABELS = ["Not useful", "A little useful", "Okay", "Useful", "Really useful"];
 
@@ -36,24 +47,39 @@ export function FeedbackCard({ about }: { about: FeedbackAbout }) {
   const [hidden, setHidden] = useState(true);
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
 
   useEffect(() => setHidden(asked().includes(key)), [key]);
+  useEffect(() => setEmail(savedEmail()), []);
   if (hidden && state !== "sent") return null;
 
   async function send() {
     if (!rating) return;
+    if (email.trim() && !looksLikeEmail(email)) {
+      setError("That email doesn't look right.");
+      setState("error");
+      return;
+    }
     setState("sending");
+    setError(null);
     try {
       const res = await fetch("/api/feedback", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ persona: about.personaId, personaName: about.personaName, ideaId: about.ideaId, ideaTitle: about.ideaTitle, sessionId: about.sessionId, rating, comment }),
+        body: JSON.stringify({ persona: about.personaId, personaName: about.personaName, ideaId: about.ideaId, ideaTitle: about.ideaTitle, sessionId: about.sessionId, rating, comment, email: email.trim() }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error);
       markAsked(key);
+      try {
+        if (email.trim()) localStorage.setItem(EMAIL_KEY, email.trim());
+      } catch {
+        /* not remembered, that's all */
+      }
       setState("sent");
-    } catch {
+    } catch (e) {
+      setError((e as Error).message || null);
       setState("error");
     }
   }
@@ -103,11 +129,25 @@ export function FeedbackCard({ about }: { about: FeedbackAbout }) {
             className="field mt-3 resize-none text-sm"
             aria-label="Your comments"
           />
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (state === "error") setState("idle");
+            }}
+            maxLength={254}
+            autoComplete="email"
+            inputMode="email"
+            placeholder="Your email, if we can follow up (optional)"
+            className="field mt-2 text-sm"
+            aria-label="Your email (optional)"
+          />
           <div className="mt-2 flex items-center gap-3">
             <button type="button" onClick={() => void send()} disabled={state === "sending"} className="btn-primary !px-4 !py-1.5 text-sm">
               {state === "sending" ? "Sending…" : "Send feedback"}
             </button>
-            {state === "error" && <span className="text-xs text-coral">Couldn&apos;t send it just now. Try again?</span>}
+            {state === "error" && <span className="text-xs text-coral">{error ?? "Couldn't send it just now. Try again?"}</span>}
           </div>
         </>
       )}
