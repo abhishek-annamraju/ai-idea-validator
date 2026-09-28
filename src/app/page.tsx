@@ -1,5 +1,6 @@
 "use client";
 
+import { GiveFeedback } from "@/components/Feedback";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Companion, CompanionSay, Nex } from "@/components/Companion";
@@ -44,6 +45,7 @@ export default function HomePage() {
             <span className="font-display text-lg font-semibold tracking-tight">Nex</span>
           </div>
           <div className="flex items-center gap-1">
+            <GiveFeedback className="mr-1" />
             <Link href="/need" className="btn hidden border border-amber/60 bg-amber-soft text-[#7A5418] shadow-card hover:bg-amber/30 sm:inline-flex">
               ▶ Why do you need this?
             </Link>

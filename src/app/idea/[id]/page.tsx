@@ -1,5 +1,6 @@
 "use client";
 
+import { GiveFeedback } from "@/components/Feedback";
 import { Inline } from "@/components/ChatBits";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -95,6 +96,7 @@ export default function ObservatoryPage() {
         <div className="flex items-center justify-between">
           <BackLink href="/">All ideas</BackLink>
           <div className="flex items-center gap-2">
+            <GiveFeedback idea={{ id: idea.id, title: idea.structure.headline }} />
             <MyNotes idea={idea} />
             <ModeBadge mode={idea.mode} />
             <DeleteIdea idea={idea} variant="text" onDeleted={() => router.push("/")} />

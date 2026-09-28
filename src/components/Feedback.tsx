@@ -41,8 +41,12 @@ const looksLikeEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(e.tri
 const FACES = ["😞", "😕", "😐", "🙂", "🤩"];
 const LABELS = ["Not useful", "A little useful", "Okay", "Useful", "Really useful"];
 
-/** After a finished discussion: how useful was it (1–5), and anything to add. Logged for the admin. */
-export function FeedbackCard({ about }: { about: FeedbackAbout }) {
+/**
+ * After a finished discussion: how useful was it (1–5), and anything to add.
+ * Logged for the admin. With `always` (the "Give feedback" button) it shows
+ * every time it's opened, and `onDone` closes it after sending or skipping.
+ */
+export function FeedbackCard({ about, always = false, question, onDone }: { about: FeedbackAbout; always?: boolean; question?: string; onDone?: () => void }) {
   const key = about.sessionId ?? `${about.ideaId}:${about.personaId}`;
   const [hidden, setHidden] = useState(true);
   const [rating, setRating] = useState(0);
@@ -51,7 +55,7 @@ export function FeedbackCard({ about }: { about: FeedbackAbout }) {
   const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
 
-  useEffect(() => setHidden(asked().includes(key)), [key]);
+  useEffect(() => setHidden(!always && asked().includes(key)), [key, always]);
   useEffect(() => setEmail(savedEmail()), []);
   if (hidden && state !== "sent") return null;
 
@@ -71,13 +75,14 @@ export function FeedbackCard({ about }: { about: FeedbackAbout }) {
         body: JSON.stringify({ persona: about.personaId, personaName: about.personaName, ideaId: about.ideaId, ideaTitle: about.ideaTitle, sessionId: about.sessionId, rating, comment, email: email.trim() }),
       });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error);
-      markAsked(key);
+      if (!always) markAsked(key);
       try {
         if (email.trim()) localStorage.setItem(EMAIL_KEY, email.trim());
       } catch {
         /* not remembered, that's all */
       }
       setState("sent");
+      if (onDone) window.setTimeout(onDone, 1800);
     } catch (e) {
       setError((e as Error).message || null);
       setState("error");
@@ -85,17 +90,22 @@ export function FeedbackCard({ about }: { about: FeedbackAbout }) {
   }
 
   if (state === "sent")
-    return <p className="mt-5 rounded-2xl bg-moss-soft/60 px-4 py-3 text-sm text-ink/80">Thanks, that helps us make these conversations better. 🙏</p>;
+    return (
+      <p role="status" className={`${always ? "" : "mt-5 "}rounded-2xl bg-moss-soft/60 px-4 py-3 text-sm text-ink/80`}>
+        Thanks, that helps us make {always ? "the app" : "these conversations"} better. 🙏
+      </p>
+    );
 
   return (
-    <section aria-label="Your feedback" className="mt-5 rounded-2xl border border-stone bg-warmbg/70 p-4">
+    <section aria-label="Your feedback" className={`${always ? "" : "mt-5 "}rounded-2xl border border-stone bg-warmbg/70 p-4`}>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-semibold text-ink">How useful was your time with {about.personaName}?</p>
+        <p className="text-sm font-semibold text-ink">{question ?? `How useful was your time with ${about.personaName}?`}</p>
         <button
           type="button"
           onClick={() => {
-            markAsked(key);
+            if (!always) markAsked(key);
             setHidden(true);
+            onDone?.();
           }}
           className="text-xs text-navy/50 hover:text-ink"
         >
@@ -152,5 +162,47 @@ export function FeedbackCard({ about }: { about: FeedbackAbout }) {
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * "Give feedback", any time: opens the same feedback box in a small pop-up,
+ * about the app as a whole (and the idea you're on, if any). Logged for the
+ * admin like the rest.
+ */
+export function GiveFeedback({ idea, className = "" }: { idea?: { id: string; title: string }; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [open]);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => (setRound((r) => r + 1), setOpen(true))}
+        aria-label="Give feedback"
+        className={`inline-flex items-center gap-1.5 rounded-full border border-indigo/30 bg-paper/90 px-3 py-1.5 text-sm font-medium text-indigo-deep shadow-card backdrop-blur transition-colors hover:border-indigo hover:bg-paper ${className}`}
+      >
+        <span aria-hidden>💬</span>
+        <span className="hidden sm:inline">Give feedback</span>
+      </button>
+      {open && (
+        <div className="fixed inset-0 z-[75] grid place-items-center bg-ink/35 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Give feedback" className="w-full max-w-md animate-pop rounded-3xl bg-paper p-3 shadow-lift">
+            <FeedbackCard
+              key={round}
+              always
+              question="How is the app working for you?"
+              about={{ personaId: "app", personaName: "General (the app)", ideaId: idea?.id ?? "", ideaTitle: idea?.title ?? "" }}
+              onDone={() => setOpen(false)}
+            />
+          </div>
+        </div>
+      )}
+    </>
   );
 }
