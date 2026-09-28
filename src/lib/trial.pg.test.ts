@@ -68,6 +68,11 @@ try {
     expect(rows[0].email).toBeNull();
     expect(parseFeedback({ persona: "mentor", rating: 5, email: "not-an-email" })).toBeNull();
     expect(parseFeedback({ persona: "mentor", rating: 5, email: "" })?.email).toBeNull();
+    // "Give feedback": the short form is kept (only real questions and options) and read back.
+    const general = parseFeedback({ persona: "app", personaName: "General (the app)", rating: 4, answers: { purpose: "A new idea", useful: ["The research team", "Hacked!"], recommend: ["Yes", "No"], bogus: "x" } })!;
+    expect(general.answers).toEqual({ purpose: ["A new idea"], useful: ["The research team"], recommend: ["Yes"] });
+    await saveFeedback(general, { userId: 3 });
+    expect((await listFeedback())[0].answers).toEqual(general.answers);
   });
 
   it("once someone has spent the trial, AI routes answer 'trial reached'; the owner's 'user' account never does", async () => {

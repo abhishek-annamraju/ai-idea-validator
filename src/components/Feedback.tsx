@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { QUICK_FORM, type QuickAnswers } from "@/lib/feedbackForm";
 
 export interface FeedbackAbout {
   personaId: string;
@@ -52,6 +53,7 @@ export function FeedbackCard({ about, always = false, question, onDone }: { abou
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
   const [email, setEmail] = useState("");
+  const [answers, setAnswers] = useState<QuickAnswers>({});
   const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
 
@@ -72,7 +74,7 @@ export function FeedbackCard({ about, always = false, question, onDone }: { abou
       const res = await fetch("/api/feedback", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ persona: about.personaId, personaName: about.personaName, ideaId: about.ideaId, ideaTitle: about.ideaTitle, sessionId: about.sessionId, rating, comment, email: email.trim() }),
+        body: JSON.stringify({ persona: about.personaId, personaName: about.personaName, ideaId: about.ideaId, ideaTitle: about.ideaTitle, sessionId: about.sessionId, rating, comment, email: email.trim(), answers: always ? answers : undefined }),
       });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error);
       if (!always) markAsked(key);
@@ -128,17 +130,52 @@ export function FeedbackCard({ about, always = false, question, onDone }: { abou
           </button>
         ))}
       </div>
-      {rating > 0 && (
+      {(always || rating > 0) && (
         <>
           <textarea
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            rows={2}
+            rows={always ? 3 : 2}
             maxLength={2000}
-            placeholder="Anything that worked, or didn't? (optional)"
+            placeholder={always ? "Tell us anything: what worked, what didn't, what you'd love to see (optional)" : "Anything that worked, or didn't? (optional)"}
             className="field mt-3 resize-none text-sm"
             aria-label="Your comments"
           />
+          {always && (
+            // The short form: a tap each, all optional.
+            <div className="mt-3 space-y-2.5">
+              {QUICK_FORM.map((q) => (
+                <fieldset key={q.id}>
+                  <legend className="text-xs font-semibold text-ink/80">
+                    {q.question}
+                    {q.multi && <span className="font-normal text-navy/50"> (pick any)</span>}
+                  </legend>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {q.options.map((o) => {
+                      const on = answers[q.id]?.includes(o) ?? false;
+                      return (
+                        <button
+                          key={o}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() =>
+                            setAnswers((a) => {
+                              const cur = a[q.id] ?? [];
+                              const next = q.multi ? (on ? cur.filter((x) => x !== o) : [...cur, o]) : on ? [] : [o];
+                              return { ...a, [q.id]: next };
+                            })
+                          }
+                          className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${on ? "border-indigo bg-indigo-soft font-medium text-indigo-deep" : "border-stone bg-paper text-navy/75 hover:border-indigo/50"}`}
+                        >
+                          {o}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+          )}
           <input
             type="email"
             value={email}
@@ -154,9 +191,10 @@ export function FeedbackCard({ about, always = false, question, onDone }: { abou
             aria-label="Your email (optional)"
           />
           <div className="mt-2 flex items-center gap-3">
-            <button type="button" onClick={() => void send()} disabled={state === "sending"} className="btn-primary !px-4 !py-1.5 text-sm">
+            <button type="button" onClick={() => void send()} disabled={state === "sending" || !rating} className="btn-primary shrink-0 whitespace-nowrap !px-4 !py-1.5 text-sm">
               {state === "sending" ? "Sending…" : "Send feedback"}
             </button>
+            {!rating && <span className="text-xs text-navy/55">Pick a face above to send.</span>}
             {state === "error" && <span className="text-xs text-coral">{error ?? "Couldn't send it just now. Try again?"}</span>}
           </div>
         </>
@@ -192,7 +230,7 @@ export function GiveFeedback({ idea, className = "" }: { idea?: { id: string; ti
       </button>
       {open && (
         <div className="fixed inset-0 z-[75] grid place-items-center bg-ink/35 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
-          <div role="dialog" aria-modal="true" aria-label="Give feedback" className="w-full max-w-md animate-pop rounded-3xl bg-paper p-3 shadow-lift">
+          <div role="dialog" aria-modal="true" aria-label="Give feedback" className="scroll-slim max-h-[90dvh] w-full max-w-md animate-pop overflow-y-auto rounded-3xl bg-paper p-3 shadow-lift">
             <FeedbackCard
               key={round}
               always

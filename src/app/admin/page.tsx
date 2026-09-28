@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Group, Range, UsageReport } from "@/lib/usage/report";
 import type { FeedbackEntry } from "@/lib/feedback";
+import { answersText } from "@/lib/feedbackForm";
 import type { PersonUsage } from "@/lib/usage/limit";
 
 /**
@@ -327,7 +328,14 @@ function Feedback() {
                   <td className="whitespace-nowrap px-3 py-2" title={`${r.rating} / 5`}>
                     {FACES[r.rating - 1]} {r.rating}
                   </td>
-                  <td className="max-w-[22rem] whitespace-pre-wrap px-3 py-2 text-ink/80">{r.comment ?? <span className="text-navy/40">—</span>}</td>
+                  <td className="max-w-[22rem] whitespace-pre-wrap px-3 py-2 text-ink/80">
+                    {r.comment ?? (r.answers ? null : <span className="text-navy/40">—</span>)}
+                    {answersText(r.answers).map((line) => (
+                      <span key={line} className="mt-0.5 block text-xs text-navy/60">
+                        {line}
+                      </span>
+                    ))}
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -1,4 +1,5 @@
 import { createIfMissing, db } from "./auth/db";
+import { cleanAnswers, type QuickAnswers } from "./feedbackForm";
 
 /**
  * Feedback after each finished discussion: how useful it was (1–5) and
@@ -19,6 +20,8 @@ export interface FeedbackEntry {
   comment: string | null;
   /** Optional: where to reach them. */
   email: string | null;
+  /** The short form in "Give feedback" (question id → what they picked). */
+  answers: QuickAnswers | null;
 }
 
 let ready: Promise<void> | null = null;
@@ -43,6 +46,7 @@ async function table() {
     )`,
   )
     .then(() => q("alter table app_feedback add column if not exists email text"))
+    .then(() => q("alter table app_feedback add column if not exists answers text"))
     .then(
     () => undefined,
     (err) => {
@@ -81,15 +85,16 @@ export function parseFeedback(body: unknown): Omit<FeedbackEntry, "at" | "userna
     rating,
     comment: text(b.comment, 2000),
     email,
+    answers: cleanAnswers(b.answers),
   };
 }
 
 export async function saveFeedback(f: NonNullable<ReturnType<typeof parseFeedback>>, who: { userId?: number; username?: string; guestName?: string | null }) {
   const q = await table();
   await q(
-    `insert into app_feedback (user_id, username, guest_name, idea_id, idea_title, persona, persona_name, session_id, rating, comment, email)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-    [who.userId ?? null, who.username ?? null, who.guestName ?? null, f.ideaId, f.ideaTitle, f.persona, f.personaName, f.sessionId, f.rating, f.comment, f.email],
+    `insert into app_feedback (user_id, username, guest_name, idea_id, idea_title, persona, persona_name, session_id, rating, comment, email, answers)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    [who.userId ?? null, who.username ?? null, who.guestName ?? null, f.ideaId, f.ideaTitle, f.persona, f.personaName, f.sessionId, f.rating, f.comment, f.email, f.answers ? JSON.stringify(f.answers) : null],
   );
 }
 
@@ -108,5 +113,14 @@ export async function listFeedback(limit = 300): Promise<FeedbackEntry[]> {
     rating: Number(r.rating),
     comment: (r.comment as string) ?? null,
     email: (r.email as string) ?? null,
+    answers: typeof r.answers === "string" ? cleanAnswers(safeJson(r.answers)) : null,
   }));
+}
+
+function safeJson(s: string): unknown {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return null;
+  }
 }
